@@ -58,6 +58,8 @@ Con 100.000 celdas, la vista de ciudad del emulador consumió más CPU y memoria
 
 ### Comprobaciones funcionales
 
+Las cifras de la tabla se recogieron durante la auditoría del radio de 10 km. Tras actualizar las dependencias, el APK final de Expo 58.1 se instaló en el mismo emulador, arrancó sin Metro y mostró 315,89 km² con la primera posición válida del nuevo viaje. El viaje quedó guardado, Estadísticas mostró el nivel 2 de 10 y se abrió el recorrido desde el diario.
+
 | Comprobación | Entorno y resultado |
 | --- | --- |
 | Primer arranque, controles del mapa y permisos | Android API 36. Mapa mundial con cero superficie, escala de 2.000 a 1.000 km, pantalla completa y denegación de ubicación sin descubrimientos. Un giro de dos dedos cambió la brújula a 300° y el botón la devolvió a 0°. Centrar el GPS fuera de un viaje mantuvo la superficie a cero. |
