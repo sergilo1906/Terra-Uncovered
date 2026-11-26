@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "Terra Uncovered",
+    "slug": "terra-uncovered",
+    "scheme": "terra-uncovered",
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "version": "1.0.0",
+    "userInterfaceStyle": "light",
+    "orientation": "portrait",
+    "icon": "./assets/atlas-icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.terrauncovered.mobile"
+    },
+    "android": {
+      "package": "app.terrauncovered.mobile",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/atlas-adaptive.png",
+        "backgroundColor": "#E8DCC2"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-dev-client",
+      "expo-sqlite",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": {
+            "ios": [
+              "en",
+              "es"
+            ],
+            "android": [
+              "en",
+              "es"
+            ]
+          }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#E8DCC2",
+          "image": "./assets/atlas-adaptive.png",
+          "imageWidth": 176
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Terra Uncovered uses your location to reveal the areas you visit. Terra Uncovered usa tu ubicación para descubrir las zonas que visitas.",
+          "locationAlwaysAndWhenInUsePermission": "Allow Terra Uncovered to keep exploring during a trip with the screen locked. Permite que Terra Uncovered siga explorando durante un viaje con la pantalla bloqueada.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      "@maplibre/maplibre-react-native",
+      "./plugins/withWindowsCmakePaths",
+      "expo-sharing"
+    ]
+  }
+}

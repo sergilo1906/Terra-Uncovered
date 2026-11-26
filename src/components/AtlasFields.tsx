@@ -1,0 +1,54 @@
+// Reutilitza els selectors, els indicadors de progrés i l'estil dels camps de l'atles.
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { palette } from './theme';
+
+export function AtlasChoices<T extends string>({ label, options, selected, onChange }: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  selected: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={atlasFields.actions}>
+      {options.map(({ value, label: text }) => {
+        const active = selected === value;
+        return (
+          <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: active }}
+            onPress={() => onChange(value)} style={[styles.choice, active && styles.selected]}>
+            <Text style={[styles.choiceLabel, active && styles.selectedLabel]}>{text}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function AtlasProgress({ value, label }: { value: number; label: string }) {
+  const percent = Math.round(Math.max(0, Math.min(1, value) * 100));
+  return (
+    <View accessibilityRole="progressbar" accessibilityLabel={label}
+      accessibilityValue={{ min: 0, max: 100, now: percent }} style={styles.track}>
+      <View style={[styles.fill, { width: `${percent}%` }]} />
+    </View>
+  );
+}
+
+export const atlasFields = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  input: {
+    borderRadius: 8, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.background,
+    color: palette.ink, minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16,
+  },
+});
+
+const styles = StyleSheet.create({
+  choice: {
+    minHeight: 44, paddingHorizontal: 11, justifyContent: 'center', borderWidth: 1,
+    borderColor: palette.border, borderRadius: 6, backgroundColor: palette.background,
+  },
+  selected: { backgroundColor: palette.ink, borderColor: palette.ink },
+  choiceLabel: { color: palette.ink, fontSize: 13, fontWeight: '600' },
+  selectedLabel: { color: palette.panel },
+  track: { height: 5, backgroundColor: palette.background, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: 5, backgroundColor: palette.moss },
+});
