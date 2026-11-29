@@ -1,13 +1,6 @@
 // Centralitza les consultes de l'atles, les rutes, els marcadors i els objectius.
-import type { Coordinate, ExplorationScope, GoalPeriod, MarkerCategory, PersonalGoal, ProgressStats, RoutePoint, SavedMarker } from '../types/exploration';
-import { progressQuery } from './achievements';
+import type { Coordinate, ExplorationScope, GoalPeriod, MarkerCategory, PersonalGoal, RoutePoint, SavedMarker } from '../types/exploration';
 import { database, write } from './database';
-
-export async function getProgressStats(scope: ExplorationScope) {
-  const stats = await (await database(scope)).getFirstAsync<ProgressStats>(progressQuery);
-  if (!stats) throw new Error('Missing exploration statistics.');
-  return stats;
-}
 
 export async function getPeriodTotals(scope: ExplorationScope, from: string, to: string) {
   const totals = await (await database(scope)).getFirstAsync<{ area: number; meters: number; days: number; durationMs: number; trips: number }>(`

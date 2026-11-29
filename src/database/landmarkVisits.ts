@@ -6,6 +6,7 @@ import { type LandmarkRow, landmarkEvidence, landmarkInfo } from '../landmarks/c
 import { placeSampling } from '../landmarks/rules';
 import { canConfirmVisit, nextCandidate, type VisitCandidate } from '../landmarks/visit';
 import type { ExplorationScope, Fix } from '../types/exploration';
+import { createCatalogQueue } from './catalogQueue';
 import { database, write } from './database';
 
 type Sample = Fix & { trip: number; session: number; country: string | null };
@@ -20,18 +21,11 @@ for (const [old, [current, ...others]] of Object.entries(landmarkManifest.equiva
 }
 const currentIds = new Map([...aliases].flatMap(([id, old]) => old.map((previous) => [previous, id])));
 const batchSize = 16;
-let queue = Promise.resolve();
 const listeners = new Set<() => void>();
 
 export function subscribeLandmarkEvents(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
-}
-
-function processSerially(work: () => Promise<void>) {
-  const next = queue.then(work);
-  queue = next.catch(() => undefined);
-  return next;
 }
 
 async function previousVisit(db: SQLiteDatabase, id: string) {
@@ -123,12 +117,10 @@ async function resolveBatch(country?: string) {
   return resolved.length === batchSize;
 }
 
-export function resolveLandmarkSamples() {
-  return processSerially(async () => { await resolveBatch(); });
-}
+export const resolveLandmarkSamples = createCatalogQueue(resolveBatch);
 
 export function replayLandmarkCountry(code: string) {
-  return processSerially(async () => { while (await resolveBatch(code)) { /* Cada lot queda confirmat abans del següent. */ } });
+  return resolveLandmarkSamples({ country: code, drain: true });
 }
 
 export async function pendingLandmarkCatalogs() {

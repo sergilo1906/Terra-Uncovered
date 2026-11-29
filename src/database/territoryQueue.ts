@@ -3,11 +3,11 @@ import { geographyManifest } from '../geography/catalog';
 import { invalidateGeographicLookup, locateTerritories } from '../geography/locate';
 import type { GeographicMatch } from '../geography/model';
 import type { Fix } from '../types/exploration';
+import { createCatalogQueue } from './catalogQueue';
 import { database, write } from './database';
 
 type PendingFix = Fix & { tripId: number };
 const batchSize = 12;
-let queue = Promise.resolve();
 
 async function resolveBatch(country?: string) {
   const db = await database();
@@ -49,19 +49,11 @@ async function resolveBatch(country?: string) {
   return resolved.length === batchSize;
 }
 
-function schedule(task: () => Promise<void>) {
-  const operation = queue.then(task);
-  queue = operation.catch(() => undefined);
-  return operation;
-}
-
-export function resolveNewTerritories() {
-  return schedule(async () => { await resolveBatch(); });
-}
+export const resolveNewTerritories = createCatalogQueue(resolveBatch);
 
 export function replayCountry(code: string) {
   invalidateGeographicLookup();
-  return schedule(async () => { while (await resolveBatch(code)) { /* Cada pàgina es confirma per separat. */ } });
+  return resolveNewTerritories({ country: code, drain: true });
 }
 
 export async function pendingCatalogs() {

@@ -90,9 +90,3 @@ export async function getPlaceCoverage(scope: ExplorationScope, place: VisitedPl
     sum + ringArea(rings[0]) - rings.slice(1).reduce((holes, ring) => holes + ringArea(ring), 0), 0) : undefined);
   return { area, percent: total && area <= total ? 100 * area / total : undefined };
 }
-
-export async function tripIdsInCountry(scope: ExplorationScope, country: string) {
-  const rows = await (await database(scope)).getAllAsync<{ id: number }>(`
-    SELECT DISTINCT trip_id AS id FROM place_visits WHERE kind = 'country' AND place_id = ? AND trip_id > 0`, country);
-  return new Set(rows.map(({ id }) => id));
-}

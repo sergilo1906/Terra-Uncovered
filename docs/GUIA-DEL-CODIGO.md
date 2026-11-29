@@ -9,6 +9,7 @@ Terra Uncovered es una aplicación nativa de exploración para Android e iOS. El
 | Cómo se abre la aplicación | `index.js`, `app/_layout.tsx`, `app/index.tsx`, `app/(field)/_layout.tsx`. |
 | Qué ocurre al iniciar o pausar una expedición | `src/screens/ExploreScreen.tsx`, `src/services/ExplorationProvider.tsx`, `src/location/useExpeditionTracking.ts` y `tracking.ts`. |
 | Cómo se procesa una posición | `src/location/recordings.ts`, `src/exploration/engine.ts`, `src/exploration/territory.ts` y `footprint.ts`. |
+| Cómo se confirman países y lugares | `src/database/catalogQueue.ts`, `territoryQueue.ts`, `landmarkVisits.ts` y `src/landmarks/visit.ts`. |
 | Cómo se guarda el progreso y se calculan las estadísticas | `src/database/schema.ts`, `explorationRepository.ts`, `cellVisits.ts`, `daily.ts`, `achievements.ts` y `atlasRepository.ts`. |
 | Cómo se abre un hueco en la niebla | `src/maps/useFog.ts`, `src/database/fogCells.ts`, `src/maps/fogTiles.ts`, `territoryGeometry.ts` y `FogLayers.tsx`. |
 | Cómo se guarda información personal | `src/database/database.ts`, `src/services/localBackup.ts`, `backupCipher.ts` y `src/database/backupValidation.ts`. |

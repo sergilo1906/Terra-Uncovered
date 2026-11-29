@@ -34,15 +34,12 @@ export interface Trip {
   notes: string;
 }
 
-export interface Stats {
+export interface ProgressStats {
   cells: number;
   area: number;
   meters: number;
   trips: number;
   longest: number;
-}
-
-export interface ProgressStats extends Stats {
   countries: number;
   cities: number;
   days: number;

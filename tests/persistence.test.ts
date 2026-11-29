@@ -65,12 +65,12 @@ jest.doMock('../src/geography/locate', () => ({
 }));
 
 const { activeTrip, beginForegroundSegment, createTrip, eraseProgress, finishTrip, getFinishedTrip,
-  pauseTrip, readExplorationProgress, recordFixes, resumeTrip } =
+  pauseTrip, readExplorationProgress, readJournalPage, recordFixes, resumeTrip } =
   require('../src/database/explorationRepository') as typeof import('../src/database/explorationRepository');
 const { database } = require('../src/database/database') as typeof import('../src/database/database');
 const atlas = require('../src/database/atlasRepository') as typeof import('../src/database/atlasRepository');
 const passport = require('../src/database/passport') as typeof import('../src/database/passport');
-const getStats = (scope: ExplorationScope = 'real') => atlas.getProgressStats(scope);
+const getStats = async (scope: ExplorationScope = 'real') => (await readExplorationProgress(scope)).stats;
 
 const fixture = jest.requireMock('expo-sqlite') as {
   openFixture: (name: string) => import('node:sqlite').DatabaseSync;
@@ -320,20 +320,20 @@ test('records real daily area and a midnight split for distance and duration, wi
   await recordFixes([start, end], 'foreground', id);
   const yesterday = await atlas.getPeriodTotals('real', '2026-05-11', '2026-05-12');
   const today = await atlas.getPeriodTotals('real', '2026-05-12', '2026-05-13');
-  const result = await atlas.getProgressStats('real');
+  const result = await getStats();
   expect(result).toMatchObject({ countries: 1, cities: 1, days: 2, durationMs: 4_000 });
   expect(yesterday.durationMs).toBe(2_000);
   expect(today.meters).toBeCloseTo(yesterday.meters);
   expect(today.area + yesterday.area).toBeCloseTo(result.area);
   expect((await activeTrip())?.newArea).toBeCloseTo(result.area);
   await recordFixes([{ ...start, timestamp: midnight + 8_000 }], 'foreground', id);
-  const replay = await atlas.getProgressStats('real');
+  const replay = await getStats();
   expect(replay.meters).toBeGreaterThan(result.meters);
   expect(explorationLevel(replay.area).xp).toBe(explorationLevel(result.area).xp);
   await finishTrip(id);
   const empty = await createTrip('foreground');
   await finishTrip(empty);
-  expect((await atlas.getProgressStats('real')).trips).toBe(1);
+  expect((await getStats()).trips).toBe(1);
 });
 
 test('supports notes, separate marker collections and persistent personal goals', async () => {
@@ -462,7 +462,7 @@ test('keeps its passport history, earned XP and fog after an expedition and its 
     expect(await passport.listPassport('simulation')).toEqual([]);
     const stamp = (await passport.listPassport('real')).find(({ id }) => id === 'ESP')!;
     expect(stamp.first).toBe(madrid.timestamp);
-    expect(await passport.tripIdsInCountry('real', 'ESP')).toEqual(new Set([id]));
+    expect((await readJournalPage('real', 'ESP')).trips.map(({ id }) => id)).toEqual([id]);
     expect(await passport.listPlaceVisits('real', stamp, 10)).toHaveLength(2);
     const stats = await getStats();
     const coverage = await passport.getPlaceCoverage('real', stamp, () => true);
@@ -499,8 +499,8 @@ test('records both countries on a journey without discovering the intervening te
   expect(result?.strokes.map(({ from }) => from)).toEqual([null, null]);
   expect((await passport.listPassport('real')).filter(({ kind }) => kind === 'country').map(({ id }) => id).sort())
     .toEqual(['ESP', 'FR1']);
-  expect(await passport.tripIdsInCountry('real', 'ESP')).toEqual(new Set([trip]));
-  expect(await passport.tripIdsInCountry('real', 'FR1')).toEqual(new Set([trip]));
+  expect((await readJournalPage('real', 'ESP')).trips.map(({ id }) => id)).toEqual([trip]);
+  expect((await readJournalPage('real', 'FR1')).trips.map(({ id }) => id)).toEqual([trip]);
   expect((await passport.listPassport('real')).filter(({ kind }) => kind === 'region')).toHaveLength(2);
   expect((await getStats()).meters).toBe(0);
 });
@@ -585,7 +585,7 @@ test('opens a v7 backup and migrates it without replacing progress or inventing 
   }
 });
 
-test('keeps landmark evidence, visit state and a single event in SQLite', async () => {
+test('resumes several batches of landmark evidence and saves a single visit event in SQLite', async () => {
   const territories = ['country:IRL', 'zone:IRL:SOUTH'];
   const market = { id: 'poi:Q3054294', category: 'culture', en: 'English Market', es: 'English Market',
     dwell: 180_000, elevation: null, detail: JSON.stringify({ territories }) };
@@ -603,8 +603,11 @@ test('keeps landmark evidence, visit state and a single event in SQLite', async 
   const fix = { latitude: 51.898, longitude: -8.474, speed: 0, accuracy: 5 };
   for (let index = 0; index <= 18; index++) {
     await recordFixes([{ ...fix, timestamp: start + 10_000 * index }], 'background', id, 'real', true);
-    await resolveLandmarkSamples();
   }
+  await resolveLandmarkSamples();
+  expect((await landmarkVisits([market.id], 'real')).size).toBe(0);
+  expect(await (await database()).getFirstAsync('SELECT COUNT(*) AS count FROM poi_evidence')).toEqual({ count: 3 });
+  await resolveLandmarkSamples({ drain: true });
   expect((await landmarkVisits([market.id], 'real')).get(market.id)).toMatchObject({
     dwell: 180_000, visits: 1, first_at: start + 180_000, territories: JSON.stringify(territories),
   });
@@ -616,6 +619,30 @@ test('keeps landmark evidence, visit state and a single event in SQLite', async 
   expect((await recentLandmarkEvents('real'))[0].shown).toBe(0);
   await markLandmarkEventSeen(market.id);
   expect((await recentLandmarkEvents('real'))[0].shown).toBe(1);
+});
+
+test('drains multiple pages of pending territorial lookups after the catalog becomes available', async () => {
+  const lookup = jest.requireMock('../src/geography/locate').locateTerritories;
+  const country = { country: 'ESP', id: 'country:ESP' };
+  const result = { timestamp: 1, territories: [], ambiguousKinds: [] };
+  lookup.mockResolvedValue({ ...result, status: 'unavailable' });
+  const { resolveNewTerritories } = require('../src/database/territoryQueue') as typeof import('../src/database/territoryQueue');
+  const trip = await createTrip('foreground');
+  const start = (await activeTrip())!.startedAt + 1;
+  for (let index = 0; index < 25; index++) {
+    const timestamp = start + index * 60_000;
+    await recordFixes([{ ...position, latitude: position.latitude + index * .001, timestamp }], 'foreground', trip);
+  }
+  const db = await database();
+  const remaining = () => db.getFirstAsync('SELECT COUNT(*) AS count FROM geography_pending');
+  await resolveNewTerritories();
+  expect(await remaining()).toEqual({ count: 25 });
+  lookup.mockResolvedValue({ ...result, status: 'confirmed', country });
+  await Promise.all([resolveNewTerritories({ drain: true }), resolveNewTerritories()]);
+  expect(await remaining()).toEqual({ count: 0 });
+  expect(await db.getAllAsync('SELECT territory_id, first_seen_at, last_seen_at FROM geography_visits')).toEqual([
+    { territory_id: country.id, first_seen_at: start, last_seen_at: start + 24 * 60_000 },
+  ]);
 });
 
 test('keeps GPS progress when a territorial pack is missing and replays the same pending route only once', async () => {

@@ -8,9 +8,9 @@ import {
 } from '../database/explorationRepository';
 import { deleteTripEntry, updateTripEntry } from '../database/atlasRepository';
 import { localDataFailure } from '../database/failures';
+import { resolveLandmarkSamples } from '../database/landmarkVisits';
 import { getPreferences, savePreference } from '../database/preferences';
 import { resolveNewTerritories } from '../database/territoryQueue';
-import { resolveLandmarkSamples } from '../database/landmarkVisits';
 import type { SimulationScenario } from '../development/simulationRoute';
 import type { SavedStroke } from '../exploration/territory';
 import { type LanguagePreference, type StringKey, translations } from '../i18n/strings';
@@ -27,6 +27,11 @@ const emptyStats: ProgressStats = { cells: 0, area: 0, meters: 0, longest: 0, tr
 const emptyProgress: Awaited<ReturnType<typeof readExplorationProgress>> = {
   trip: null, stats: emptyStats, fix: null, unlockedBadges: [],
 };
+
+function resumeCatalogProcessing() {
+  // En tornar a l'app es reprenen tots els lots. En segon pla, cada actualització GPS fa un sol lot.
+  void Promise.allSettled([resolveNewTerritories({ drain: true }), resolveLandmarkSamples({ drain: true })]);
+}
 
 function useExplorationState() {
   const [ready, setReady] = useState(false);
@@ -84,8 +89,7 @@ function useExplorationState() {
       await refresh();
       setReady(true);
       setError(null);
-      void resolveNewTerritories().catch(() => undefined);
-      void resolveLandmarkSamples().catch(() => undefined);
+      resumeCatalogProcessing();
     } catch (failure) {
       stopAfterReadFailure();
       setError(localDataFailure(failure) ?? 'databaseError');
@@ -112,8 +116,7 @@ function useExplorationState() {
         // El GPS de fons pot haver escrit a SQLite mentre la pantalla era tancada.
         updateFog([]);
         void refresh().catch(() => setError('databaseError'));
-        if (scopeRef.current === 'real') void resolveNewTerritories().catch(() => undefined);
-        if (scopeRef.current === 'real') void resolveLandmarkSamples().catch(() => undefined);
+        if (scopeRef.current === 'real') resumeCatalogProcessing();
       }
     });
     return () => {
