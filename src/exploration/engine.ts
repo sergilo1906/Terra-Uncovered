@@ -1,7 +1,8 @@
 // Valida cada posició i calcula quines cel·les i metres es poden atribuir a l'observació.
 import type { Fix } from '../types/exploration';
 import { distanceMeters } from '../utils/geo';
-import { EXPLORATION_RADIUS_METERS, MAX_GPS_ACCURACY_METERS, MAX_INTERPOLATED_METERS, MAX_SIGNAL_GAP_MS, MAX_SPEED_METERS_PER_SECOND } from './config';
+import { EXPLORATION_RADIUS_METERS, FAST_GROUND_METERS, FAST_GROUND_SPEED, MAX_GPS_ACCURACY_METERS, MAX_INTERPOLATED_METERS,
+  MAX_SIGNAL_GAP_MS, MAX_SPEED_METERS_PER_SECOND } from './config';
 import { cellsWithinRadius } from './footprint';
 import { strokeCenters, type TerritoryStroke } from './territory';
 
@@ -27,7 +28,16 @@ export function exploreFix(
   const elapsed = previous ? fix.timestamp - previous.timestamp : 0;
   if (previous && elapsed <= 0) return null;
   const continuous = previous !== null && elapsed <= maxSignalGapMs;
-  if (continuous && distanceMeters(previous, fix) > MAX_SPEED_METERS_PER_SECOND * elapsed / 1_000 +
+  const observedDistance = previous ? distanceMeters(previous, fix) : 0;
+  const nativeSpeed = fix.speed ?? -1;
+  const reliableFastSample = continuous && elapsed <= 4_000 && observedDistance > 0 &&
+    nativeSpeed >= 50 && nativeSpeed <= FAST_GROUND_SPEED && Math.abs(observedDistance * 1_000 / elapsed - nativeSpeed) <= 8 &&
+    (fix.altitudeAccuracy ?? Infinity) >= 0 && (fix.altitudeAccuracy ?? Infinity) <= 40 &&
+    (fix.altitude ?? Infinity) >= -500 && (fix.altitude ?? Infinity) <= 1_400 &&
+    Math.max(previous?.accuracy ?? Infinity, fix.accuracy) <= 10;
+  // Permetem trams curts de tren quan la precisió, l'altura i dues mesures de velocitat concorden.
+  const speedLimit = reliableFastSample ? FAST_GROUND_SPEED : MAX_SPEED_METERS_PER_SECOND;
+  if (continuous && observedDistance > speedLimit * elapsed / 1_000 +
     Math.min(previous.accuracy ?? 0, fix.accuracy)) return null;
 
   const distance = anchor ? distanceMeters(anchor, fix) : 0;
@@ -35,7 +45,7 @@ export function exploreFix(
   if (anchor && continuous && distance < minMovement) return { cells: [], footprint: null, meters: 0, stroke: null };
 
   // La precisió condiciona si podem unir els punts, però el radi sempre és el mateix.
-  const bridge = anchor && continuous && distance <= MAX_INTERPOLATED_METERS &&
+  const bridge = anchor && continuous && distance <= (reliableFastSample ? FAST_GROUND_METERS : MAX_INTERPOLATED_METERS) &&
     Math.max(previous.accuracy ?? Infinity, anchor.accuracy ?? Infinity, fix.accuracy) <= 16;
   const to = { latitude: fix.latitude, longitude: fix.longitude };
   const from = bridge ? { latitude: anchor.latitude, longitude: anchor.longitude } : null;

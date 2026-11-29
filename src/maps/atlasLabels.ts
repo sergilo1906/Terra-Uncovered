@@ -11,23 +11,6 @@ const ink = { 'text-color': atlas.ink, 'text-halo-color': atlas.light, 'text-hal
 const waterInk = { ...ink, 'text-color': atlas.waterInk };
 const worldInk = { ...ink, 'text-halo-color': '#D8C9AC', 'text-halo-width': 0.65 };
 
-export function globalNames(language: Language): SymbolLayerSpecification[] {
-  return [
-    { id: 'atlas-ocean-names', type: 'symbol', source: 'regions', maxzoom: 4.5,
-      filter: ['==', ['get', 'kind'], 'ocean'], layout: {
-        'text-field': ['get', language], 'text-font': serif, 'text-transform': 'uppercase',
-        'text-size': ['interpolate', ['linear'], ['zoom'], 0, 10, 4.5, 15],
-        'text-letter-spacing': 0.21, 'text-max-width': 10, 'text-padding': 12,
-      }, paint: { ...worldInk, 'text-color': '#293D3F', 'text-halo-color': '#A6A69A' } },
-    { id: 'atlas-continent-names', type: 'symbol', source: 'regions', maxzoom: 2.6,
-      filter: ['==', ['get', 'kind'], 'land'], layout: {
-        'text-field': ['get', language], 'text-font': title, 'text-transform': 'uppercase',
-        'text-size': ['interpolate', ['linear'], ['zoom'], 0, 10, 2.6, 16],
-        'text-letter-spacing': 0.22, 'text-max-width': 10, 'text-padding': 12,
-      }, paint: worldInk },
-  ];
-}
-
 function names(language: Language): ExpressionSpecification {
   return ['coalesce', ['get', `name:${language}`], ['get', 'name:latin'], ['get', 'name'], ''];
 }

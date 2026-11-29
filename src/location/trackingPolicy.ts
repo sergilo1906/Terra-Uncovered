@@ -1,5 +1,6 @@
 // Calcula la cadència del GPS a partir de les mostres natives, sense activar cap sensor extra.
-import type { Fix, TrackingProfile } from '../types/exploration';
+import type { Fix, GpsPower, TrackingProfile } from '../types/exploration';
+import { FAST_GROUND_SPEED } from '../exploration/config';
 import { distanceMeters } from '../utils/geo';
 
 export const trackingCadence = {
@@ -8,12 +9,39 @@ export const trackingCadence = {
   battery: { distanceInterval: 14, timeInterval: 3_500, deferredUpdatesDistance: 0, deferredUpdatesInterval: 12_000 },
 } satisfies Record<TrackingProfile, { distanceInterval: number; timeInterval: number; deferredUpdatesDistance?: number; deferredUpdatesInterval?: number }>;
 
-// Una visita també pot passar sense caminar. La distància zero deixa que arribin lectures en repòs.
-export const restingCadence = { distanceInterval: 0, timeInterval: 5_000 };
 export const fastCadence = { distanceInterval: 5, timeInterval: 1_000 };
 type Motion = 'normal' | 'resting' | 'fast';
-type Sample = Fix & { speed?: number | null };
-export type MotionState = { mode: Motion; last?: Sample; quietSince?: number; fastSince?: number; slowSince?: number };
+export type Activity = 'unknown' | 'stationary' | 'walking' | 'cycling' | 'vehicle' | 'rail' | 'airborne';
+type Sample = Fix;
+export type MotionState = { mode: Motion; last?: Sample; quietSince?: number; fastSince?: number; slowSince?: number;
+  activity?: Activity; candidate?: Activity; candidateSince?: number; observations?: number; groundSamples?: number };
+
+export const expeditionIdleMs = 25 * 60_000;
+export const expeditionGapMs = 75 * 60_000;
+export const adaptationIntervalMs = 90_000;
+
+export function isProbableFlight(fix: Sample) {
+  const speed = fix.speed ?? -1;
+  const height = fix.altitude ?? -Infinity;
+  const heightAccuracy = fix.altitudeAccuracy ?? Infinity;
+  return heightAccuracy >= 0 && heightAccuracy <= 50 && ((height >= 4_500 && speed >= 45) || (height >= 2_400 && speed >= 110));
+}
+
+export function travelEvidence(state: MotionState, fix: Sample) {
+  const comparable = state.last && fix.timestamp - state.last.timestamp >= 3_000 && fix.timestamp - state.last.timestamp <= 20_000;
+  const measured = comparable ? distanceMeters(state.last!, fix) * 1000 / (fix.timestamp - state.last!.timestamp) : 0;
+  const speed = fix.speed ?? -1;
+  const high = Math.max(speed, measured) > FAST_GROUND_SPEED;
+  // Un salt aïllat sense velocitat nativa coherent el filtra el motor GPS; no el tractem com un vol sencer.
+  const unsure = speed >= 110 || (high && speed >= FAST_GROUND_SPEED - 4 && (measured > 75 || (fix.altitude ?? 0) > 1_800));
+  const lost = state.activity === 'airborne';
+  const plausibleGround = (speed >= 0 ? speed <= 45 : !!comparable && measured <= 8) && (!comparable || measured <= 48);
+  const groundSamples = lost && plausibleGround ? (state.groundSamples ?? 0) + 1 : 0;
+  if (isProbableFlight(fix) || unsure || (lost && groundSamples < 3)) {
+    return { flight: true, motion: { mode: 'normal', activity: 'airborne', last: fix, groundSamples } satisfies MotionState };
+  }
+  return { flight: false, motion: observeMotion(lost ? { mode: 'normal' } : state, fix) };
+}
 
 export function observeMotion(state: MotionState, fix: Sample): MotionState {
   const previous = state.last;
@@ -25,7 +53,7 @@ export function observeMotion(state: MotionState, fix: Sample): MotionState {
   const speed = fix.speed != null && Number.isFinite(fix.speed) && fix.speed >= 0
     ? Math.max(fix.speed, Math.max(0, distance - fix.accuracy) / elapsed)
     : Math.max(0, distance - fix.accuracy) / elapsed;
-  if (speed > 65) return state;
+  if (speed > FAST_GROUND_SPEED) return state;
   const quietSince = speed < 0.6 && distance <= Math.max(6, fix.accuracy) ? state.quietSince ?? previous.timestamp : undefined;
   const fastSince = speed >= 7 ? state.fastSince ?? fix.timestamp : undefined;
   const slowSince = speed < 4 ? state.slowSince ?? fix.timestamp : undefined;
@@ -34,5 +62,21 @@ export function observeMotion(state: MotionState, fix: Sample): MotionState {
   else if (quietSince !== undefined && fix.timestamp - quietSince >= 40_000) mode = 'resting';
   else if ((mode === 'resting' && quietSince === undefined) ||
     (mode === 'fast' && slowSince !== undefined && fix.timestamp - slowSince >= 12_000)) mode = 'normal';
-  return { mode, last: fix, quietSince, fastSince, slowSince };
+  const candidate: Activity = quietSince !== undefined ? 'stationary' : speed < 2.5 ? 'walking' : speed < 8 ? 'cycling'
+    : speed >= 46 && (fix.altitudeAccuracy ?? Infinity) <= 40 && (fix.altitude ?? Infinity) <= 1_400 ? 'rail' : 'vehicle';
+  const same = candidate === state.candidate;
+  const candidateSince = same ? state.candidateSince ?? fix.timestamp : fix.timestamp;
+  const observations = same ? (state.observations ?? 0) + 1 : 1;
+  const activity = candidate === 'stationary' && mode === 'resting' ? candidate
+    : candidate !== 'stationary' && observations >= 3 && fix.timestamp - candidateSince >= 4_000 ? candidate : state.activity;
+  return { mode, last: fix, quietSince, fastSince, slowSince, activity, candidate, candidateSince, observations };
+}
+
+export function nativeCadence(profile: TrackingProfile, power: GpsPower, motion: Motion) {
+  if (motion === 'resting') return { distanceInterval: 0, timeInterval: power === 'high' ? 5_000 : 8_000 };
+  if (motion === 'fast') return power === 'saving' ? { distanceInterval: 8, timeInterval: 1_700 } : fastCadence;
+  if (power === 'high') return { distanceInterval: 0, timeInterval: 1_500 };
+  if (power === 'saving') return { distanceInterval: 0, timeInterval: 4_500, deferredUpdatesDistance: 0, deferredUpdatesInterval: 10_000 };
+  // Mantenim punts en repòs per acreditar visites. El sistema decideix el ritme real.
+  return profile === 'battery' ? { ...trackingCadence.battery, distanceInterval: 0 } : trackingCadence[profile];
 }

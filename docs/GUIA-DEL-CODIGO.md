@@ -10,6 +10,7 @@ Terra Uncovered es una aplicación nativa de exploración para Android e iOS. El
 | Qué ocurre al iniciar o pausar una expedición | `src/screens/ExploreScreen.tsx`, `src/services/ExplorationProvider.tsx`, `src/location/useExpeditionTracking.ts` y `tracking.ts`. |
 | Cómo se procesa una posición | `src/location/recordings.ts`, `src/exploration/engine.ts`, `src/exploration/territory.ts` y `footprint.ts`. |
 | Cómo se confirman países y lugares | `src/database/catalogQueue.ts`, `territoryQueue.ts`, `landmarkVisits.ts` y `src/landmarks/visit.ts`. |
+| Cómo se mide la distancia nueva y se desbloquean territorios | `src/unlock/distance.ts`, `src/database/unlockDistance.ts`, `src/unlock/rules.ts` y `src/database/unlocks.ts`. |
 | Cómo se guarda el progreso y se calculan las estadísticas | `src/database/schema.ts`, `explorationRepository.ts`, `cellVisits.ts`, `daily.ts`, `achievements.ts` y `atlasRepository.ts`. |
 | Cómo se abre un hueco en la niebla | `src/maps/useFog.ts`, `src/database/fogCells.ts`, `src/maps/fogTiles.ts`, `territoryGeometry.ts` y `FogLayers.tsx`. |
 | Cómo se guarda información personal | `src/database/database.ts`, `src/services/localBackup.ts`, `backupCipher.ts` y `src/database/backupValidation.ts`. |
@@ -54,7 +55,8 @@ El diario lee `trips` y `route_points`. Las huellas históricas de `territory_st
 | Ajustar la frecuencia del GPS | Empieza en `src/location/trackingPolicy.ts` y revisa los límites de `src/exploration/config.ts`. Comprueba la continuidad andando y con una interrupción de señal, tanto en Jest como en el emulador. |
 | Cambiar el radio de descubrimiento | Modifica `EXPLORATION_RADIUS_METERS` y verifica el cálculo de celdas, los bordes de teselas y la importación de copias. Las huellas guardadas retienen el radio con que se registraron. |
 | Añadir un logro | Añade un identificador nuevo y estable en `src/services/achievements.ts` con su métrica, umbral y textos en ambos idiomas. Comprueba que se obtiene al alcanzar el umbral y conserva su fecha después de repetir la prueba. |
-| Añadir un campo a SQLite | Añade una migración en `src/database/schema.ts` a partir de la versión 9. Si cambia el formato, revisa la validación de copias. Prueba una base vacía y una base anterior con datos. |
+| Añadir un campo a SQLite | Añade una migración en `src/database/schema.ts` a partir de la versión 10. Si cambia el formato, revisa la validación de copias. Prueba una base vacía y una base anterior con datos. |
+| Cambiar un requisito territorial | Ajusta `tools/geography/config/rules.json`, incrementa `territorialUnlock.version` y revisa `tests/unlockRules.test.ts`. Los premios existentes conservan las reglas con las que se concedieron. |
 | Cambiar una regla de visita | Revisa los tiempos en `tools/geography/landmarks/config.json` y los filtros de muestras en `src/landmarks/rules.ts`. Regenera los paquetes si cambias los tiempos o las geometrías. |
 | Actualizar una dependencia nativa | Verifica su compatibilidad con el SDK de Expo, fija la versión resuelta en el lockfile, regenera los proyectos nativos afectados y compila para cada plataforma. |
 

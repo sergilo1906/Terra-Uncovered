@@ -8,6 +8,7 @@ import { palette, typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { pendingCatalogs, replayCountry } from '../database/territoryQueue';
 import { pendingLandmarkCatalogs, replayLandmarkCountry } from '../database/landmarkVisits';
+import { processUnlocks } from '../database/unlocks';
 import { catalogManifest, geographyManifest, installPackage, packageStatus, type CatalogKind } from '../geography/catalog';
 import { downloadGeographicPack } from '../geography/download';
 import { useExploration } from '../services/ExplorationProvider';
@@ -59,6 +60,7 @@ export function GeographySettings() {
       if (install && !(await install())) return;
       try {
         await (kind === 'landmarks' ? replayLandmarkCountry(code) : replayCountry(code));
+        await processUnlocks('real', true, code);
         show(words.ready);
       } catch { show(words.replayFailed); }
       void pending.refresh();

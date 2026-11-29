@@ -25,7 +25,7 @@ const { describeCell } = require('../src/exploration/footprint');
 const { exploreFix } = require('../src/exploration/engine');
 const { destination } = require('../src/exploration/sphere');
 const { EXPLORATION_RADIUS_METERS } = require('../src/exploration/config');
-const { collection, fogOutsideRegions, worldBounds } = require('../src/maps/fog');
+const { composeBlockFog, composePhysicalFog, worldBounds } = require('../src/maps/fog');
 const { extendFogTile, hasFogDetail, readFogTiles } = require('../src/maps/fogTiles');
 const { fogPlan, spatialKey, tilesInBounds } = require('../src/utils/spatialTiles');
 
@@ -134,11 +134,8 @@ async function measure(db, bounds, zoom) {
       }, () => false, budget, new Set(), new Map());
       tiles.push(...part.filter(({ terrain }) => terrain.length));
     }
-    const geometry = collection([
-      ...fogOutsideRegions(tiles.map(({ region }) => region.bounds)),
-      ...tiles.flatMap(({ fog }) => fog),
-    ]);
-    bytes = Buffer.byteLength(JSON.stringify(geometry)) + Buffer.byteLength(JSON.stringify(tiles.flatMap(({ edge }) => edge)));
+    const geometry = (process.argv.includes('--blocks') ? composeBlockFog : composePhysicalFog)(tiles);
+    bytes = Buffer.byteLength(JSON.stringify(geometry));
     const resources = process.cpuUsage(cpuStart);
     elapsed.push(performance.now() - start);
     cpu.push((resources.user + resources.system) / 1000);
@@ -159,6 +156,7 @@ async function measureUpdates(strokes) {
   for (const stroke of strokes) {
     const start = performance.now();
     tile = extendFogTile(tile, [stroke]);
+    composePhysicalFog([tile]);
     elapsed.push(performance.now() - start);
   }
   return { observations: elapsed.length, medianMs: percentile(elapsed, 0.50), p95Ms: percentile(elapsed, 0.95) };

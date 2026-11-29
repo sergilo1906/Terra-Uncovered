@@ -2,14 +2,19 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { markBackgroundTaskError } from '../src/database/explorationRepository';
+import { saveGpsIssue } from '../src/database/gpsInbox';
 import '../src/location/backgroundTask';
 import { physicalFixes } from '../src/location/fixes';
+import { sendGpsNotice } from '../src/location/gpsNotices';
 import { recordLocations } from '../src/location/recordings';
 import { startBackgroundTracking, trackingPermission, watchLocation } from '../src/location/tracking';
-import { type MotionState, observeMotion, trackingCadence } from '../src/location/trackingPolicy';
+import { type MotionState, nativeCadence, observeMotion, trackingCadence, travelEvidence } from '../src/location/trackingPolicy';
+import { trackingState } from '../src/location/status';
 
 jest.mock('expo-task-manager', () => ({ defineTask: jest.fn() }));
 jest.mock('../src/database/explorationRepository', () => ({ markBackgroundTaskError: jest.fn() }));
+jest.mock('../src/database/gpsInbox', () => ({ saveGpsIssue: jest.fn() }));
+jest.mock('../src/location/gpsNotices', () => ({ sendGpsNotice: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../src/location/recordings', () => ({ notifyRecordings: jest.fn(), recordLocations: jest.fn() }));
 jest.mock('expo-location', () => ({
   Accuracy: { High: 4 },
@@ -38,8 +43,17 @@ test('filters stale, future-dated and mocked native observations before recordin
   expect(physicalFixes(batch, 'background', now).map(({ timestamp }) => timestamp)).toEqual([60_000, 95_000]);
 });
 
+test('discards a high-altitude flight while keeping a similarly fast ground sample', () => {
+  const ground = { latitude: 41, longitude: 2, altitude: 320, altitudeAccuracy: 15, accuracy: 5, speed: 82, heading: 5 };
+  const now = 100_000;
+  const locations = [{ coords: ground, timestamp: now }, { coords: { ...ground, altitude: 9_500 }, timestamp: now + 1 }];
+  expect(physicalFixes(locations, 'background', now).map(({ altitude }) => altitude)).toEqual([320]);
+});
+
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.mocked(saveGpsIssue).mockResolvedValue({ changes: 1, lastInsertRowId: 0 });
+  jest.mocked(sendGpsNotice).mockResolvedValue(undefined);
   jest.mocked(Location.hasServicesEnabledAsync).mockResolvedValue(true);
   jest.mocked(Location.getForegroundPermissionsAsync).mockResolvedValue(precise as Location.LocationPermissionResponse);
 });
@@ -99,7 +113,8 @@ test('a revoked background permission ends native capture before recording the d
   jest.mocked(Location.hasStartedLocationUpdatesAsync).mockResolvedValue(true);
   await backgroundTask({ data: { locations: [{ timestamp: 1 }] }, error: null, executionInfo: { eventId: 'test', taskName: 'test' } });
   expect(Location.stopLocationUpdatesAsync).toHaveBeenCalledWith('terra-uncovered-location');
-  expect(markBackgroundTaskError).toHaveBeenCalledWith(true);
+  expect(markBackgroundTaskError).toHaveBeenCalledWith();
+  expect(saveGpsIssue).toHaveBeenCalledWith('backgroundDenied');
   expect(recordLocations).not.toHaveBeenCalled();
 });
 
@@ -143,4 +158,28 @@ test('waits for sustained rest and fast motion and recovers from a GPS interrupt
 test('keeps the nominal driving cadence below the interpolation distance at motorway speeds', () => {
   const speed = 130 / 3.6;
   for (const profile of Object.values(trackingCadence)) expect(speed * profile.timeInterval / 1000).toBeLessThan(150);
+});
+
+test.each([[1.5, 'walking'], [5, 'cycling'], [17, 'vehicle'], [79, 'rail']] as const)(
+  'requires repeated observations to classify %.1f m/s as %s', (speed, activity) => {
+    const ground = { latitude: 0, longitude: 0, accuracy: 5, altitude: 90, altitudeAccuracy: 10, speed, timestamp: 1 };
+    let state = travelEvidence({ mode: 'normal' }, ground).motion;
+    expect(state.activity).toBeUndefined();
+    for (let i = 1; i <= 4; i++) state = travelEvidence(state, { ...ground, timestamp: 4_000 * i + 1, longitude: speed * i * 4 / 111_195 }).motion;
+    expect(state.activity).toBe(activity);
+    expect(nativeCadence('background', 'high', 'normal').timeInterval).toBeLessThan(nativeCadence('background', 'balanced', 'normal').timeInterval);
+    expect(nativeCadence('background', 'saving', 'resting').timeInterval).toBeGreaterThan(nativeCadence('background', 'saving', 'fast').timeInterval);
+  },
+);
+
+test('tracking diagnostics distinguish a recent fix from a pending or stale native registration', () => {
+  const snapshot: NonNullable<Parameters<typeof trackingState>[0]> = { enabled_at: 1, last_valid: 1000, last_processed: 1000,
+    last_received: 1000, error: null, accuracy: 5, idle_since: null, paused: 0, pending: 0,
+    motion: { mode: 'normal' }, profile: 'background', power: 'balanced', automatic: true };
+  expect(trackingState(snapshot, true, false, 2_000)).toBe('recent');
+  expect(trackingState(snapshot, true, false, 80_000)).toBe('stopped');
+  expect(trackingState({ ...snapshot, pending: 12 }, true, false, 80_000)).toBe('pending');
+  expect(trackingState({ ...snapshot, error: 'backgroundDenied' }, true, false, 2_000)).toBe('permission');
+  expect(trackingState(snapshot, true, true, 2_000)).toBe('paused');
+  expect(trackingState(snapshot, false, false, 2_000)).toBe('off');
 });

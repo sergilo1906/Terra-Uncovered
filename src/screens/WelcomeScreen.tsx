@@ -5,6 +5,7 @@ import { FieldIcon, type FieldIconName } from '../components/FieldIcon';
 import { Action, ErrorBanner, FieldMark, Panel } from '../components/ui';
 import { foundation, palette, radius, serif, space, typography } from '../components/theme';
 import type { StringKey } from '../i18n/strings';
+import { gpsWords } from '../i18n/gps';
 import { useExploration } from '../services/ExplorationProvider';
 
 const steps: [FieldIconName, StringKey][] = [
@@ -12,7 +13,8 @@ const steps: [FieldIconName, StringKey][] = [
 ];
 
 export function WelcomeScreen() {
-  const { t, busy, completeWelcome } = useExploration();
+  const { t, lang, busy, changeAutomatic, completeWelcome } = useExploration();
+  const gps = gpsWords[lang];
   const { width, height, fontScale } = useWindowDimensions();
   const wide = width >= 700 && fontScale < 1.4;
   const imageHeight = wide ? 450 : Math.min(300, Math.max(155, height * 0.34));
@@ -33,7 +35,11 @@ export function WelcomeScreen() {
               <Text style={styles.stepCopy}>{t[key]}</Text>
             </View>)}
             <ErrorBanner />
-            <Action label={t.welcomeStart} disabled={busy} onPress={completeWelcome} icon="map" />
+            <Text style={typography.body}>{gps.automaticIntro}</Text>
+            <Action label={gps.startAutomatic} disabled={busy} onPress={async () => {
+              if (await changeAutomatic(true)) await completeWelcome();
+            }} icon="gps" />
+            <Action label={t.welcomeStart} disabled={busy} onPress={completeWelcome} icon="map" secondary />
           </Panel>
         </View>
       </ScrollView>

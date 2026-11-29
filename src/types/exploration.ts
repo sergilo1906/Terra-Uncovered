@@ -14,6 +14,7 @@ export interface Fix extends Coordinate {
 
 export type TrackingMode = 'foreground' | 'background';
 export type TrackingProfile = TrackingMode | 'battery';
+export type GpsPower = 'balanced' | 'high' | 'saving';
 export type ExplorationScope = 'real' | 'simulation';
 
 export interface Trip {
@@ -26,6 +27,7 @@ export interface Trip {
   pausedAt: number | null;
   recordingSince: number;
   taskErrorAt: number | null;
+  automatic?: number;
   meters: number;
   newCells: number;
   newArea: number;

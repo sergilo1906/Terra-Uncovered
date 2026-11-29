@@ -2,15 +2,15 @@
 import { geographyManifest } from '../geography/catalog';
 import { invalidateGeographicLookup, locateTerritories } from '../geography/locate';
 import type { GeographicMatch } from '../geography/model';
-import type { Fix } from '../types/exploration';
+import type { ExplorationScope, Fix } from '../types/exploration';
 import { createCatalogQueue } from './catalogQueue';
 import { database, write } from './database';
 
 type PendingFix = Fix & { tripId: number };
 const batchSize = 12;
 
-async function resolveBatch(country?: string) {
-  const db = await database();
+async function resolveBatch(country?: string, scope: ExplorationScope = 'real') {
+  const db = await database(scope);
   const samples = await db.getAllAsync<PendingFix>(`SELECT r.latitude, r.longitude, r.accuracy, r.timestamp,
     r.trip_id AS tripId FROM geography_pending g JOIN route_points r ON r.trip_id = g.trip_id AND r.timestamp = g.timestamp
     WHERE g.country ${country ? '= ?' : 'IS NULL'} ORDER BY g.timestamp, g.trip_id LIMIT ?`,
@@ -45,11 +45,12 @@ async function resolveBatch(country?: string) {
         await destination.runAsync('DELETE FROM geography_pending WHERE trip_id = ? AND timestamp = ?', point.tripId, point.timestamp);
       }
     }
-  });
+  }, scope);
   return resolved.length === batchSize;
 }
 
 export const resolveNewTerritories = createCatalogQueue(resolveBatch);
+export const resolveSimulatedTerritories = createCatalogQueue((country) => resolveBatch(country, 'simulation'));
 
 export function replayCountry(code: string) {
   invalidateGeographicLookup();

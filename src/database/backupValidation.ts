@@ -6,7 +6,7 @@ import { currentSchemaVersion } from './schema';
 
 // El valor es desa a la capçalera SQLite. user_version continua identificant l'esquema.
 export const backupApplicationId = 0x54525241;
-const supportedBackupVersions = [6, 7, 8, currentSchemaVersion];
+const supportedBackupVersions = [6, 7, 8, 9, 10, currentSchemaVersion];
 
 export async function backupVersion(db: SQLiteDatabase) {
   const id = await db.getFirstAsync<{ application_id: number }>('PRAGMA application_id');
@@ -93,6 +93,23 @@ export async function validateBackup(db: SQLiteDatabase, reference: SQLiteDataba
             OR value GLOB '*[^a-zA-Z0-9_:~.-]*' OR length(value) NOT BETWEEN 4 AND 160) ELSE 0 END
       LIMIT 1`);
     if (invalidPlaces) throw new Error('Invalid landmark observations.');
+  }
+  if (actual.some(({ name }) => name === 'unlock_distance')) {
+    const invalidUnlock = await db.getFirstAsync(`SELECT 1 FROM unlock_awards
+      WHERE territory GLOB '*[^a-zA-Z0-9_:~.-]*' OR length(territory) NOT BETWEEN 4 AND 160
+      OR unlocked_at > 8640000000000000 OR length(requirements) > 16000 OR NOT json_valid(requirements)
+      UNION ALL SELECT 1 FROM unlock_lines WHERE timestamp > 8640000000000000 OR bucket GLOB '*[^0-9a-f]*'
+      OR (pending IS NOT NULL AND pending <> '' AND (length(pending)<2 OR pending GLOB '*[^A-Z0-9-]*')) LIMIT 1`);
+    const distance = await db.getFirstAsync(`SELECT 1 FROM unlock_distance WHERE id=1 AND trip>=0 AND timestamp>=0
+      AND millimeters = (SELECT COALESCE(SUM(mm),0) FROM unlock_lines)`);
+    if (invalidUnlock || !distance) throw new Error('Invalid territorial progress.');
+  }
+  if (actual.some(({ name }) => name === 'gps_inbox')) {
+    const invalidGps = await db.getFirstAsync(`SELECT 1 FROM gps_inbox WHERE timestamp>8640000000000000
+      UNION ALL SELECT 1 FROM gps_runtime WHERE enabled_at<0 OR enabled_at>8640000000000000
+        OR length(motion)>4096 OR NOT json_valid(motion) OR length(error)>80 LIMIT 1`);
+    if (invalidGps || !await db.getFirstAsync('SELECT 1 FROM gps_runtime WHERE id=1 AND pending=(SELECT COUNT(*) FROM gps_inbox)'))
+      throw new Error('Invalid GPS state.');
   }
   let cursor = '';
   for (;;) {

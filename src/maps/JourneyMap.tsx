@@ -12,6 +12,7 @@ import { worldBounds } from './fog';
 import { journeyGeometry } from './journeyGeometry';
 import { useFog } from './useFog';
 import { useAtlasMode } from './useAtlasMode';
+import { WorldLabels } from './WorldLabels';
 import { discoveryBounds } from './viewport';
 
 export function JourneyMap({ points }: { points: RoutePoint[] }) {
@@ -32,7 +33,8 @@ export function JourneyMap({ points }: { points: RoutePoint[] }) {
         onRegionDidChange={({ nativeEvent }) => setViewport({ bounds: discoveryBounds(nativeEvent), zoom: nativeEvent.zoom })}>
         <Camera initialViewState={route.view} maxZoom={20} />
         <Images images={atlasImages} />
-        <FogLayers fog={fog} edge={edge} anchor={local ? offlineFogAnchor : onlineFogAnchor} local={local} />
+        <FogLayers fog={fog} edge={edge} anchor={local ? offlineFogAnchor : onlineFogAnchor} animations={false} />
+        <WorldLabels zoom={viewport.bounds === worldBounds ? route.view.zoom : viewport.zoom} lang={lang} />
         <GeoJSONSource id="journal-trail" data={route.geometry} tolerance={0.15}>
           <Layer id="journal-trail-casing" type="line"
             layout={{ 'line-join': 'round', 'line-cap': 'round' }}

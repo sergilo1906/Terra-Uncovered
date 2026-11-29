@@ -131,6 +131,9 @@ export async function importLocalBackup(confirm: () => Promise<boolean>, request
       // Una sessió oberta arriba pausada i inicia un tram nou si l'usuari la reprèn.
       await source.runAsync(`UPDATE trips SET paused_at = COALESCE(paused_at, ?), task_error_at = NULL,
         anchor_lat = NULL, anchor_lng = NULL, anchor_accuracy = NULL, footprint = '[]' WHERE ended_at IS NULL`, Date.now());
+      // El dispositiu nou necessita una reactivació explícita del seguiment automàtic.
+      await source.execAsync(`UPDATE gps_runtime SET paused=1,error=NULL WHERE id=1;
+        DELETE FROM preferences WHERE key='localGpsNoticesSince'`);
       await source.execAsync('PRAGMA application_id = 0');
       // La substitució entra a la mateixa cua que les escriptures del GPS.
       await queueDatabaseUse(async (destDatabase) => {

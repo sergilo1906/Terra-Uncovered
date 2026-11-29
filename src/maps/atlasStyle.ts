@@ -3,15 +3,15 @@ import type { LayerSpecification, StyleSpecification } from '@maplibre/maplibre-
 import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import type { Language } from '../i18n/strings';
 import { atlasGround, atlasInk } from './atlasDetail';
-import { atlasGlyphs, countryNames, detailNames, globalNames } from './atlasLabels';
+import { atlasGlyphs, countryNames, detailNames } from './atlasLabels';
 import { atlas } from './atlasPalette';
-import { worldLabels } from './atlasWorld';
 
 const vector = 'openfreemap';
 const world = require('../../assets/world-110m.json') as FeatureCollection<Polygon | MultiPolygon>;
+const ocean = require('../../assets/world-ocean.json') as FeatureCollection<Polygon>;
 const worldSources: StyleSpecification['sources'] = {
   world: { type: 'geojson', data: world, attribution: 'Natural Earth', maxzoom: 6 },
-  regions: { type: 'geojson', data: worldLabels, maxzoom: 4 },
+  ocean: { type: 'geojson', data: ocean, attribution: 'Natural Earth', maxzoom: 6 },
 };
 
 export const atlasCredits = [
@@ -22,25 +22,31 @@ export const atlasCredits = [
   { label: 'Natural Earth', url: 'https://www.naturalearthdata.com/about/terms-of-use/' },
 ];
 
-export const onlineFogAnchor = 'atlas-unknown-ocean';
-export const offlineFogAnchor = 'atlas-local-boundaries';
+export const onlineFogAnchor = 'atlas-world-water';
+export const offlineFogAnchor = 'atlas-world-water';
+
+const worldWater: LayerSpecification = {
+  id: 'atlas-world-water', type: 'fill', source: 'ocean', maxzoom: 5.5,
+  paint: { 'fill-color': atlas.water, 'fill-antialias': false },
+};
 
 const paperGrain: LayerSpecification = {
   id: 'atlas-paper-grain', type: 'background',
-  paint: { 'background-pattern': 'atlas-paper', 'background-opacity': 0.21 },
+  paint: { 'background-pattern': 'atlas-paper', 'background-opacity': 0.16 },
 };
 
 export function makeLocalAtlasStyle(): StyleSpecification {
   return {
     version: 8,
     name: 'Terra Uncovered — Natural Earth',
-    sources: { world: worldSources.world },
+    sources: worldSources,
     layers: [
       { id: 'atlas-local-ocean', type: 'background', paint: { 'background-color': atlas.water } },
       { id: 'atlas-local-land', type: 'fill', source: 'world', paint: { 'fill-color': atlas.paper, 'fill-antialias': false } },
       paperGrain,
-      { id: offlineFogAnchor, type: 'line', source: 'world', maxzoom: 9, paint: {
-        'line-color': '#514A3B', 'line-width': 0.72, 'line-opacity': 0.66,
+      worldWater,
+      { id: 'atlas-local-boundaries', type: 'line', source: 'world', maxzoom: 9, paint: {
+        'line-color': atlas.ink, 'line-width': 0.72, 'line-opacity': 0.66,
       } },
     ],
   };
@@ -72,14 +78,11 @@ export function makeAtlasStyle(language: Language): StyleSpecification {
       ...atlasInk(vector),
       ...detailNames(language, vector),
       // La màscara opaca s'insereix aquí. A sobre es dibuixen només referències generals.
-      { id: onlineFogAnchor, type: 'fill', source: vector, 'source-layer': 'water', maxzoom: 9,
+      worldWater,
+      { id: 'atlas-unknown-ocean', type: 'fill', source: vector, 'source-layer': 'water', minzoom: 5.5, maxzoom: 13,
         filter: ['==', ['get', 'class'], 'ocean'], paint: {
-          'fill-color': '#718686', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.56, 6, 0.41, 9, 0],
+          'fill-color': atlas.water, 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 5.5, 1, 9.5, 0.91, 13, 0],
         } },
-      { id: 'atlas-world-land-wash', type: 'fill', source: 'world', maxzoom: 6, paint: {
-        'fill-color': '#D1BB96', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 0, 0.63, 5.9, 0.18],
-        'fill-antialias': false,
-      } },
       { id: 'atlas-world-engraving', type: 'line', source: 'world', maxzoom: 5.5, paint: {
         'line-color': '#5B5140', 'line-width': ['interpolate', ['linear'], ['zoom'], 0, 0.65, 5, 0.92], 'line-opacity': 0.71,
       } },
@@ -90,10 +93,9 @@ export function makeAtlasStyle(language: Language): StyleSpecification {
         } },
       { id: 'atlas-country-borders', type: 'line', source: vector, 'source-layer': 'boundary', minzoom: 4.6, maxzoom: 12,
         filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]], paint: {
-          'line-color': '#534837', 'line-width': ['interpolate', ['linear'], ['zoom'], 4.6, 0.61, 9, 0.99],
+          'line-color': atlas.frontier, 'line-width': ['interpolate', ['linear'], ['zoom'], 4.6, 0.61, 9, 0.99],
           'line-opacity': 0.66, 'line-dasharray': [3.4, 1.9],
         } },
-      ...globalNames(language),
       countryNames(language, vector),
     ],
   };

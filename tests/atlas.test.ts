@@ -1,6 +1,7 @@
 // Comprova l'estil cartogràfic i les operacions dels controls del mapa.
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { makeAtlasStyle, makeLocalAtlasStyle, offlineFogAnchor, onlineFogAnchor } from '../src/maps/atlasStyle';
+import { worldLabelImages, worldLabelPositions } from '../src/maps/atlasWorld';
 import { atlasScale, degreesFromNorth, discoveryBounds, restoreViewport, saveableViewport, zoomStep } from '../src/maps/viewport';
 
 test('validates both localized vector styles and the bundled world overview', () => {
@@ -26,11 +27,17 @@ test('places the real relief and detailed labels under the fog and world referen
   expect(fog).toBeGreaterThan(index('atlas-relief'));
   expect(fog).toBeGreaterThan(index('atlas-peaks'));
   expect(fog).toBeGreaterThan(index('atlas-points-of-interest'));
-  expect(fog).toBeLessThan(index('atlas-ocean-names'));
+  expect(fog).toBeLessThan(index('atlas-unknown-ocean'));
   const zoom = (id: string) => style.layers[index(id)].minzoom ?? 0;
   expect(zoom('atlas-roads-main')).toBeLessThan(zoom('atlas-roads-regional'));
   expect(zoom('atlas-roads-regional')).toBeLessThan(zoom('atlas-roads-local'));
   expect(zoom('atlas-buildings')).toBeLessThan(zoom('atlas-street-names'));
+});
+
+test('ships offline atlas names in both languages for every public reference', () => {
+  for (const { id } of worldLabelPositions) for (const lang of ['es', 'en']) {
+    expect(worldLabelImages).toHaveProperty(`${lang}-${id}`);
+  }
 });
 
 test('restores a saved viewpoint, normalizes wraparound, and ignores invalid preferences', () => {

@@ -14,6 +14,17 @@
     "region": [3, 60, 120],
     "zone": [3, 60, 120]
   },
+  "territorialUnlock": {
+    "version": 2,
+    "zoneDistance": [[10000, 40], [50000, 60], [150000, 80]],
+    "largestZoneDistance": 100,
+    "minimumDistanceKm": 0.1,
+    "localityPopulation": 5000,
+    "diversityKinds": ["county", "province", "region", "zone"],
+    "minimumDiversityAreaKm2": 250,
+    "kindOverrides": { "group:IRL:CORK": "county" },
+    "diversityOverrides": { "group:IRL:CORK": 1 }
+  },
   "namedZones": {
     "IRL": {
       "MUNSTER": ["Munster", "Munster", "Cork", ["CE", "CO", "KY", "LK", "TA", "WD"]],

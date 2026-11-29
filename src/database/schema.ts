@@ -6,6 +6,8 @@ import { LocalDataError } from './failures';
 import { migratePassport } from './passportMigration';
 import { progressSchema, restoreProgress } from './progressMigration';
 import { atomicWrite } from './transaction';
+import { trackingQueueSchema } from './trackingSchema';
+import { unlockSchema } from './unlockSchema';
 
 const initialSchema = `
   CREATE TABLE IF NOT EXISTS preferences (
@@ -158,7 +160,7 @@ const landmarkSchema = `
   ) WITHOUT ROWID;
 `;
 
-export const currentSchemaVersion = 9;
+export const currentSchemaVersion = 11;
 
 export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion) {
   await db.execAsync('PRAGMA busy_timeout = 2500; PRAGMA journal_mode = WAL');
@@ -204,5 +206,7 @@ export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion)
     // La v8 afegeix registres derivats. El territori, les rutes i els segells antics queden al mateix lloc.
     if (target >= 8 && version < 8) await transaction.execAsync(geographicSchema + 'PRAGMA user_version = 8');
     if (target >= 9 && version < 9) await transaction.execAsync(landmarkSchema + 'PRAGMA user_version = 9');
+    if (target >= 10 && version < 10) await transaction.execAsync(unlockSchema + 'PRAGMA user_version = 10');
+    if (target >= 11 && version < 11) await transaction.execAsync(trackingQueueSchema + 'PRAGMA user_version = 11');
   });
 }

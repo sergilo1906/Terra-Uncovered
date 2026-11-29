@@ -1,5 +1,5 @@
 // Agrupa l'idioma, el perfil de GPS i els controls de privadesa i còpia.
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useFieldFeedback } from '../components/FieldFeedback';
 import { FieldIcon } from '../components/FieldIcon';
@@ -8,35 +8,40 @@ import { Action, openLocationSettings, Page, Panel } from '../components/ui';
 import { AtlasChoices } from '../components/AtlasFields';
 import type { SimulationScenario } from '../development/simulationRoute';
 import type { LanguagePreference, StringKey } from '../i18n/strings';
+import { gpsWords } from '../i18n/gps';
+import { unlockWords } from '../i18n/unlocks';
 import { explorationLevel } from '../services/achievements';
 import { useExploration } from '../services/ExplorationProvider';
-import type { TrackingProfile } from '../types/exploration';
+import type { GpsPower } from '../types/exploration';
 import { formatArea } from '../utils/format';
 import { MapCacheSettings } from './MapCacheSettings';
 import { GeographySettings } from './GeographySettings';
 import { useBackupKeyDialog } from './BackupKeyDialog';
+import { TrackingDiagnostics } from './TrackingDiagnostics';
 
 const languages: [LanguagePreference, StringKey][] = [
   ['system', 'deviceLanguage'], ['es', 'spanish'], ['en', 'english'],
 ];
-const profiles: [TrackingProfile, StringKey, StringKey][] = [
-  ['foreground', 'profileForeground', 'foregroundProfileDetail'],
-  ['background', 'profileBackground', 'backgroundProfileDetail'],
-  ['battery', 'profileBattery', 'batteryProfileDetail'],
-];
+const profiles: GpsPower[] = ['balanced', 'high', 'saving'];
 
 export function SettingsScreen() {
-  const { t, lang, stats, preference, changeLanguage, profile, changeProfile, trip, trackingPaused, busy, scope, changeSimulation, pauseTrip, resumeTrip,
-    resetProgress, exportBackup, importBackup, erasePersonalData, scenario, changeScenario, localAtlasOnly, changeLocalAtlas } = useExploration();
+  const { t, lang, stats, preference, changeLanguage, profile, power, changePower, changeBackground, trip, trackingPaused, busy, scope, changeSimulation, pauseTrip, resumeTrip,
+    resetProgress, exportBackup, importBackup, erasePersonalData, scenario, changeScenario, localAtlasOnly, changeLocalAtlas,
+    automatic, changeAutomatic } = useExploration();
   const { requestKey, keyDialog } = useBackupKeyDialog();
   const simulated = scope === 'simulation';
   const router = useRouter();
+  const { gps: openGps } = useLocalSearchParams<{ gps?: string }>();
   const feedback = useFieldFeedback();
   const rank = explorationLevel(stats.area);
   const resetLabel = simulated ? t.resetSimulation : t.resetProgress;
+  const gps = gpsWords[lang];
   const labels = __DEV__ && simulated && !trip
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- El selector només existeix en desenvolupament.
     ? (require('../development/simulationRoute') as typeof import('../development/simulationRoute')).scenarioLabels : null;
+  const GpsSimulator = __DEV__ && simulated && (!trip || !!trip.automatic)
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- Els controls artificials no formen part de l'app final.
+    ? (require('../development/GpsSimulationControls') as typeof import('../development/GpsSimulationControls')).GpsSimulationControls : null;
   return (
     <Page title={t.profileSettings} profile={false} standalone back={() => { if (router.canGoBack()) router.back(); else router.replace('/explore'); }}>
       {keyDialog}
@@ -64,27 +69,39 @@ export function SettingsScreen() {
       </Panel>
       {!simulated && <Panel>
         <Text style={typography.eyebrow}>{t.location}</Text>
-        {profiles.map(([value, label, description]) => {
-          const selected = profile === value;
-          const disabled = busy || (!!trip && !trackingPaused);
+        {profiles.map((value) => {
+          const selected = power === value;
+          const disabled = busy;
           return (
-            <Pressable key={value} accessibilityRole="radio" accessibilityLabel={t[label]}
-              accessibilityState={{ selected, disabled }} disabled={disabled} onPress={() => { void changeProfile(value); }}
+            <Pressable key={value} accessibilityRole="radio" accessibilityLabel={gps[value]}
+              accessibilityState={{ selected, disabled }} disabled={disabled} onPress={() => { void changePower(value); }}
               style={({ pressed }) => [styles.option, selected && styles.selected, pressed && foundation.pressed]}>
               <View style={styles.profileCopy}>
-                <Text style={styles.optionText}>{t[label]}</Text>
-                {selected && <Text style={typography.body}>{t[description]}</Text>}
+                <Text style={styles.optionText}>{gps[value]}</Text>
+                {selected && <Text style={typography.body}>{gps[`${value}Help`]}</Text>}
               </View>
               {selected && <FieldIcon name="check" size={17} color={palette.rust} />}
             </Pressable>
           );
         })}
         {trip && !trackingPaused && <Text style={typography.body}>{t.changeAfterTrip}</Text>}
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLabel}>{gps.background}</Text>
+          <Switch accessibilityLabel={gps.background} disabled={busy || (!!trip && !trackingPaused)} value={profile !== 'foreground'}
+            onValueChange={(value) => { void changeBackground(value); }} />
+        </View>
         {profile !== 'foreground' && <Text style={typography.body}>{t.trackingLimits}</Text>}
+        <View style={styles.switchRow}>
+          <Text style={styles.switchLabel}>{unlockWords[lang].automatic}</Text>
+          <Switch accessibilityLabel={unlockWords[lang].automatic} disabled={busy} value={automatic}
+            onValueChange={(value) => { void changeAutomatic(value); }} />
+        </View>
+        <Text style={typography.small}>{unlockWords[lang].automaticHelp}</Text>
         <Text style={typography.small}>{t.pauseModeDetail}</Text>
-        {trip && <Action compact secondary disabled={trackingPaused && busy} label={trackingPaused ? t.resume : t.pause}
+        {(trip || automatic) && <Action compact secondary disabled={busy} label={trackingPaused ? t.resume : t.pause}
           onPress={trackingPaused ? resumeTrip : pauseTrip} />}
         <Action label={t.locationPermissions} compact secondary onPress={() => openLocationSettings(false)} />
+        <TrackingDiagnostics initiallyOpen={openGps === '1'} />
       </Panel>}
       {!simulated && <GeographySettings />}
       {__DEV__ && <Panel>
@@ -113,6 +130,7 @@ export function SettingsScreen() {
             options={(Object.keys(labels) as SimulationScenario[]).map((value) => ({ value, label: t[labels[value]] }))} />}
         </Panel>
       )}
+      {GpsSimulator && <GpsSimulator />}
       <Panel>
         <Text style={typography.eyebrow}>{t.data}</Text>
         <Text style={typography.body}>{t.privacy}</Text>

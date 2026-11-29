@@ -1,25 +1,30 @@
-// Situa les referències geogràfiques visibles a l'escala mundial.
-import type { FeatureCollection, Point } from 'geojson';
+// Situa els rètols originals de les grans referències, també al mapa sense connexió.
+import regions from '../../assets/atlas-world-labels/positions.json';
+export const worldLabelPositions = regions;
 
-// Els punts només decideixen on imprimir els grans noms geogràfics.
-const regions: [kind: 'land' | 'ocean', x: number, y: number, es: string, en: string][] = [
-  ['land', -103, 46, 'América del Norte', 'North America'],
-  ['land', -61, -13, 'América del Sur', 'South America'],
-  ['land', 18, 52, 'Europa', 'Europe'],
-  ['land', 20, 11, 'África', 'Africa'],
-  ['land', 89, 46, 'Asia', 'Asia'],
-  ['land', 136, -25, 'Australia', 'Australia'],
-  ['land', 1, -77, 'Antártida', 'Antarctica'],
-  ['ocean', -39, 17, 'Océano Atlántico', 'Atlantic Ocean'],
-  ['ocean', -146, 2, 'Océano Pacífico', 'Pacific Ocean'],
-  ['ocean', 78, -30, 'Océano Índico', 'Indian Ocean'],
-  ['ocean', 0, 79, 'Océano Ártico', 'Arctic Ocean'],
-  ['ocean', 43, -59, 'Océano Austral', 'Southern Ocean'],
-];
-
-export const worldLabels: FeatureCollection<Point> = {
-  type: 'FeatureCollection',
-  features: regions.map(([kind, x, y, es, en]) => ({
-    type: 'Feature', geometry: { type: 'Point', coordinates: [x, y] }, properties: { kind, es, en },
-  })),
+export const worldLabelImages = {
+  'es-north-america': require('../../assets/atlas-world-labels/es-north-america.png'),
+  'en-north-america': require('../../assets/atlas-world-labels/en-north-america.png'),
+  'es-south-america': require('../../assets/atlas-world-labels/es-south-america.png'),
+  'en-south-america': require('../../assets/atlas-world-labels/en-south-america.png'),
+  'es-europe': require('../../assets/atlas-world-labels/es-europe.png'),
+  'en-europe': require('../../assets/atlas-world-labels/en-europe.png'),
+  'es-africa': require('../../assets/atlas-world-labels/es-africa.png'),
+  'en-africa': require('../../assets/atlas-world-labels/en-africa.png'),
+  'es-asia': require('../../assets/atlas-world-labels/es-asia.png'),
+  'en-asia': require('../../assets/atlas-world-labels/en-asia.png'),
+  'es-australia': require('../../assets/atlas-world-labels/es-australia.png'),
+  'en-australia': require('../../assets/atlas-world-labels/en-australia.png'),
+  'es-antarctica': require('../../assets/atlas-world-labels/es-antarctica.png'),
+  'en-antarctica': require('../../assets/atlas-world-labels/en-antarctica.png'),
+  'es-atlantic': require('../../assets/atlas-world-labels/es-atlantic.png'),
+  'en-atlantic': require('../../assets/atlas-world-labels/en-atlantic.png'),
+  'es-pacific': require('../../assets/atlas-world-labels/es-pacific.png'),
+  'en-pacific': require('../../assets/atlas-world-labels/en-pacific.png'),
+  'es-indian': require('../../assets/atlas-world-labels/es-indian.png'),
+  'en-indian': require('../../assets/atlas-world-labels/en-indian.png'),
+  'es-arctic': require('../../assets/atlas-world-labels/es-arctic.png'),
+  'en-arctic': require('../../assets/atlas-world-labels/en-arctic.png'),
+  'es-southern': require('../../assets/atlas-world-labels/es-southern.png'),
+  'en-southern': require('../../assets/atlas-world-labels/en-southern.png'),
 };

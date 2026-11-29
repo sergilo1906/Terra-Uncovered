@@ -31,6 +31,7 @@ function Routes() {
         <Stack.Screen name="passport" />
         <Stack.Screen name="history" />
         <Stack.Screen name="places" />
+        <Stack.Screen name="territories" />
         <Stack.Screen name="summary/[id]" />
       </Stack.Protected>
       <Stack.Protected guard={__DEV__ && welcomed}>

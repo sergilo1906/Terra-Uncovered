@@ -1,0 +1,14 @@
+[
+  {"id":"north-america","kind":"land","x":-103,"y":46,"es":"América del Norte","en":"North America"},
+  {"id":"south-america","kind":"land","x":-61,"y":-13,"es":"América del Sur","en":"South America"},
+  {"id":"europe","kind":"land","x":18,"y":52,"es":"Europa","en":"Europe"},
+  {"id":"africa","kind":"land","x":20,"y":11,"es":"África","en":"Africa"},
+  {"id":"asia","kind":"land","x":89,"y":46,"es":"Asia","en":"Asia"},
+  {"id":"australia","kind":"land","x":136,"y":-25,"es":"Australia","en":"Australia"},
+  {"id":"antarctica","kind":"land","x":1,"y":-77,"es":"Antártida","en":"Antarctica"},
+  {"id":"atlantic","kind":"ocean","x":-39,"y":17,"es":"Océano Atlántico","en":"Atlantic Ocean"},
+  {"id":"pacific","kind":"ocean","x":-146,"y":2,"es":"Océano Pacífico","en":"Pacific Ocean"},
+  {"id":"indian","kind":"ocean","x":78,"y":-30,"es":"Océano Índico","en":"Indian Ocean"},
+  {"id":"arctic","kind":"ocean","x":0,"y":79,"es":"Océano Ártico","en":"Arctic Ocean"},
+  {"id":"southern","kind":"ocean","x":43,"y":-59,"es":"Océano Austral","en":"Southern Ocean"}
+]

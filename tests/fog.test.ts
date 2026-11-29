@@ -4,7 +4,7 @@ import { cellToLatLng, gridDisk, latLngToCell } from 'h3-js';
 import { LEGACY_H3_RESOLUTION } from '../src/exploration/config';
 import { destination } from '../src/exploration/sphere';
 import { strokeKey, type SavedStroke } from '../src/exploration/territory';
-import { collection, featuresFor, type FogGeometry, initialFog, fogInRegion, fogOutsideRegions, worldBounds } from '../src/maps/fog';
+import { collection, composePhysicalFog, discoveriesInPeriod, featuresFor, type FogGeometry, initialFog, fogInRegion, worldBounds } from '../src/maps/fog';
 import { extendFogTile, readFogTiles } from '../src/maps/fogTiles';
 import { discoveredTerrain, territoryEdges } from '../src/maps/territoryGeometry';
 import { distanceMeters } from '../src/utils/geo';
@@ -37,7 +37,7 @@ test('keeps the territory covered in a signal gap when rendering separate pages'
   const result = await readFogTiles(region, { legacy: async () => ({ ids: [], overflow: false }),
     strokes: async function* () { yield [first]; yield [second]; }, yieldGeometry: step },
   () => false, { splits: 0 }, new Set(), new Map());
-  const fog = collection(result[0].fog);
+  const { fog } = composePhysicalFog(result);
   expect(step).toHaveBeenCalledTimes(2);
   expect(contains(fog, center.longitude, center.latitude)).toBe(false);
   expect(contains(fog, (center.longitude + second.to.longitude) / 2, center.latitude)).toBe(true);
@@ -75,14 +75,34 @@ test('merges a continuous path without opening the middle of a tunnel or a later
 test('rounds legacy cells and joins a dense group without exposing the surroundings', () => {
   const cells = gridDisk(latLngToCell(28.12611, -15.43675, LEGACY_H3_RESOLUTION), 25);
   const regions = tilesInBounds(bounds, 14);
-  const fog = collection([...fogOutsideRegions(regions.map((item) => item.bounds)), ...regions.flatMap(({ bounds: part }) =>
-    fogInRegion(part, discoveredTerrain(part, cells, [])))]);
+  const { fog } = composePhysicalFog(regions.map((region) => ({ region, terrain: discoveredTerrain(region.bounds, cells, []) })));
   for (const offset of [-0.004, -0.002, 0, 0.002, 0.004]) expect(contains(fog, center.longitude + offset, center.latitude)).toBe(false);
   expect(contains(fog, 170, 25)).toBe(true);
   const [lat, lng] = cellToLatLng(cells[0]);
   const single = discoveredTerrain(bounds, [cells[0]], []);
   expect(single[0][0].length).toBeGreaterThan(7);
   expect(contains(collection(featuresFor(single)), lng, lat)).toBe(true);
+});
+
+test('joins physical holes across an internal block without drawing its edge', () => {
+  const part = (west: number, east: number) => ({ ...bounds, west, east });
+  const tiles = [part(bounds.west, center.longitude), part(center.longitude, bounds.east)]
+    .map((bounds) => ({ region: { bounds }, terrain: discoveredTerrain(bounds, [], [first]) }));
+  const { fog, edge } = composePhysicalFog(tiles);
+  expect(edge.features).toHaveLength(1);
+  expect(contains(fog, center.longitude, center.latitude)).toBe(false);
+  expect(contains(fog, center.longitude, center.latitude + 0.001)).toBe(true);
+});
+
+test('period mask shows only newly revealed ground and keeps a repeated route covered', () => {
+  const next = { ...first, from: center, to: destination(center, 110, 0), timestamp: 2 };
+  const cover = (strokes: SavedStroke[]) => composePhysicalFog([{ region: { bounds }, terrain: discoveredTerrain(bounds, [], strokes) }]).fog;
+  const prior = cover([first]);
+  const now = cover([first, next]);
+  const { fog } = discoveriesInPeriod(now, prior);
+  expect(contains(fog, center.longitude, center.latitude)).toBe(true);
+  expect(contains(fog, next.to.longitude, next.to.latitude)).toBe(false);
+  expect(discoveriesInPeriod(prior, prior).fog).toEqual(initialFog);
 });
 
 test('clips the antimeridian without drawing a feather on either tile edge', () => {

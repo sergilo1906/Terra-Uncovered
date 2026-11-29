@@ -1,4 +1,5 @@
 // Desa els viatges i transforma cada lot de posicions vàlides en visites, distància i cel·les.
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { exploreFix } from '../exploration/engine';
 import type { SavedStroke } from '../exploration/territory';
 import { BATTERY_SIGNAL_GAP_MS, MAX_SIGNAL_GAP_MS } from '../exploration/config';
@@ -12,7 +13,7 @@ import { DailyTotals } from './daily';
 import { database, withFreshDatabase, write } from './database';
 import { PlaceVisits } from './visits';
 
-const tripColumns = `id, title, started_at AS startedAt, ended_at AS endedAt,
+export const tripColumns = `id, title, started_at AS startedAt, ended_at AS endedAt, automatic,
   mode, profile, paused_at AS pausedAt, recording_since AS recordingSince, task_error_at AS taskErrorAt,
   meters, new_cells AS newCells, new_area AS newArea, area_cells AS areaCells, duration_ms AS durationMs, notes`;
 
@@ -39,13 +40,14 @@ export async function getFinishedTrip(id: number, scope: ExplorationScope) {
 }
 
 export function createTrip(profile: TrackingProfile, scope: ExplorationScope = 'real') {
-  const now = Date.now();
-  return write(async (db) => {
-    const result = await db.runAsync(`INSERT INTO trips (id, started_at, recording_since, mode, profile)
-      VALUES ((SELECT COALESCE(MAX(id), 0) + 1 FROM expedition_archive), ?, ?, ?, ?)`,
-      now, now, profile === 'foreground' ? 'foreground' : 'background', profile);
-    return result.lastInsertRowId;
-  }, scope);
+  return write((db) => insertTrip(db, profile, Date.now()), scope);
+}
+
+export async function insertTrip(db: SQLiteDatabase, profile: TrackingProfile, start: number, automatic = false) {
+  const result = await db.runAsync(`INSERT INTO trips (id, started_at, recording_since, mode, profile, automatic)
+    VALUES ((SELECT COALESCE(MAX(id), 0) + 1 FROM expedition_archive), ?, ?, ?, ?, ?)`,
+  start, start, profile === 'foreground' ? 'foreground' : 'background', profile, Number(automatic));
+  return result.lastInsertRowId;
 }
 
 export function readExplorationProgress(scope: ExplorationScope) {
@@ -84,11 +86,12 @@ export async function readJournalPage(scope: ExplorationScope, country: string, 
 }
 
 export function finishTrip(id: number, scope: ExplorationScope = 'real') {
-  return write(async (db) => {
-    const now = Date.now();
-    await db.runAsync('UPDATE trips SET ended_at = MAX(?, COALESCE(last_time, started_at)) WHERE id = ? AND ended_at IS NULL', now, id);
-    await saveEarnedAchievements(db, now);
-  }, scope);
+  return write((db) => closeTrip(db, id, Date.now()), scope);
+}
+
+export async function closeTrip(db: SQLiteDatabase, id: number, time: number) {
+  await db.runAsync('UPDATE trips SET ended_at = MAX(?, COALESCE(last_time, started_at)) WHERE id = ? AND ended_at IS NULL', time, id);
+  await saveEarnedAchievements(db, time);
 }
 
 export function pauseTrip(id: number) {
@@ -124,11 +127,16 @@ export async function eraseProgress(scope: ExplorationScope, includePreferences 
     const open = await db.getFirstAsync<{ id: number }>('SELECT id FROM trips WHERE ended_at IS NULL');
     if (open && !includePreferences) return false;
     await db.execAsync(`PRAGMA secure_delete = ON;
+      DELETE FROM gps_inbox; DELETE FROM gps_notices;
+      UPDATE gps_runtime SET enabled_at=0, paused=0, last_received=NULL, last_valid=NULL, last_processed=NULL,
+        accuracy=NULL, motion='{}', idle_since=NULL, error=NULL, notice_at=0 WHERE id=1;
       DELETE FROM route_points; DELETE FROM territory_strokes; DELETE FROM cells; DELETE FROM trips;
       DELETE FROM achievements; DELETE FROM expedition_archive;
       DELETE FROM daily_exploration; DELETE FROM place_visits; DELETE FROM visited_places;
       DELETE FROM geography_pending; DELETE FROM geography_visits;
       DELETE FROM poi_evidence; DELETE FROM poi_candidates; DELETE FROM poi_events; DELETE FROM poi_visits;
+      DELETE FROM unlock_lines; DELETE FROM unlock_totals; DELETE FROM unlock_dirty; DELETE FROM unlock_awards;
+      UPDATE unlock_distance SET trip=0, timestamp=0, millimeters=0 WHERE id=1;
       UPDATE statistics SET cells = 0, area = 0, meters = 0, trips = 0, longest = 0 WHERE id = 1`);
     if (includePreferences) await db.execAsync('DELETE FROM preferences; DELETE FROM personal_goals; DELETE FROM markers');
     return true;
@@ -140,16 +148,21 @@ export async function eraseProgress(scope: ExplorationScope, includePreferences 
 export function recordFixes(
   fixes: Fix[], mode: TrackingMode, tripId?: number, scope: ExplorationScope = 'real', observePlaces = false,
 ) {
+  return write((db) => applyFixes(db, fixes, mode, tripId, observePlaces && (scope === 'real' || __DEV__)), scope);
+}
+
+export async function applyFixes(
+  db: SQLiteDatabase, fixes: Fix[], mode: TrackingMode, tripId?: number, observePlaces = true, queued = false,
+) {
   // Les cel·les, la ruta i els totals queden desats junts. Una fallada desfà el lot sencer.
-  return write(async (db) => {
     const trip = await db.getFirstAsync<CurrentTrip>(`
       SELECT ${tripColumns}, last_lat AS lastLatitude, last_lng AS lastLongitude,
         last_accuracy AS lastAccuracy, last_time AS lastTime, footprint, segment,
         anchor_lat AS anchorLatitude, anchor_lng AS anchorLongitude, anchor_accuracy AS anchorAccuracy,
         poi_sampled_at AS landmarkSampledAt
-      FROM trips WHERE ended_at IS NULL
-    `);
-    if (!trip || trip.pausedAt !== null || trip.mode !== mode || (tripId !== undefined && tripId !== trip.id)) return null;
+      FROM trips WHERE ${queued && tripId !== undefined ? 'id = ?' : 'ended_at IS NULL'}
+    `, ...(queued && tripId !== undefined ? [tripId] : []));
+    if (!trip || (!queued && trip.pausedAt !== null) || trip.mode !== mode || (tripId !== undefined && tripId !== trip.id)) return null;
 
     // «previous» és l'última mostra acceptada. L'ancoratge és l'últim punt que va obrir una petjada al mapa.
     let previous: Fix | null = trip.lastLatitude === null || trip.anchorLatitude === null || trip.lastTime === null || trip.lastTime < trip.recordingSince ? null : {
@@ -190,12 +203,13 @@ export function recordFixes(
 
     const sorted = [...fixes].sort((a, b) => a.timestamp - b.timestamp);
     for (const fix of sorted) {
+      if (fix.timestamp > Math.min(trip.pausedAt ?? Infinity, trip.endedAt ?? Infinity)) continue;
       // En obrir un tram nou es perd l'ancoratge, però la darrera marca de temps continua sent vàlida.
       if (fix.timestamp < trip.recordingSince || fix.timestamp <= (trip.lastTime ?? -1)) continue;
       const discovery = exploreFix(anchor, fix, previous, maxGap);
       if (!discovery) continue;
       // Les visites necessiten mostres encara que l'usuari estigui quiet i no afegeixi cap punt de ruta.
-      if (observePlaces && scope === 'real' && fix.timestamp - (landmarkSampledAt ?? -Infinity) >= placeSampling.intervalMs) {
+      if (observePlaces && fix.timestamp - (landmarkSampledAt ?? -Infinity) >= placeSampling.intervalMs) {
         const finite = (value: number | null | undefined) => Number.isFinite(value) ? value ?? null : null;
         await db.runAsync(`INSERT OR IGNORE INTO poi_evidence VALUES (?,?,?,?,?,?,?,?,?,NULL)`,
           trip.id, fix.timestamp, trip.recordingSince, fix.latitude, fix.longitude, fix.accuracy,
@@ -248,7 +262,6 @@ export function recordFixes(
     await visits.save(db);
     if (newCells.length || meters > 0 || newDay || newPlace) await saveEarnedAchievements(db, accepted.timestamp);
     return { fix: accepted, newCells, strokes, queuedPlaces };
-  }, scope);
 }
 
 const latestFixQuery = `SELECT last_lat AS latitude, last_lng AS longitude, last_accuracy AS accuracy, last_time AS timestamp

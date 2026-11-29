@@ -54,6 +54,13 @@ function ringLookup(ring: number[]) {
 export async function getPlaceCoverage(scope: ExplorationScope, place: VisitedPlace, current: () => boolean) {
   const boundary = boundaryFor(place);
   if (!boundary) return undefined;
+  const area = await sumDiscoveredArea(scope, boundary, current);
+  const total = boundary.area ?? (place.kind === 'country' ? boundary.polygons.reduce((sum, [, , , , rings]) =>
+    sum + ringArea(rings[0]) - rings.slice(1).reduce((holes, ring) => holes + ringArea(ring), 0), 0) : undefined);
+  return { area, percent: total && area <= total ? 100 * area / total : undefined };
+}
+
+export async function sumDiscoveredArea(scope: ExplorationScope, boundary: NonNullable<ReturnType<typeof boundaryFor>>, current: () => boolean) {
   type Contains = (longitude: number, latitude: number) => boolean;
   const bins = new Map<number, Contains[]>();
   let west = 180, east = -180, south = 90, north = -90;
@@ -86,7 +93,5 @@ export async function getPlaceCoverage(scope: ExplorationScope, place: VisitedPl
     if (batch.length < 2048) break;
     ({ latitude: afterLatitude, row: afterRow } = batch[batch.length - 1]);
   }
-  const total = boundary.area ?? (place.kind === 'country' ? boundary.polygons.reduce((sum, [, , , , rings]) =>
-    sum + ringArea(rings[0]) - rings.slice(1).reduce((holes, ring) => holes + ringArea(ring), 0), 0) : undefined);
-  return { area, percent: total && area <= total ? 100 * area / total : undefined };
+  return area;
 }

@@ -111,6 +111,28 @@ export function catalogCandidates(code: string, point: Coordinate, horizon: numb
   return readPublicCatalog(code, (db) => readNearbyPolygons(db, point, horizon));
 }
 
+export async function territoryEntry(id: string) {
+  const [kind, code] = id.split(':');
+  if (!code) return null;
+  const query = (db: SQLiteDatabase) => db.getFirstAsync<TerritoryRow>('SELECT * FROM entities WHERE id=?', id);
+  const row = await readPublicCatalog(kind === 'country' || kind === 'zone' ? 'world' : code, query);
+  return row ? territory(row) : null;
+}
+
+export function worldZones(code: string) {
+  return readPublicCatalog('world', (db) => db.getAllAsync<TerritoryRow>(
+    "SELECT * FROM entities WHERE country=? AND kind='zone' ORDER BY id", code));
+}
+
+export async function searchTerritories(term: string, country?: string) {
+  const words = `%${term.trim().replace(/[\\%_]/g, '')}%`;
+  const query = (db: SQLiteDatabase) => db.getAllAsync<TerritoryRow>(`SELECT * FROM entities
+    WHERE kind NOT IN ('reference','dispute') AND (en LIKE ? OR es LIKE ? OR id LIKE ?)
+    ORDER BY CASE kind WHEN 'country' THEN 0 WHEN 'zone' THEN 1 ELSE 2 END,en,id LIMIT 24`, words, words, words);
+  const rows = (country ? await readPublicCatalog(country, query) : null) ?? await readPublicCatalog('world', query);
+  return (rows ?? []).map(territory);
+}
+
 type PreviewProperties = { id: string; kind: string; en: string; es: string; area: number; color?: string;
   zones?: number; members?: string[]; reference?: string | null };
 

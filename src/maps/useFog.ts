@@ -1,13 +1,12 @@
 // Carrega i reutilitza les màscares de les tessel·les que veu la càmera.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FeatureCollection, LineString } from 'geojson';
 import { database } from '../database/database';
 import { fogQueryPadding, readCellsForTile, readStrokePages } from '../database/fogCells';
 import { strokeKey, type SavedStroke } from '../exploration/territory';
 import type { Bounds, Coordinate, ExplorationScope } from '../types/exploration';
 import { wrapLongitude } from '../utils/geo';
 import { fogPlan } from '../utils/spatialTiles';
-import { collection, fogOutsideRegions, type FogGeometry, initialFog } from './fog';
+import { collection, composeBlockFog, composePhysicalFog, type FogGeometry } from './fog';
 import { extendFogTile, type FogTile, hasFogDetail, readFogTiles } from './fogTiles';
 
 export interface FogUpdate {
@@ -16,12 +15,12 @@ export interface FogUpdate {
 }
 
 type Reveal = { revision: number; geometry: FogGeometry };
-type Snapshot = { dataset: string; fog: FogGeometry; edge: FeatureCollection<LineString>; reveal?: Reveal; failed: boolean };
+type Snapshot = ReturnType<typeof composePhysicalFog> & { dataset: string; region: string; reveal?: Reveal; failed: boolean };
 type CacheEntry = { revision: number; tiles: FogTile[]; cells: number };
 // Limitem tant el nombre de regions com el cost de conservar-ne els contorns.
 const CACHE_REGIONS = 36;
 const CACHE_CELLS = 60_000;
-const initial = { fog: initialFog, edge: { type: 'FeatureCollection', features: [] } as FeatureCollection<LineString>, failed: false };
+const initial = { ...composePhysicalFog([]), failed: false, region: '' };
 const still: FogUpdate = { revision: 0, strokes: [] };
 
 function yieldGeometry() {
@@ -37,8 +36,9 @@ function touches(bounds: Bounds, footprints: Coordinate[]) {
   });
 }
 
-export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, epoch: number, live: FogUpdate, before?: number, enabled = true) {
-  const dataset = `${scope}:${epoch}:${before ?? 'live'}`;
+export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, epoch: number, live: FogUpdate, before?: number,
+  enabled = true, debugBlocks = false) {
+  const dataset = `${scope}:${epoch}:${before ?? 'live'}${debugBlocks ? ':blocks' : ''}`;
   const update = before === undefined ? live : still;
   const plannedTiles = useMemo(() => hasFogDetail(zoom) ? fogPlan(bounds, zoom) : [], [bounds, zoom]);
   const planKey = plannedTiles.map(({ key }) => key).join(',');
@@ -47,13 +47,13 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
   if (plan.key !== planKey) setPlan({ key: planKey, tiles: plannedTiles });
   const tiles = plan.tiles;
   const [snapshot, publish] = useState<Snapshot>({ ...initial, dataset });
-  const cache = useRef({ dataset, entries: new Map<string, CacheEntry>(), rendered: -1, visible: [] as FogTile[], failed: false });
+  const cache = useRef({ dataset, region: '', entries: new Map<string, CacheEntry>(), rendered: -1, visible: [] as FogTile[], failed: false });
 
   useEffect(() => {
     if (!enabled) return;
     let stale = false;
     if (cache.current.dataset !== dataset) {
-      cache.current = { dataset, entries: new Map<string, CacheEntry>(), rendered: -1, visible: [], failed: false };
+      cache.current = { dataset, region: '', entries: new Map<string, CacheEntry>(), rendered: -1, visible: [], failed: false };
     }
     const active = cache.current;
     async function load() {
@@ -101,18 +101,18 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
         ready.push(...loaded.filter(({ terrain }) => terrain.length > 0));
       }
       if (stale) return;
+      const hadSnapshot = active.rendered >= 0;
       active.rendered = update.revision;
-      if (!active.failed && !faded.length && ready.length === active.visible.length &&
+      if (hadSnapshot && active.region === plan.key && !active.failed && !faded.length && ready.length === active.visible.length &&
         ready.every((tile, index) => tile === active.visible[index])) return;
+      await yieldGeometry();
+      if (stale) return;
+      const mask = __DEV__ && scope === 'simulation' && debugBlocks ? composeBlockFog(ready) : composePhysicalFog(ready);
+      active.region = plan.key;
       active.visible = ready;
       active.failed = false;
-      const fog = collection([
-        // Les regions pendents o buides queden cobertes per la boira exterior.
-        ...fogOutsideRegions(ready.map(({ region }) => region.bounds)),
-        ...ready.flatMap((item) => item.fog),
-      ]);
       publish((previous) => ({
-        dataset, fog, failed: false, edge: { type: 'FeatureCollection', features: ready.flatMap((tile) => tile.edge) },
+        dataset, ...mask, failed: false, region: plan.key,
         reveal: faded.length ? { revision: update.revision, geometry: collection(faded) }
           : previous.dataset === dataset && previous.reveal?.revision === update.revision ? previous.reveal : undefined,
       }));
@@ -126,7 +126,17 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
       }
     });
     return () => { stale = true; };
-  }, [dataset, tiles, scope, update, before, enabled]);
+  }, [dataset, tiles, plan.key, scope, update, before, enabled, debugBlocks]);
 
-  return snapshot.dataset === dataset && hasFogDetail(zoom) ? snapshot : { ...initial, reveal: undefined };
+  const reveal = snapshot.reveal;
+  useEffect(() => {
+    if (!reveal) return;
+    const timer = setTimeout(() => publish((previous) => previous.reveal === reveal ? { ...previous, reveal: undefined } : previous), 1_000);
+    return () => clearTimeout(timer);
+  }, [reveal]);
+
+  const detailed = hasFogDetail(zoom);
+  return useMemo(() => snapshot.dataset === dataset && detailed
+    ? { ...snapshot, loaded: snapshot.region === planKey && !snapshot.failed }
+    : { ...initial, reveal: undefined, loaded: !detailed }, [snapshot, dataset, detailed, planKey]);
 }

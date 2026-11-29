@@ -1,6 +1,6 @@
 // Mostra l'atles i el panell de l'expedició sense modificar com es registra el viatge.
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { Animated, BackHandler, Easing, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FieldIcon } from '../components/FieldIcon';
 import { atlasTabBar, dimensions, foundation, motion, palette, radius, shadow, space, typography } from '../components/theme';
@@ -8,6 +8,9 @@ import { Action, ErrorBanner, FieldHeader, Panel } from '../components/ui';
 import { useReducedMotion } from '../components/useReducedMotion';
 import { fieldTrips } from '../i18n/passport';
 import { landmarkWords } from '../i18n/landmarks';
+import { unlockWords } from '../i18n/unlocks';
+import { gpsWords } from '../i18n/gps';
+import { useTrackingState } from '../location/status';
 import { atlas } from '../maps/atlasPalette';
 import { ExplorationMap } from '../maps/ExplorationMap';
 import { useExploration } from '../services/ExplorationProvider';
@@ -50,7 +53,7 @@ export function ExploreScreen() {
 }
 
 function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; share: () => void; sharing: boolean }) {
-  const { t, lang, stats, trip, busy, trackingPaused, startTrip, stopTrip, pauseTrip, resumeTrip, scope } = useExploration();
+  const { t, lang, stats, trip, busy, trackingPaused, startTrip, stopTrip, pauseTrip, resumeTrip, scope, gps, automatic, appActive } = useExploration();
   const router = useRouter();
   const words = fieldTrips[lang];
   const reduced = useReducedMotion();
@@ -59,15 +62,7 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
   const [expanded, setExpanded] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [transition] = useState(() => new Animated.Value(0));
-  const [expiredFix, setExpiredFix] = useState<number>();
   const simulated = scope === 'simulation';
-  const active = !!trip && !trackingPaused;
-  const latestUpdate = position?.timestamp ?? trip?.recordingSince;
-  useEffect(() => {
-    if (latestUpdate === undefined || simulated) return;
-    const timeout = setTimeout(() => setExpiredFix(latestUpdate), Math.max(0, latestUpdate + 60_000 - Date.now()));
-    return () => clearTimeout(timeout);
-  }, [latestUpdate, simulated]);
 
   function toggle() {
     const next = !expanded;
@@ -83,14 +78,19 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
   }
 
   const area = formatArea(stats.area, lang);
-  const status = trackingPaused ? t.statusPaused : active ? t.statusActive : t.statusReady;
-  const fresh = !!position && (simulated || position.timestamp !== expiredFix) && (!trip || position.timestamp >= trip.recordingSince);
-  const accuracy = fresh && position.accuracy !== null ? `±${formatNumber(position.accuracy, lang)} m` : null;
-  const gps = trackingPaused ? t.gpsStopped : accuracy ?? (trip ? t.gpsIdle : t.gpsInactive);
-  const detail = !trip || simulated ? null : trip.taskErrorAt !== null ? t.backgroundInterrupted : trackingPaused ? t.pausedTracking
-    : latestUpdate !== undefined && latestUpdate === expiredFix ? t.staleFix : !fresh ? t.awaitingFix
-    : trip.mode === 'foreground' ? t.foregroundHint : t.backgroundHint;
-  const tripLabel = simulated ? (trip ? t.simulationStop : t.simulationStart) : trip ? t.expeditionFinish : t.expeditionStart;
+  const wordsGps = gpsWords[lang];
+  const desired = automatic || !!trip;
+  const state = useTrackingState(gps, desired && !simulated, trackingPaused, appActive);
+  const active = simulated ? !!trip : state === 'recent' || state === 'low';
+  const status = simulated ? (active ? t.statusActive : t.statusReady) : !desired ? t.statusReady : wordsGps[state];
+  const recentAccuracy = simulated ? position?.accuracy : gps?.accuracy;
+  const accuracy = active && recentAccuracy != null ? `±${formatNumber(recentAccuracy, lang)} m` : null;
+  const readout = trackingPaused && desired ? t.gpsStopped : accuracy ?? (desired ? t.gpsIdle : t.gpsInactive);
+  const detail = simulated || !desired ? null : trackingPaused ? t.pausedTracking
+    : state === 'stopped' ? t.staleFix : state === 'searching' ? t.awaitingFix
+      : (trip?.mode ?? (gps?.profile === 'foreground' ? 'foreground' : 'background')) === 'foreground' ? t.foregroundHint : t.backgroundHint;
+  const tripLabel = simulated ? (trip ? t.simulationStop : t.simulationStart) : trip ? t.expeditionFinish
+    : automatic ? (trackingPaused ? t.resumeShort : t.pauseShort) : t.expeditionStart;
 
   return (
     <View style={[styles.footer, width >= 660 && styles.wideFooter]} pointerEvents="box-none">
@@ -111,7 +111,7 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
           </Pressable>
           <Action label={tripLabel} disabled={busy} onPress={trip ? async () => {
             if (await stopTrip()) router.push({ pathname: '/summary/[id]', params: { id: String(trip.id) } });
-          } : startTrip} compact />
+          } : automatic && !simulated ? (trackingPaused ? resumeTrip : pauseTrip) : startTrip} compact />
         </View>
         {showDetails && (
           <Animated.View accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'}
@@ -122,13 +122,15 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
                 <View style={styles.detailHead}>
                   <FieldIcon name="gps" color={palette.rust} size={19} />
                   <Text style={styles.detailLabel}>{t.gpsAccuracy}</Text>
-                  <Text style={typography.label}>{gps}</Text>
+                  <Text style={typography.label}>{readout}</Text>
                 </View>
                 {!!detail && <Text accessibilityLiveRegion="polite" style={typography.body}>{detail}</Text>}
                 <View style={foundation.actions}>
                   <Action icon="stats" compact secondary label={t.stats} onPress={() => router.navigate('/stats')} />
                   <Action icon="globe" compact secondary label={words.passport} onPress={() => router.push('/passport')} />
                   <Action icon="map" compact secondary label={landmarkWords[lang].title} onPress={() => router.push('/places')} />
+                  <Action compact secondary label={unlockWords[lang].title} onPress={() => router.push('/territories')} />
+                  {!simulated && <Action compact secondary label={wordsGps.details} onPress={() => router.push({ pathname: '/settings', params: { gps: '1' } })} />}
                   <Action icon="map" compact secondary label={words.historicalMap} onPress={() => router.push('/history')} />
                   <Action compact secondary label={words.shareMap} disabled={sharing} onPress={share} />
                   {!!trip && !simulated && <Action compact secondary disabled={trackingPaused && busy} label={trackingPaused ? t.resumeShort : t.pauseShort}

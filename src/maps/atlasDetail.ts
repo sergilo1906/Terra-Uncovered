@@ -44,7 +44,7 @@ export function atlasGround(source: string): LayerSpecification[] {
     { id: 'atlas-relief', type: 'hillshade', source: 'relief', minzoom: 4.5, paint: {
       'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 4.5, 0.18, 9, 0.63, 13, 0.6, 17, 0.34],
       'hillshade-illumination-anchor': 'map', 'hillshade-illumination-direction': 315,
-      'hillshade-shadow-color': '#61503E', 'hillshade-highlight-color': '#F6E8CB', 'hillshade-accent-color': atlas.relief,
+      'hillshade-shadow-color': '#705841', 'hillshade-highlight-color': atlas.light, 'hillshade-accent-color': atlas.relief,
     } },
     { id: 'atlas-water', type: 'fill', source, 'source-layer': 'water', minzoom: 5,
       paint: { 'fill-color': atlas.water } },
@@ -76,7 +76,7 @@ export function atlasInk(source: string): LayerSpecification[] {
     ...roads(source),
     { id: 'atlas-trails', type: 'line', source, 'source-layer': 'transportation', minzoom: 11.6,
       filter: ['in', ['get', 'class'], ['literal', ['track', 'path']]], paint: {
-        'line-color': atlas.road, 'line-dasharray': [2.3, 1.65],
+        'line-color': atlas.trail, 'line-dasharray': [2.3, 1.65],
         'line-width': ['interpolate', ['linear'], ['zoom'], 11.6, 0.51, 16, 1.14, 20, 2.2], 'line-opacity': 0.83,
       } },
     { id: 'atlas-bridges', type: 'line', source, 'source-layer': 'transportation', minzoom: 12,

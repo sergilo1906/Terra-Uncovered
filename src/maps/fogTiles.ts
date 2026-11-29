@@ -2,14 +2,12 @@
 import { difference, union, type MultiPolygon } from 'polygon-clipping';
 import { strokeKey, type SavedStroke } from '../exploration/territory';
 import { childTiles, type SpatialTile } from '../utils/spatialTiles';
-import { featuresFor, fogInRegion, type FogGeometry } from './fog';
-import { discoveredTerrain, snapTerrain, territoryEdges } from './territoryGeometry';
+import { featuresFor, type FogGeometry } from './fog';
+import { discoveredTerrain, snapTerrain } from './territoryGeometry';
 
 export interface FogTile {
   region: SpatialTile;
   terrain: MultiPolygon;
-  fog: FogGeometry['features'];
-  edge: ReturnType<typeof territoryEdges>;
   reveal: FogGeometry['features'];
   cost: number;
 }
@@ -21,8 +19,7 @@ type LoadTerritory = {
 };
 
 function mask(region: SpatialTile, terrain: MultiPolygon, reveal: FogTile['reveal'], cost: number): FogTile {
-  return { region, terrain, fog: terrain.length ? fogInRegion(region.bounds, terrain) : [],
-    edge: territoryEdges(region.bounds, terrain), reveal, cost };
+  return { region, terrain, reveal, cost };
 }
 
 // Amb la memòria cau al dia només unim els últims passos amb la geometria ja calculada.

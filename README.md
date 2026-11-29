@@ -8,7 +8,9 @@ El registro GPS funciona sin conexión. El atlas incluye una vista mundial local
 
 [Instalación, compilación y manual](docs/GUIA.md) · [Arquitectura](docs/ARQUITECTURA.md) · [Guía para entender y modificar el código](docs/GUIA-DEL-CODIGO.md) · [Interfaz y accesibilidad](docs/INTERFAZ.md) · [Auditoría y resultados](docs/AUDITORIA.md)
 
-[Generador geográfico mundial](docs/FASE_12_GENERADOR_GEOGRAFICO.md) · [Capitales, lugares y visitas GPS](docs/FASE_13_CAPITALES_Y_LUGARES.md)
+[Generador geográfico mundial](docs/FASE_12_GENERADOR_GEOGRAFICO.md) · [Capitales, lugares y visitas GPS](docs/FASE_13_CAPITALES_Y_LUGARES.md) · [Motor de desbloqueo territorial](docs/FASE_14_MOTOR_DESBLOQUEO.md)
+
+[Seguimiento GPS automático](docs/FASE_15_GPS_AUTOMATICO.md) · [Pruebas de GPS con teléfonos](docs/PRUEBAS_GPS_DISPOSITIVOS.md)
 
 ## Ejecutar en Windows
 
@@ -61,7 +63,7 @@ Esta sección recoge comprobaciones históricas. El [motor actual de exploració
 
 ## Atlas
 
-El estilo personalizado vive en `src/maps/atlasStyle.ts`. Las capas dibujan las referencias mundiales, el relieve regional y el detalle local según el zoom. La niebla conserva las grandes referencias geográficas y deja ver el detalle en las celdas descubiertas. [Diseño del atlas, fuentes y pruebas](docs/ATLAS-CARTOGRAFICO.md)
+El estilo personalizado vive en `src/maps/atlasStyle.ts`. Las capas dibujan las referencias mundiales, el relieve regional y el detalle local según el zoom. La máscara combina el terreno recorrido, los premios en sepia y la niebla opaca. [Fase 16, mapa, niebla y verificación](docs/FASE_16_MAPA_Y_NIEBLA.md) · [Diseño y fuentes del atlas](docs/ATLAS-CARTOGRAFICO.md)
 
 - Desliza para desplazar el mapa, pellizca para cambiar el zoom y gira con dos dedos. La brújula indica el ángulo del mapa y, al pulsarla, vuelve al norte. La barra de escala se ajusta al zoom y a la latitud.
 - Pulsa el objetivo rojo para centrar el GPS. Si hace falta, la app pide permiso y obtiene una posición puntual; los descubrimientos se registran durante un viaje.
@@ -173,6 +175,6 @@ Referencias de compatibilidad y atribución. [Expo SDK 58](https://docs.expo.dev
 
 > Use case: photorealistic-natural. Asset type: portrait welcome-screen photograph for an original mobile map exploration app named Terra Uncovered. A winding, pale trail curves across dark green grassy ridges into a vast partly concealed valley in early morning fog, reminiscent of the highlands but geographically unspecific. Atmospheric, restrained editorial outdoor photography with true-to-life detail, desaturated slate grey and deep spruce with a hint of warm amber at the sunrise horizon, fine natural grain. Vertical portrait 2:3. Strong trail and layered mountains in the upper half, very dark simple shadowed terrain in lower third for a later UI overlay. Edge to edge photograph, no lettering, symbols, watermark, frame, people, or signs.
 
-`assets/atlas-engraving-paper.jpg` aporta el grano de papel a la niebla y a los paneles. [Diseño y procedencia de los recursos cartográficos](docs/ATLAS-CARTOGRAFICO.md)
+`assets/atlas-print-grain.png` aporta el grano de papel al mapa y la niebla. Los paneles emplean `assets/atlas-engraving-paper.jpg`. [Diseño y procedencia de los recursos cartográficos](docs/ATLAS-CARTOGRAFICO.md)
 
 Los iconos de inicio `assets/atlas-icon.png` y `assets/atlas-adaptive.png` usan la rosa de los vientos y los tonos del atlas.

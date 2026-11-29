@@ -91,8 +91,8 @@ async function saveSample(db: SQLiteDatabase, point: Sample, result: Observed, c
   return changed;
 }
 
-async function resolveBatch(country?: string) {
-  const db = await database();
+async function resolveBatch(country?: string, scope: ExplorationScope = 'real') {
+  const db = await database(scope);
   const batch = await db.getAllAsync<Sample>(`SELECT trip_id AS trip,timestamp,session,latitude,longitude,accuracy,speed,
     altitude,altitude_accuracy AS altitudeAccuracy,country FROM poi_evidence
     WHERE country ${country ? '= ?' : 'IS NULL'} ORDER BY timestamp,trip_id LIMIT ?`, ...(country ? [country, batchSize] : [batchSize]));
@@ -111,13 +111,14 @@ async function resolveBatch(country?: string) {
       let changed = false;
       for (const { point, observed, owner } of resolved) changed = (await saveSample(db, point, observed, owner) ?? false) || changed;
       return changed;
-    });
+    }, scope);
     if (changed) for (const listener of listeners) listener();
   }
   return resolved.length === batchSize;
 }
 
 export const resolveLandmarkSamples = createCatalogQueue(resolveBatch);
+export const resolveSimulatedLandmarkSamples = createCatalogQueue((country) => resolveBatch(country, 'simulation'));
 
 export function replayLandmarkCountry(code: string) {
   return resolveLandmarkSamples({ country: code, drain: true });
