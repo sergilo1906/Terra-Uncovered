@@ -1,0 +1,143 @@
+// Obre els fitxers públics del catàleg i consulta només els polígons propers a la mostra.
+import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
+import { Directory, File, Paths } from 'expo-file-system';
+import { importDatabaseFromAssetAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+import type { FeatureCollection, MultiPolygon, Point, Polygon } from 'geojson';
+import type { Coordinate } from '../types/exploration';
+import { type CatalogFile, type CatalogManifest, type TerritoryRow, territory } from './model';
+import { readNearbyPolygons } from './spatial';
+
+export const geographyManifest = require('../../assets/geography/manifest.json') as CatalogManifest;
+export const landmarkManifest = require('../../assets/landmarks/manifest.json') as Pick<CatalogManifest, 'version' | 'rulesVersion' | 'world' | 'packs' | 'equivalences' | 'sources'>;
+export type CatalogKind = 'geography' | 'landmarks';
+const geographicAssets = {
+  world: require('../../assets/geography/world.db'),
+  IRL: require('../../assets/geography/IRL.db'),
+  ESP: require('../../assets/geography/ESP.db'),
+};
+const landmarkAssets = {
+  world: require('../../assets/landmarks/world.db'),
+  IRL: require('../../assets/landmarks/IRL.db'),
+  ESP: require('../../assets/landmarks/ESP.db'),
+};
+const directory = new Directory(Paths.document, 'terra-geography');
+const preparing = new Map<string, Promise<void>>();
+
+export function catalogManifest(kind: CatalogKind) {
+  return kind === 'landmarks' ? landmarkManifest : geographyManifest;
+}
+
+function packageFile(code: string, kind: CatalogKind) {
+  const manifest = catalogManifest(kind);
+  const entry = code === 'world' ? manifest.world : manifest.packs[code];
+  if (!entry) return null;
+  const assets: Record<string, number> = kind === 'landmarks' ? landmarkAssets : geographicAssets;
+  const prefix = kind === 'landmarks' ? 'places-' : '';
+  const name = `${prefix}${code}-${manifest.version}-${entry.sha256.slice(0, 16)}.db`;
+  return { entry, name, file: new File(directory, name), asset: assets[code], version: manifest.version,
+    applicationId: kind === 'landmarks' ? 0x54504f49 : 0x54475543 };
+}
+
+export function packageStatus(code: string, kind: CatalogKind = 'geography') {
+  const current = packageFile(code, kind);
+  if (current?.asset !== undefined) return 'bundled';
+  return current && current.file.exists && current.file.size === current.entry.bytes ? 'installed' : current ? 'available' : 'unavailable';
+}
+
+async function ensureEmbedded(assetId: number, name: string, replace: boolean) {
+  let operation = preparing.get(name);
+  if (!operation) {
+    directory.create({ idempotent: true, intermediates: true });
+    operation = importDatabaseFromAssetAsync(name, { assetId, forceOverwrite: replace }, directory.uri);
+    preparing.set(name, operation);
+  }
+  try { await operation; }
+  finally { if (preparing.get(name) === operation) preparing.delete(name); }
+}
+
+export async function readPublicCatalog<T>(code: string, read: (db: SQLiteDatabase) => Promise<T>, kind: CatalogKind = 'geography'): Promise<T | null> {
+  const current = packageFile(code, kind);
+  if (!current) return null;
+  if ((!current.file.exists || current.file.size !== current.entry.bytes) && current.asset !== undefined) {
+    await ensureEmbedded(current.asset, current.name, current.file.exists);
+  }
+  if (!current.file.exists || current.file.size !== current.entry.bytes) return null;
+  const db = await openDatabaseAsync(current.name, { useNewConnection: true }, directory.uri);
+  try {
+    await db.execAsync('PRAGMA trusted_schema = OFF; PRAGMA query_only = ON');
+    const [id, version, owner] = await Promise.all([
+      db.getFirstAsync<{ application_id: number }>('PRAGMA application_id'),
+      db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'),
+      db.getFirstAsync<{ value: string }>("SELECT value FROM meta WHERE key = 'country'"),
+    ]);
+    if (id?.application_id !== current.applicationId || version?.user_version !== current.version || owner?.value !== code) {
+      throw new Error('Incompatible geographic catalog.');
+    }
+    return await read(db);
+  } finally { await db.closeAsync(); }
+}
+
+async function verifyPackage(entry: CatalogFile, candidate: File) {
+  if (candidate.size !== entry.bytes) throw new Error('Incorrect geographic package size.');
+  const hash = new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, await candidate.bytes()));
+  if (Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('') !== entry.sha256) {
+    throw new Error('Incorrect geographic package hash.');
+  }
+}
+
+export async function installPackage(code: string, source: File, kind: CatalogKind = 'geography') {
+  const target = packageFile(code, kind);
+  if (!target || target.asset !== undefined) throw new Error('Unknown geographic package.');
+  directory.create({ idempotent: true, intermediates: true });
+  if (target.file.exists && target.file.size === target.entry.bytes) return;
+  if (source.size !== target.entry.bytes || Paths.availableDiskSpace < target.entry.bytes + 16_777_216) {
+    throw new Error('Insufficient space or incorrect geographic package size.');
+  }
+  // Només movem el fitxer al catàleg quan el seu hash coincideix amb el del manifest incorporat.
+  const staged = new File(directory, `${target.name}.incoming`);
+  if (staged.exists) staged.delete();
+  try {
+    await source.copy(staged);
+    await verifyPackage(target.entry, staged);
+    if (target.file.exists) target.file.delete();
+    await staged.move(target.file);
+  } finally {
+    const temporary = new File(directory, `${target.name}.incoming`);
+    if (temporary.exists) temporary.delete();
+  }
+}
+
+export function catalogCandidates(code: string, point: Coordinate, horizon: number) {
+  return readPublicCatalog(code, (db) => readNearbyPolygons(db, point, horizon));
+}
+
+type PreviewProperties = { id: string; kind: string; en: string; es: string; area: number; color?: string;
+  zones?: number; members?: string[]; reference?: string | null };
+
+const previewColors = ['#a25341', '#2d786f', '#a7882e', '#6d5a91', '#628742', '#4676a1', '#9b5685', '#576773'];
+
+export function catalogPreview(code: string, country = code) {
+  return readPublicCatalog(code, async (db) => {
+    const rows = await db.getAllAsync<TerritoryRow & { geometry: string }>(`SELECT e.*, p.geometry FROM preview p
+      JOIN entities e ON e.id = p.id WHERE e.country = ?
+      ORDER BY CASE e.kind WHEN 'country' THEN 0 WHEN 'zone' THEN 1 ELSE 2 END, e.id LIMIT 400`, country);
+    const references = await db.getAllAsync<TerritoryRow>("SELECT * FROM entities WHERE kind = 'reference' AND country = ?", country);
+    const referenceIds = new Set<string>();
+    let zoneIndex = 0;
+    const features: FeatureCollection<MultiPolygon | Polygon | Point, PreviewProperties>['features'] = rows.map(({ geometry, ...row }) => {
+      const entry = territory(row);
+      if (entry.detail.reference) referenceIds.add(entry.detail.reference);
+      return { type: 'Feature', geometry: JSON.parse(geometry), properties: { id: entry.id, kind: entry.kind, en: entry.en,
+        es: entry.es, area: entry.area, color: entry.kind === 'zone' ? previewColors[zoneIndex++ % previewColors.length] : undefined,
+        zones: typeof entry.detail.zones === 'number' ? entry.detail.zones : undefined,
+        members: entry.detail.regions, reference: entry.detail.reference } };
+    });
+    for (const row of references) {
+      if (referenceIds.has(row.id)) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [row.lon, row.lat] },
+        properties: { id: row.id, kind: row.kind, en: row.en, es: row.es, area: 0 } });
+    }
+    const national = rows.find(({ kind }) => kind === 'country');
+    return { features: { type: 'FeatureCollection', features } as FeatureCollection<MultiPolygon | Polygon | Point, PreviewProperties>,
+      center: national && [national.lon, national.lat] as [number, number] };
+  });
+}

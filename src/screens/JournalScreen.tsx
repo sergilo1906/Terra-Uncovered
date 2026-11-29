@@ -1,24 +1,63 @@
 // Presenta els viatges, els recorreguts i les notes que l'usuari hi ha desat.
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, BackHandler, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { atlasFields } from '../components/AtlasFields';
-import { palette, typography } from '../components/theme';
-import { Action, Page, Panel } from '../components/ui';
-import { listTripRoute } from '../database/atlasRepository';
+import { CalendarFilter, fullCalendar } from '../components/CalendarFilter';
+import { FieldIcon } from '../components/FieldIcon';
+import { RoutePreview } from '../components/RoutePreview';
+import { foundation, palette, space, typography } from '../components/theme';
+import { Action, EmptyState, Page, Panel } from '../components/ui';
+import { listTripPreview, listTripRoute } from '../database/atlasRepository';
+import { readJournalPage, type JournalCursor } from '../database/explorationRepository';
+import { listPassport } from '../database/passport';
+import { placesAt } from '../exploration/places';
+import type { Language } from '../i18n/strings';
+import { fieldTrips } from '../i18n/passport';
 import { JourneyMap } from '../maps/JourneyMap';
 import { useExploration } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
-import type { Trip } from '../types/exploration';
-import { formatDate, formatDuration, formatKilometers, formatNumber, formatSquareKilometers } from '../utils/format';
+import type { RouteFormat } from '../services/routeFormats';
+import { shareRoute } from '../services/shareExports';
+import type { RoutePoint, Trip } from '../types/exploration';
+import { formatArea, formatDate, formatDuration, formatKilometers, formatNumber } from '../utils/format';
+import { periodRange } from '../utils/calendar';
+import { JourneyPhotos } from './JourneyPhotos';
+
+const firstPage: JournalCursor[] = [];
 
 export function JournalScreen() {
-  const { t, lang, trips, scope, fogEpoch } = useExploration();
+  const { t, lang, trip, journalRevision, scope, fogEpoch, stats } = useExploration();
+  const words = fieldTrips[lang];
+  const router = useRouter();
   const [selection, setSelection] = useState<{ scope: string; epoch: number; id: number }>();
+  const [calendar, setCalendar] = useState(fullCalendar);
+  const [now, setNow] = useState(Date.now);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [countryOpen, setCountryOpen] = useState(false);
+  const [country, setCountry] = useState('');
+  const paginationKey = `${scope}:${fogEpoch}`;
+  const [pagination, setPagination] = useState({ key: paginationKey, pages: firstPage });
+  const pages = pagination.key === paginationKey ? pagination.pages : firstPage;
+  const setPages = (next: JournalCursor[]) => setPagination({ key: paginationKey, pages: next });
+  const cursor = pages.at(-1);
+  const range = calendar.period === 'all' ? undefined : periodRange(calendar.period, now, calendar.offset);
+  const loadCountries = useCallback(() => listPassport(scope), [scope]);
+  const countries = useAtlasQuery(`${scope}:${fogEpoch}`, loadCountries, stats.countries);
+  const start = range?.start.getTime();
+  const end = range?.end.getTime();
+  const loadPage = useCallback(() => readJournalPage(scope, country,
+    start === undefined || end === undefined ? undefined : [start, end], cursor), [scope, country, start, end, cursor]);
+  const page = useAtlasQuery(`${scope}:${fogEpoch}:${country}:${start}:${cursor?.id}`, loadPage,
+    `${journalRevision}:${stats.trips}:${trip?.id}:${country ? trip?.meters : ''}`);
+  const visible = page.data?.trips ?? [];
+  const filterCountry = countries.data?.find((place) => place.kind === 'country' && place.id === country);
   const selected = selection?.scope === scope && selection.epoch === fogEpoch
-    ? trips.find((trip) => trip.id === selection.id) : undefined;
+    ? (trip?.id === selection.id ? trip : visible.find((item) => item.id === selection.id)) : undefined;
   const hasEntry = !!selected;
   useFocusEffect(useCallback(() => {
+    setNow(Date.now());
     if (!hasEntry) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       setSelection(undefined);
@@ -28,21 +67,44 @@ export function JournalScreen() {
   }, [hasEntry]));
   if (selected) return <JourneyEntry trip={selected} back={() => setSelection(undefined)} />;
   return (
-    <Page title={t.journalTitle}>
-      {!trips.length && <Panel><Text style={typography.body}>{t.emptyJournal}</Text></Panel>}
-      {trips.map((trip) => (
-        <Panel key={trip.id}>
-          <Text style={typography.eyebrow}>{formatDate(trip.startedAt, lang)}</Text>
-          <Text style={typography.subheading}>{trip.title || t.untitledTrip}</Text>
-          <Text style={typography.body}>
-            {formatKilometers(trip.meters, lang)} · {formatDuration(elapsed(trip), lang)} · {formatNumber(trip.newCells, lang)} {t.newCells.toLowerCase()}
-          </Text>
-          {trip.endedAt === null && <Text style={typography.body}>{t.activeTrip}</Text>}
-          <View style={atlasFields.actions}>
-            <Action compact secondary label={t.openJourney} onPress={() => setSelection({ scope, epoch: fogEpoch, id: trip.id })} />
-          </View>
-        </Panel>
-      ))}
+    <Page title={t.journalTitle} scroll={false}>
+      <FlatList data={visible} keyExtractor={(trip) => String(trip.id)} initialNumToRender={4}
+        contentContainerStyle={[foundation.column, foundation.pageContent]}
+        ListHeaderComponent={<Panel style={styles.filter}>
+          <Action compact secondary icon="chevron" label={words.journalFilters} onPress={() => setFilterOpen((value) => !value)} />
+          {filterOpen && <>
+            <CalendarFilter selection={calendar} change={(value) => { setPages([]); setCalendar(value); }} now={now} label={words.journalFilters} />
+            <Action compact secondary icon="globe" label={filterCountry ? (lang === 'es' ? filterCountry.nameEs : filterCountry.nameEn) : words.allCountries}
+              onPress={() => setCountryOpen(true)} />
+          </>}
+        </Panel>}
+        ListEmptyComponent={!page.data || calendar.period !== 'all' || country ? <EmptyState icon="journal"
+          message={page.failed ? t.databaseError : !page.data ? t.loadingRecords : words.noJourneysMatch}
+          action={page.failed ? { label: t.retry, onPress: page.refresh } : undefined} />
+          : <EmptyState icon="journal" title={t.journalEmptyTitle} message={t.emptyJournal}
+            action={{ label: t.welcomeStart, onPress: () => router.navigate('/explore') }} />}
+        ListFooterComponent={pages.length || page.data?.hasNext ? <View style={[foundation.actions, { marginTop: space.md }]}>
+          {!!pages.length && <Action compact secondary label={lang === 'es' ? 'Página anterior' : 'Previous page'}
+            onPress={() => setPages(pages.slice(0, -1))} />}
+          {page.data?.hasNext && <Action compact secondary label={lang === 'es' ? 'Página siguiente' : 'Next page'}
+            onPress={() => setPages([...pages, visible[visible.length - 1]])} />}
+        </View> : undefined}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        renderItem={({ item }) => <JourneyLeaf trip={item} open={() => setSelection({ scope, epoch: fogEpoch, id: item.id })} />} />
+      {countryOpen && <Modal onRequestClose={() => setCountryOpen(false)}>
+        <SafeAreaView style={styles.countrySheet}>
+          <FlatList data={countries.data?.filter((place) => place.kind === 'country')} keyExtractor={(place) => place.id}
+            contentContainerStyle={foundation.pageContent}
+            ListHeaderComponent={<Panel>
+              <Action label={t.close} compact secondary onPress={() => setCountryOpen(false)} />
+              <Action label={words.allCountries} onPress={() => { setPages([]); setCountry(''); setCountryOpen(false); }} />
+              {!countries.data && <Text style={typography.body}>{countries.failed ? t.databaseError : t.loadingRecords}</Text>}
+              {countries.failed && <Action label={t.retry} compact secondary onPress={countries.refresh} />}
+            </Panel>}
+            renderItem={({ item }) => <Action compact secondary label={lang === 'es' ? item.nameEs : item.nameEn}
+              onPress={() => { setPages([]); setCountry(item.id); setCountryOpen(false); }} />} />
+        </SafeAreaView>
+      </Modal>}
     </Page>
   );
 }
@@ -51,30 +113,96 @@ function elapsed(trip: Trip) {
   return Math.max(0, (trip.endedAt ?? Date.now()) - trip.startedAt);
 }
 
+function startPlace(point: RoutePoint | undefined, lang: Language, unknown: string) {
+  if (!point) return unknown;
+  const places = placesAt(point);
+  const parts = [places.find((item) => item.kind === 'city'), places.find((item) => item.kind === 'country')]
+    .flatMap((place) => place ? [lang === 'es' ? place.nameEs : place.nameEn] : []);
+  return parts.join(' · ') || unknown;
+}
+
+function newArea(trip: Trip, lang: Language) {
+  return trip.newCells > 0 && trip.areaCells === 0 ? '—' : formatArea(trip.newArea, lang);
+}
+
+function JourneyMetrics({ trip }: { trip: Trip }) {
+  const { t, lang } = useExploration();
+  const metrics = [
+    [t.distanceShort, formatKilometers(trip.meters, lang)], [t.territoryShort, newArea(trip, lang)],
+    [t.durationShort, formatDuration(elapsed(trip), lang)],
+  ];
+  return <View style={styles.metrics}>{metrics.map(([label, value]) => <View key={label} style={styles.metric}>
+    <Text style={typography.small}>{label}</Text><Text style={typography.subheading}>{value}</Text>
+  </View>)}</View>;
+}
+
+function JourneyLeaf({ trip, open }: { trip: Trip; open: () => void }) {
+  const { t, lang, scope, fogEpoch, fix } = useExploration();
+  const load = useCallback(() => listTripPreview(trip.id, scope), [scope, trip.id]);
+  const route = useAtlasQuery(`${scope}:${fogEpoch}:${trip.id}`, load, trip.endedAt ?? fix?.timestamp);
+  const label = trip.title || t.untitledTrip;
+  const date = formatDate(trip.startedAt, lang);
+  const place = route.data ? startPlace(route.data[0], lang, t.placeUnknown) : undefined;
+  return (
+    <Pressable onPress={open} accessibilityRole="button" accessibilityHint={t.openJourney}
+      accessibilityLabel={`${label} · ${date}${place ? ` · ${place}` : ''} · ${formatKilometers(trip.meters, lang)} · ${newArea(trip, lang)} · ${formatDuration(elapsed(trip), lang)}`}
+      style={({ pressed }) => pressed && foundation.pressed}>
+      <Panel style={styles.leaf}>
+        <View style={styles.entryHeading}>
+          <View style={styles.entryTitle}>
+            <Text style={typography.eyebrow}>{date}{trip.endedAt === null ? ` · ${t.activeTrip}` : ''}</Text>
+            <Text style={typography.title}>{label}</Text>
+          </View>
+          <View style={styles.arrow}><FieldIcon name="chevron" color={palette.rust} /></View>
+        </View>
+        {place && <Text style={typography.body}>{place}</Text>}
+        <JourneyMetrics trip={trip} />
+        {route.data?.length ? <RoutePreview label={t.routePreview} singleLabel={t.singleFix} points={route.data} />
+          : <Text style={typography.small}>{route.failed ? t.databaseError : route.data ? t.noRoute : t.loadingRecords}</Text>}
+        {!!trip.notes && <Text numberOfLines={2} style={styles.noteExcerpt}>{trip.notes}</Text>}
+      </Panel>
+    </Pressable>
+  );
+}
+
 function JourneyEntry({ trip, back }: { trip: Trip; back: () => void }) {
-  const { t, lang, scope, fix, busy, updateJournal } = useExploration();
+  const { t, lang, scope, fix, busy, updateJournal, removeJournal } = useExploration();
+  const words = fieldTrips[lang];
   const revision = trip.endedAt === null ? fix?.timestamp : trip.endedAt;
-  const load = useCallback(() => listTripRoute(trip.id, scope), [trip.id, scope]);
+  const load = useCallback(() => listTripPreview(trip.id, scope, 768), [trip.id, scope]);
   const { data, failed, refresh } = useAtlasQuery(scope + ':' + trip.id, load, revision);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
+  const [exporting, setExporting] = useState(false);
   const notesInput = useRef<ComponentRef<typeof TextInput>>(null);
+  async function exportJourney(format: RouteFormat) {
+    if (!data?.length) return;
+    setExporting(true);
+    try { await shareRoute(await listTripRoute(trip.id, scope), trip.title || t.untitledTrip, format, words.exportRoute); }
+    catch { Alert.alert(words.shareError); }
+    finally { setExporting(false); }
+  }
+
+  function confirmRouteExport(format: RouteFormat) {
+    Alert.alert(words.exportRoute, t.sharePreciseRoute, [
+      { text: t.cancel, style: 'cancel' },
+      { text: t.continue, onPress: () => { void exportJourney(format); } },
+    ]);
+  }
   return (
-    <Page title={trip.title || t.untitledTrip}>
-      <View style={atlasFields.actions}><Action compact secondary label={t.backToJournal} onPress={back} /></View>
-      <Panel>
+    <Page title={trip.title || t.untitledTrip} back={back}>
+      <Panel style={styles.leaf}>
         <Text style={typography.eyebrow}>{formatDate(trip.startedAt, lang)}</Text>
-        <Text style={typography.body}>{t.distance} · {formatKilometers(trip.meters, lang)}</Text>
-        <Text style={typography.body}>{t.sessionDuration} · {formatDuration(elapsed(trip), lang)}</Text>
+        {data && <Text style={typography.title}>{startPlace(data[0], lang, t.placeUnknown)}</Text>}
+        <JourneyMetrics trip={trip} />
         {trip.durationMs > 0 && <Text style={typography.body}>{t.explorationTime} · {formatDuration(trip.durationMs, lang)}</Text>}
         <Text style={typography.body}>
-          {t.newTerritory} · {trip.newCells > 0 && trip.areaCells === 0 ? '—' : formatSquareKilometers(trip.newArea, lang)}
-          {' · '}{formatNumber(trip.newCells, lang)} {t.newCells.toLowerCase()}
+          {formatNumber(trip.newCells, lang)} {t.newCells.toLowerCase()}
         </Text>
         {trip.areaCells < trip.newCells && <Text style={typography.body}>{t.partialArea}</Text>}
       </Panel>
-      <Text style={typography.subheading}>{t.journeyMap}</Text>
+      <Text accessibilityRole="header" style={typography.metadata}>{t.journeyMap}</Text>
       {data?.length ? <JourneyMap points={data} /> : (
         <Panel>
           <Text style={typography.body}>{failed ? t.databaseError : data ? t.noRoute : t.loadingRecords}</Text>
@@ -110,10 +238,36 @@ function JourneyEntry({ trip, back }: { trip: Trip; back: () => void }) {
           </>
         )}
       </Panel>
+      <JourneyPhotos id={trip.id} />
+      {!!data?.length && <Panel>
+        <Text style={typography.eyebrow}>{words.exportRoute}</Text>
+        <Text style={typography.body}>{words.preciseRoute}</Text>
+        <View style={foundation.actions}>
+          <Action label="GPX" compact secondary disabled={exporting} onPress={() => confirmRouteExport('gpx')} />
+          <Action label="GeoJSON" compact secondary disabled={exporting} onPress={() => confirmRouteExport('geojson')} />
+        </View>
+      </Panel>}
+      {trip.endedAt !== null && <Action label={words.removeTrip} compact secondary disabled={busy} onPress={() => {
+        Alert.alert(words.removeTrip, words.removeTripBody, [
+          { text: t.cancel, style: 'cancel' },
+          { text: t.erase, style: 'destructive', onPress: () => { void removeJournal(trip.id); } },
+        ]);
+      }} />}
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
+  separator: { height: space.md },
+  leaf: { borderLeftWidth: 3, borderLeftColor: palette.rust },
+  entryHeading: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  entryTitle: { flex: 1, gap: space.xs },
+  arrow: { transform: [{ rotate: '-90deg' }] },
+  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: palette.border, paddingTop: space.md },
+  metric: { minWidth: 64, flexGrow: 1, flexShrink: 1, gap: 2 },
+  noteExcerpt: { ...typography.body, fontStyle: 'italic' },
   notes: { minHeight: 112, textAlignVertical: 'top' },
+  filter: { marginBottom: space.md, alignItems: 'flex-start' },
+  countrySheet: { flex: 1, backgroundColor: palette.coal },
 });

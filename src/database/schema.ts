@@ -2,6 +2,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { spatialKey } from '../utils/spatialTiles';
 import { saveEarnedAchievements } from './achievements';
+import { LocalDataError } from './failures';
+import { migratePassport } from './passportMigration';
 import { progressSchema, restoreProgress } from './progressMigration';
 import { atomicWrite } from './transaction';
 
@@ -94,12 +96,77 @@ const trackingSchema = `
   DELETE FROM preferences WHERE key = 'background';
 `;
 
-export async function migrate(db: SQLiteDatabase) {
+const territorySchema = `
+  ALTER TABLE route_points ADD COLUMN discovery_radius REAL;
+  ALTER TABLE route_points ADD COLUMN origin_lat REAL;
+  ALTER TABLE route_points ADD COLUMN origin_lng REAL;
+  ALTER TABLE route_points ADD COLUMN fog_key TEXT;
+  CREATE INDEX route_points_fog_key ON route_points(fog_key) WHERE fog_key IS NOT NULL;
+  CREATE INDEX cells_legacy_tile_key ON cells(tile_key) WHERE substr(id, 2, 1) = 'b';
+  UPDATE trips SET anchor_lat = NULL, anchor_lng = NULL, anchor_accuracy = NULL,
+    footprint = '[]', segment = segment + 1 WHERE ended_at IS NULL AND anchor_lat IS NOT NULL;
+`;
+
+const geographicSchema = `
+  CREATE TABLE geography_pending (
+    trip_id INTEGER NOT NULL, timestamp INTEGER NOT NULL, country TEXT,
+    PRIMARY KEY (trip_id, timestamp),
+    CHECK (country IS NULL OR length(country) BETWEEN 2 AND 12)
+  ) WITHOUT ROWID;
+  CREATE INDEX geography_pending_country ON geography_pending(country, timestamp);
+  CREATE TABLE geography_visits (
+    territory_id TEXT PRIMARY KEY CHECK (length(territory_id) BETWEEN 4 AND 160),
+    first_seen_at INTEGER NOT NULL CHECK (first_seen_at >= 0),
+    last_seen_at INTEGER NOT NULL CHECK (last_seen_at >= first_seen_at),
+    catalog_version INTEGER NOT NULL CHECK (catalog_version > 0)
+  ) WITHOUT ROWID;
+  CREATE TRIGGER queue_geography AFTER INSERT ON route_points WHEN NEW.accuracy IS NOT NULL BEGIN
+    INSERT INTO geography_pending(trip_id, timestamp) VALUES (NEW.trip_id, NEW.timestamp);
+  END;
+  CREATE TRIGGER remove_geography_queue AFTER DELETE ON route_points BEGIN
+    DELETE FROM geography_pending WHERE trip_id = OLD.trip_id AND timestamp = OLD.timestamp;
+  END;
+`;
+
+const landmarkSchema = `
+  ALTER TABLE trips ADD COLUMN poi_sampled_at INTEGER;
+  CREATE TABLE poi_evidence (
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    timestamp INTEGER NOT NULL CHECK(timestamp >= 0), session INTEGER NOT NULL,
+    latitude REAL NOT NULL CHECK(latitude BETWEEN -90 AND 90), longitude REAL NOT NULL CHECK(longitude BETWEEN -180 AND 180),
+    accuracy REAL NOT NULL CHECK(accuracy BETWEEN 0 AND 22), speed REAL, altitude REAL, altitude_accuracy REAL, country TEXT,
+    PRIMARY KEY(trip_id,timestamp)
+  ) WITHOUT ROWID;
+  CREATE INDEX poi_evidence_country ON poi_evidence(country,timestamp,trip_id);
+  CREATE TABLE poi_candidates (
+    place TEXT NOT NULL, trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    session INTEGER NOT NULL, first_at INTEGER NOT NULL, sample_at INTEGER NOT NULL, inside_at INTEGER NOT NULL,
+    dwell INTEGER NOT NULL CHECK(dwell >= 0), samples INTEGER NOT NULL CHECK(samples >= 0),
+    state TEXT NOT NULL CHECK(state IN ('inside','uncertain','outside')), counted INTEGER NOT NULL CHECK(counted IN (0,1)),
+    latitude REAL NOT NULL, longitude REAL NOT NULL, accuracy REAL NOT NULL,
+    PRIMARY KEY(place,trip_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX poi_candidates_trip ON poi_candidates(trip_id,sample_at);
+  CREATE TABLE poi_visits (
+    place TEXT PRIMARY KEY, name_en TEXT NOT NULL, name_es TEXT NOT NULL, category TEXT NOT NULL,
+    first_at INTEGER NOT NULL, last_at INTEGER NOT NULL CHECK(last_at >= first_at), dwell INTEGER NOT NULL CHECK(dwell >= 0),
+    visits INTEGER NOT NULL CHECK(visits >= 1), territories TEXT NOT NULL, version INTEGER NOT NULL CHECK(version >= 1)
+  ) WITHOUT ROWID;
+  CREATE TABLE poi_events (
+    place TEXT PRIMARY KEY REFERENCES poi_visits(place) ON DELETE CASCADE,
+    discovered_at INTEGER NOT NULL, shown INTEGER NOT NULL DEFAULT 0 CHECK(shown IN (0,1))
+  ) WITHOUT ROWID;
+`;
+
+export const currentSchemaVersion = 9;
+
+export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion) {
   await db.execAsync('PRAGMA busy_timeout = 2500; PRAGMA journal_mode = WAL');
   await atomicWrite(db, async (transaction) => {
     const row = await transaction.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     const version = row?.user_version ?? 0;
-    if (version >= 4) return;
+    if (version > target) throw new LocalDataError('databaseNewer');
+    if (version === target) return;
     if (version === 0) await transaction.execAsync(initialSchema);
     if (version < 2) {
       await transaction.execAsync(visitColumns);
@@ -114,12 +181,28 @@ export async function migrate(db: SQLiteDatabase) {
         }
         cursor = batch[batch.length - 1].rowid;
       }
-      await transaction.execAsync('CREATE INDEX cells_tile_key ON cells(tile_key)');
     }
     if (version < 3) await transaction.execAsync(trackingSchema);
-    await transaction.execAsync(progressSchema);
-    if (version > 0) await restoreProgress(transaction);
-    await saveEarnedAchievements(transaction, null);
-    await transaction.execAsync('PRAGMA user_version = 4');
+    if (version < 4) {
+      await transaction.execAsync(progressSchema);
+      if (version > 0) await restoreProgress(transaction);
+    }
+    if (version < 5) await transaction.execAsync(territorySchema);
+    if (version < 6) {
+      await migratePassport(transaction);
+      await saveEarnedAchievements(transaction, null);
+    }
+    if (target === 6) {
+      await transaction.execAsync('PRAGMA user_version = 6');
+      return;
+    }
+    // La boira ja utilitza l'índex parcial de cel·les antigues. SQLite reutilitza les pàgines alliberades.
+    if (version < 7) await transaction.execAsync(`DROP INDEX IF EXISTS cells_tile_key;
+      DROP INDEX IF EXISTS trips_started_at;
+      CREATE INDEX trips_started_at ON trips(started_at DESC, id DESC);
+      PRAGMA user_version = 7`);
+    // La v8 afegeix registres derivats. El territori, les rutes i els segells antics queden al mateix lloc.
+    if (target >= 8 && version < 8) await transaction.execAsync(geographicSchema + 'PRAGMA user_version = 8');
+    if (target >= 9 && version < 9) await transaction.execAsync(landmarkSchema + 'PRAGMA user_version = 9');
   });
 }

@@ -18,7 +18,7 @@ async function initialize(scope: ExplorationScope) {
     await migrate(db);
     return db;
   } catch (error) {
-    await db.closeAsync();
+    await db.closeAsync().catch(() => undefined);
     throw error;
   }
 }
@@ -35,16 +35,25 @@ export function database(scope: ExplorationScope = 'real') {
   return connection;
 }
 
-export function write<T>(callback: (db: SQLiteDatabase) => Promise<T>, scope: ExplorationScope = 'real'): Promise<T> {
-  const operation = (pendingWrites.get(scope) ?? Promise.resolve()).then(async () => {
-    await database(scope);
-    const db = await openDatabaseAsync(filename(scope), { useNewConnection: true });
-    try {
-      return await atomicWrite(db, callback);
-    } finally {
-      await db.closeAsync();
-    }
-  });
+// Llegeix l'últim estat confirmat, inclosos els canvis que acaba de fer un altre context de GPS.
+export async function withFreshDatabase<T>(callback: (db: SQLiteDatabase) => Promise<T>, scope: ExplorationScope) {
+  await database(scope);
+  const db = await openDatabaseAsync(filename(scope), { useNewConnection: true });
+  try {
+    return await callback(db);
+  } finally {
+    await db.closeAsync();
+  }
+}
+
+// Serialitza les escriptures i les substitucions completes. La còpia SQLite ja és una transacció.
+export function queueDatabaseUse<T>(callback: (db: SQLiteDatabase) => Promise<T>, scope: ExplorationScope = 'real'): Promise<T> {
+  const operation = (pendingWrites.get(scope) ?? Promise.resolve())
+    .then(() => withFreshDatabase(callback, scope));
   pendingWrites.set(scope, operation.catch(() => undefined));
   return operation;
+}
+
+export function write<T>(callback: (db: SQLiteDatabase) => Promise<T>, scope: ExplorationScope = 'real'): Promise<T> {
+  return queueDatabaseUse((db) => atomicWrite(db, callback), scope);
 }

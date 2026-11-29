@@ -1,62 +1,141 @@
-// Defineix els elements bàsics de pantalla i els avisos que es comparteixen entre pestanyes.
-import type { PropsWithChildren } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+// Defineix el marc de cuir, els fulls de paper i els controls comuns del quadern.
+import { useFocusEffect, useRouter } from 'expo-router';
+import { type PropsWithChildren, useCallback, useState } from 'react';
+import { ActivityIndicator, Animated, Easing, Image, Linking, Platform, Pressable, ScrollView, StyleSheet,
+  type StyleProp, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useExploration } from '../services/ExplorationProvider';
-import { palette, typography } from './theme';
+import { FieldIcon, type FieldIconName } from './FieldIcon';
+import { dimensions, foundation, motion, palette, radius, serif, space, typography } from './theme';
+import { useReducedMotion } from './useReducedMotion';
 
 interface ActionProps {
   label: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
   compact?: boolean;
+  icon?: FieldIconName;
 }
 
-export function Action({ label, onPress, disabled = false, secondary = false, compact = false }: ActionProps) {
+export function Action({ label, accessibilityLabel, onPress, disabled = false, secondary = false, compact = false, icon }: ActionProps) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.action, compact && styles.compact, secondary && styles.secondary,
-        pressed && styles.pressed, disabled && styles.disabled,
-      ]}
-    >
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled }}
+      disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.action, compact && styles.compact,
+        secondary && styles.secondary, pressed && (secondary ? foundation.pressed : styles.pressed), disabled && foundation.disabled]}>
+      {icon && <FieldIcon name={icon} size={17} color={secondary ? palette.ink : palette.cream} />}
       <Text style={[styles.actionText, secondary && styles.secondaryText]}>{label}</Text>
     </Pressable>
   );
 }
 
-export function Panel({ children }: PropsWithChildren) {
-  return <View style={styles.panel}>{children}</View>;
+function HeaderButton({ name, label, onPress }: {
+  name: FieldIconName; label: string; onPress: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+      style={({ pressed }) => [styles.headerButton, pressed && foundation.pressed]}>
+      <FieldIcon name={name} color={palette.gold} />
+    </Pressable>
+  );
 }
 
-export function Page({ title, children }: PropsWithChildren<{ title: string }>) {
+export function PaperGrain() {
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <Image accessible={false} source={require('../../assets/atlas-engraving-paper.jpg')} resizeMode="cover" style={styles.grain} />
+  </View>;
+}
+
+export function Panel({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
+  return <View style={[foundation.paper, styles.panel, style]}><PaperGrain />{children}</View>;
+}
+
+export function FieldMark({ size = 24 }: { size?: number }) {
+  return <Image accessible={false} source={require('../../assets/atlas-symbols/compass.png')}
+    style={{ width: size, height: size, tintColor: palette.gold }} />;
+}
+
+export function FieldHeader({ back, map = false, profile = true }: { back?: () => void; map?: boolean; profile?: boolean }) {
+  const { t } = useExploration();
+  const router = useRouter();
+  const { width } = useWindowDimensions();
   return (
-    <SafeAreaView style={styles.page} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text accessibilityRole="header" style={typography.heading}>{title}</Text>
-        <ErrorBanner />
-        {children}
-      </ScrollView>
+    <View style={[styles.header, map && styles.mapHeader]}>
+      {back ? <HeaderButton name="back" label={t.goBack} onPress={back} /> : <FieldMark />}
+      <Text accessibilityRole={map ? 'header' : undefined} maxFontSizeMultiplier={1.25}
+        style={[styles.wordmark, map && styles.mapWordmark, map && width < 355 && styles.narrowWordmark]}>Terra Uncovered</Text>
+      {profile && <HeaderButton name="profile" label={t.profileSettings} onPress={() => router.push('/settings')} />}
+    </View>
+  );
+}
+
+export function Page({ title, children, back, profile = true, scroll = true, standalone = false }: PropsWithChildren<{
+  title?: string; back?: () => void; profile?: boolean; scroll?: boolean; standalone?: boolean;
+}>) {
+  const reduced = useReducedMotion();
+  const [entry] = useState(() => new Animated.Value(1));
+  useFocusEffect(useCallback(() => {
+    entry.setValue(reduced ? 1 : 0);
+    if (reduced) return;
+    const animation = Animated.timing(entry, { toValue: 1, duration: motion.entrance, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [entry, reduced]));
+  const heading = <>
+    {title && <Text accessibilityRole="header" style={typography.heading}>{title}</Text>}
+    <ErrorBanner />
+  </>;
+  return (
+    <SafeAreaView style={styles.page} edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}>
+      <View style={[foundation.column, styles.headerWrap]}><FieldHeader back={back} profile={profile} /></View>
+      <Animated.View style={[styles.page, { opacity: entry.interpolate({ inputRange: [0, 1], outputRange: [0.68, 1] }),
+        transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [5, 0] }) }] }]}>
+        {scroll ? (
+          <ScrollView contentContainerStyle={[foundation.column, foundation.pageContent, styles.content]} keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
+            {heading}{children}
+          </ScrollView>
+        ) : <>
+          <View style={[foundation.column, styles.staticHeading]}>{heading}</View>
+          {children}
+        </>}
+      </Animated.View>
     </SafeAreaView>
   );
+}
+
+export function EmptyState({ icon = 'empty', title, message, action }: {
+  icon?: FieldIconName; title?: string; message: string; action?: { label: string; onPress: () => void };
+}) {
+  return (
+    <Panel style={styles.empty}>
+      <View style={styles.emptyMark}><FieldIcon name={icon} color={palette.rust} size={28} /></View>
+      {title && <Text accessibilityRole="header" style={[typography.title, styles.center]}>{title}</Text>}
+      <Text style={[typography.body, styles.center]}>{message}</Text>
+      {action && <Action {...action} compact secondary />}
+    </Panel>
+  );
+}
+
+export function openLocationSettings(servicesDisabled: boolean) {
+  if (servicesDisabled && Platform.OS === 'android') {
+    void Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS').catch(() => Linking.openSettings()).catch(() => undefined);
+  } else void Linking.openSettings().catch(() => undefined);
 }
 
 export function ErrorBanner() {
   const { error, t, dismissError } = useExploration();
   if (!error) return null;
-  const permissions = error === 'foregroundDenied' || error === 'backgroundDenied';
+  const permissions = error === 'foregroundDenied' || error === 'backgroundDenied' || error === 'gpsDisabled';
   return (
-    <View style={styles.error}>
-      <Text accessibilityRole="alert" style={styles.errorText}>{t[error]}</Text>
-      <View style={styles.errorActions}>
-        {permissions && <Action label={t.systemSettings} onPress={() => { void Linking.openSettings(); }} compact secondary />}
+    <Panel style={styles.error}>
+      <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>{t[error]}</Text>
+      <View style={foundation.actions}>
+        {permissions && <Action label={t.systemSettings} onPress={() => openLocationSettings(error === 'gpsDisabled')} compact secondary />}
         <Action label={t.dismiss} onPress={dismissError} compact secondary />
       </View>
-    </View>
+    </Panel>
   );
 }
 
@@ -64,28 +143,45 @@ export function Startup() {
   const { error, load, t } = useExploration();
   return (
     <SafeAreaView style={styles.startup}>
-      <Text style={typography.heading}>Terra Uncovered</Text>
+      <FieldMark size={43} />
+      <Text accessibilityRole="header" style={[typography.heading, styles.center]}>Terra Uncovered</Text>
       {error ? <>
-        <Text accessibilityRole="alert" style={styles.errorText}>{t[error]}</Text>
+        <Text accessibilityRole="alert" style={[typography.bodyLight, styles.center]}>{t[error]}</Text>
         <Action label={t.retry} onPress={() => { void load(); }} />
-      </> : <ActivityIndicator color={palette.gold} />}
+      </> : <ActivityIndicator accessibilityLabel={t.loadingRecords} color={palette.gold} />}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: palette.background },
-  content: { padding: 22, paddingTop: 21, paddingBottom: 28, gap: 16 },
-  panel: { backgroundColor: palette.panel, borderColor: palette.border, borderWidth: 1, borderRadius: 10, padding: 18, gap: 10 },
-  action: { minHeight: 50, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 16, backgroundColor: palette.rust, borderWidth: 1, borderColor: palette.rust },
-  compact: { minHeight: 44, paddingHorizontal: 12 },
+  page: { flex: 1, backgroundColor: palette.coal },
+  headerWrap: { paddingHorizontal: space.gutter },
+  header: { minHeight: dimensions.header, flexDirection: 'row', alignItems: 'center', gap: space.md,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: palette.darkBorder },
+  mapHeader: { paddingLeft: space.md, paddingRight: space.xs, backgroundColor: palette.coal, borderRadius: radius.panel,
+    borderWidth: 1, borderColor: palette.darkBorder },
+  wordmark: { flex: 1, color: palette.gold, fontFamily: serif, fontSize: 17, fontWeight: '600' },
+  mapWordmark: { color: palette.cream, fontSize: 21 },
+  narrowWordmark: { fontSize: 17 },
+  content: { paddingTop: space.lg },
+  staticHeading: { paddingHorizontal: space.gutter, paddingTop: space.lg, paddingBottom: space.md, gap: space.sm },
+  panel: { overflow: 'hidden', padding: space.lg, gap: space.md },
+  grain: { width: '100%', height: '100%', opacity: 0.13 },
+  action: { minHeight: dimensions.touch, borderRadius: radius.field, paddingVertical: 10, paddingHorizontal: space.lg,
+    alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: space.sm,
+    borderWidth: 1, borderColor: palette.rust, backgroundColor: palette.rust },
+  compact: { paddingHorizontal: space.md },
   secondary: { backgroundColor: palette.panel, borderColor: palette.border },
-  pressed: { opacity: 0.78 },
-  disabled: { opacity: 0.48 },
-  actionText: { color: palette.panel, fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  pressed: { backgroundColor: palette.rustPressed },
+  actionText: { color: palette.cream, fontSize: 14, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   secondaryText: { color: palette.ink },
-  error: { padding: 12, borderRadius: 12, borderColor: palette.border, borderWidth: 1, backgroundColor: palette.panel, gap: 8 },
-  errorText: { color: palette.error, fontSize: 14, lineHeight: 20 },
-  errorActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  startup: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center', gap: 16, backgroundColor: palette.background },
+  headerButton: { width: dimensions.touch, height: dimensions.touch, borderRadius: radius.field,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: palette.leather },
+  empty: { alignItems: 'center', paddingVertical: space.xxl },
+  emptyMark: { width: 55, height: 55, borderRadius: 28, borderWidth: 1, borderColor: palette.border,
+    alignItems: 'center', justifyContent: 'center' },
+  center: { textAlign: 'center' },
+  error: { padding: space.md, borderColor: palette.error },
+  errorText: { ...typography.body, color: palette.error, fontWeight: '600' },
+  startup: { flex: 1, padding: space.xxl, justifyContent: 'center', alignItems: 'center', gap: space.lg, backgroundColor: palette.coal },
 });

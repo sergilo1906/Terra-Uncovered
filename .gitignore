@@ -17,3 +17,11 @@ ios/
 *.keystore
 *.apk
 *.ipa
+.geography-cache/
+__pycache__/
+.venv/
+catalogs/geography/.candidate/
+!assets/geography/*.db
+!assets/landmarks/*.db
+!catalogs/geography/*.db
+!catalogs/landmarks/*.db

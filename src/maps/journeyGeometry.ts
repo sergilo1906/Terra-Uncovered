@@ -14,7 +14,7 @@ function splitCrossing(from: Position, to: Position): [Position, Position] | und
   return [[edge, latitude], [-edge, latitude]];
 }
 
-export function journeyGeometry(points: RoutePoint[]) {
+export function journeyGeometry(points: RoutePoint[], clampLatitude = true) {
   const features: Feature<Geometry>[] = [];
   let section: Position[] = [];
   let last: RoutePoint | undefined;
@@ -34,7 +34,7 @@ export function journeyGeometry(points: RoutePoint[]) {
   }
 
   for (const point of points) {
-    const latitude = Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, point.latitude));
+    const latitude = clampLatitude ? Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, point.latitude)) : point.latitude;
     const longitude = wrapLongitude(point.longitude);
     if (last) unwrapped += wrapLongitude(point.longitude - last.longitude);
     west = Math.min(west, unwrapped);

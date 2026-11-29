@@ -98,5 +98,9 @@ function Audit-Gps([string]$Longitude, [string]$Latitude) {
 
 function Save-AuditScreen([string]$Path) {
     Invoke-AuditAdb shell screencap -p /sdcard/terra-audit.png
-    Invoke-AuditAdb pull /sdcard/terra-audit.png $Path | Out-Null
+    $previous = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        Invoke-AuditAdb pull /sdcard/terra-audit.png $Path 2>$null | Out-Null
+    } finally { $ErrorActionPreference = $previous }
 }

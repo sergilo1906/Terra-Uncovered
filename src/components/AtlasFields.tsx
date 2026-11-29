@@ -1,6 +1,6 @@
 // Reutilitza els selectors, els indicadors de progrés i l'estil dels camps de l'atles.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { palette } from './theme';
+import { dimensions, foundation, palette, radius, space, typography } from './theme';
 
 export function AtlasChoices<T extends string>({ label, options, selected, onChange }: {
   label: string;
@@ -14,7 +14,7 @@ export function AtlasChoices<T extends string>({ label, options, selected, onCha
         const active = selected === value;
         return (
           <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: active }}
-            onPress={() => onChange(value)} style={[styles.choice, active && styles.selected]}>
+            onPress={() => onChange(value)} style={({ pressed }) => [styles.choice, active && styles.selected, pressed && foundation.pressed]}>
             <Text style={[styles.choiceLabel, active && styles.selectedLabel]}>{text}</Text>
           </Pressable>
         );
@@ -34,20 +34,20 @@ export function AtlasProgress({ value, label }: { value: number; label: string }
 }
 
 export const atlasFields = StyleSheet.create({
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  actions: foundation.actions,
   input: {
-    borderRadius: 8, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.background,
-    color: palette.ink, minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16,
+    borderRadius: radius.field, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.background,
+    color: palette.ink, minHeight: dimensions.touch, paddingHorizontal: space.md, paddingVertical: 10, fontSize: 16,
   },
 });
 
 const styles = StyleSheet.create({
   choice: {
-    minHeight: 44, paddingHorizontal: 11, justifyContent: 'center', borderWidth: 1,
-    borderColor: palette.border, borderRadius: 6, backgroundColor: palette.background,
+    minHeight: dimensions.touch, paddingHorizontal: space.md, justifyContent: 'center', borderWidth: 1,
+    borderColor: palette.border, borderRadius: radius.small, backgroundColor: palette.background,
   },
   selected: { backgroundColor: palette.ink, borderColor: palette.ink },
-  choiceLabel: { color: palette.ink, fontSize: 13, fontWeight: '600' },
+  choiceLabel: { ...typography.small, color: palette.ink, fontWeight: '700' },
   selectedLabel: { color: palette.panel },
   track: { height: 5, backgroundColor: palette.background, borderRadius: 3, overflow: 'hidden' },
   fill: { height: 5, backgroundColor: palette.moss },

@@ -9,15 +9,48 @@
     ],
     "version": "1.0.0",
     "userInterfaceStyle": "light",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/atlas-icon.png",
+    "locales": {
+      "en": "./src/i18n/native-en.json",
+      "es": "./src/i18n/native-es.json"
+    },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.terrauncovered.mobile"
+      "bundleIdentifier": "app.terrauncovered.mobile",
+      "icon": "./assets/atlas-icon-ios.png",
+      "buildNumber": "1",
+      "infoPlist": {
+        "UIFileSharingEnabled": false,
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": false,
+          "NSAllowsLocalNetworking": true
+        }
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": ["C617.1"]
+          }
+        ]
+      }
     },
     "android": {
       "package": "app.terrauncovered.mobile",
       "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/atlas-adaptive.png",
         "backgroundColor": "#E8DCC2"
@@ -27,6 +60,14 @@
       "expo-router",
       "expo-dev-client",
       "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose expedition photos to keep in your local journal. Elige las fotos que quieras guardar en el diario local.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-localization",
         {
@@ -45,7 +86,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#E8DCC2",
+          "backgroundColor": "#221913",
           "image": "./assets/atlas-adaptive.png",
           "imageWidth": 176
         }
@@ -62,6 +103,7 @@
       ],
       "@maplibre/maplibre-react-native",
       "./plugins/withWindowsCmakePaths",
+      "./plugins/withLocalDataProtection",
       "expo-sharing"
     ]
   }

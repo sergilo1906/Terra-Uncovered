@@ -1,11 +1,13 @@
 // Comprova l'estil cartogràfic i les operacions dels controls del mapa.
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
-import { localAtlas, makeAtlasStyle, offlineFogAnchor, onlineFogAnchor } from '../src/maps/atlasStyle';
-import { atlasScale, degreesFromNorth, discoveryBounds, zoomStep } from '../src/maps/viewport';
+import { makeAtlasStyle, makeLocalAtlasStyle, offlineFogAnchor, onlineFogAnchor } from '../src/maps/atlasStyle';
+import { atlasScale, degreesFromNorth, discoveryBounds, restoreViewport, saveableViewport, zoomStep } from '../src/maps/viewport';
 
 test('validates both localized vector styles and the bundled world overview', () => {
   const spanish = makeAtlasStyle('es');
   const english = makeAtlasStyle('en');
+  const localAtlas = makeLocalAtlasStyle();
+  expect(JSON.stringify(localAtlas)).not.toMatch(/https?:\/\//);
   expect(validateStyleMin(spanish)).toEqual([]);
   expect(validateStyleMin(english)).toEqual([]);
   expect(validateStyleMin(localAtlas)).toEqual([]);
@@ -14,6 +16,29 @@ test('validates both localized vector styles and the bundled world overview', ()
   expect(layers.indexOf(onlineFogAnchor)).toBeLessThan(layers.indexOf('atlas-country-borders'));
   expect(localAtlas.layers.some(({ id }) => id === offlineFogAnchor)).toBe(true);
   expect(Object.values(localAtlas.sources).every(({ type }) => type === 'geojson')).toBe(true);
+});
+
+test('places the real relief and detailed labels under the fog and world references above it', () => {
+  const style = makeAtlasStyle('es');
+  const index = (id: string) => style.layers.findIndex((layer) => layer.id === id);
+  const fog = index(onlineFogAnchor);
+  expect(style.sources.relief).toMatchObject({ type: 'raster-dem', encoding: 'terrarium' });
+  expect(fog).toBeGreaterThan(index('atlas-relief'));
+  expect(fog).toBeGreaterThan(index('atlas-peaks'));
+  expect(fog).toBeGreaterThan(index('atlas-points-of-interest'));
+  expect(fog).toBeLessThan(index('atlas-ocean-names'));
+  const zoom = (id: string) => style.layers[index(id)].minzoom ?? 0;
+  expect(zoom('atlas-roads-main')).toBeLessThan(zoom('atlas-roads-regional'));
+  expect(zoom('atlas-roads-regional')).toBeLessThan(zoom('atlas-roads-local'));
+  expect(zoom('atlas-buildings')).toBeLessThan(zoom('atlas-street-names'));
+});
+
+test('restores a saved viewpoint, normalizes wraparound, and ignores invalid preferences', () => {
+  const saved = saveableViewport({ center: [183.42, 40.76], zoom: 12.75, bearing: 351 });
+  expect(restoreViewport(saved)).toEqual({ center: [-176.58, 40.76], zoom: 12.75, bearing: -9 });
+  expect(restoreViewport('[0,91,12,40]')).toBeUndefined();
+  expect(restoreViewport('[0,0,-3,0]')).toBeUndefined();
+  expect(restoreViewport('{')).toBeUndefined();
 });
 
 test('maps continuous zoom to the natural zoom limits', () => {

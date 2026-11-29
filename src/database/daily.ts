@@ -22,6 +22,7 @@ export class DailyTotals {
       day.meters += meters;
       return;
     }
+    // Repartim el temps i la distància d'un tram que creua la mitjanit entre els dies corresponents.
     splitByDay(previous, timestamp, (key, elapsed) => {
       const row = this.row(key);
       row.meters += meters * elapsed / duration;
@@ -31,6 +32,7 @@ export class DailyTotals {
   }
 
   discover(timestamp: number, area: number) {
+    // La superfície correspon al dia en què s'ha descobert la cel·la per primer cop.
     const row = this.row(dayKey(timestamp));
     row.area += area;
     row.observed = 1;

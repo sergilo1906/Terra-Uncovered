@@ -7,6 +7,9 @@ export interface Coordinate {
 export interface Fix extends Coordinate {
   accuracy: number | null;
   timestamp: number;
+  speed?: number | null;
+  altitude?: number | null;
+  altitudeAccuracy?: number | null;
 }
 
 export type TrackingMode = 'foreground' | 'background';
@@ -45,9 +48,12 @@ export interface ProgressStats extends Stats {
   days: number;
   recordMeters: number;
   durationMs: number;
+  regions: number;
+  activeWeeks: number;
+  completedLongest: number;
 }
 
-export type PlaceKind = 'country' | 'city';
+export type PlaceKind = 'country' | 'region' | 'city';
 export interface VisitedPlace {
   kind: PlaceKind;
   id: string;
@@ -68,8 +74,8 @@ export interface SavedMarker extends Coordinate {
   category: MarkerCategory;
 }
 
-export type GoalPeriod = 'day' | 'week';
-export type GoalMetric = 'meters' | 'area';
+export type GoalPeriod = 'day' | 'week' | 'month';
+export type GoalMetric = 'meters' | 'area' | 'trips';
 export interface PersonalGoal {
   period: GoalPeriod;
   metric: GoalMetric;

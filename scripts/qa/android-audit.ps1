@@ -29,9 +29,22 @@ function Wait-AreaAbove([double]$Area) {
 }
 
 function Start-Trip {
-    Tap-AuditLabel 'Start trip'
-    $labels = Wait-AuditLabel 'Finish trip|While using the app|precise location|All the time|CONTINUE'
+    Tap-AuditLabel 'Start expedition'
+    $labels = Wait-AuditLabel 'Finish expedition|While using the app|precise location|All the time|CONTINUE'
     if ($labels -match 'While using the app') { Tap-AuditLabel 'While using the app' }
+}
+
+function Open-ExpeditionPanel {
+    $expand = (Get-AuditUi).SelectSingleNode('//*[contains(@content-desc,"Expand expedition panel")]')
+    if ($expand) { Invoke-AuditNode $expand }
+}
+
+function Tap-Visible([string]$Label) {
+    for ($attempt = 0; $attempt -lt 6; $attempt++) {
+        if ((Get-AuditLabels) -match [regex]::Escape($Label)) { Tap-AuditLabel $Label; return }
+        Audit-Swipe 510 1850 510 950
+    }
+    throw "Control no visible: $Label"
 }
 
 function Send-Gesture([string]$Angle, [string]$Scale) {
@@ -74,11 +87,11 @@ switch ($Phase) {
         Assert-Audit ($now -and $scale -ne $now) 'El zoom canvia l escala'
         Tap-AuditLabel 'Zoom out'
         Tap-AuditLabel 'Full screen'
-        Assert-Audit (-not ((Get-AuditLabels) -match 'Start trip')) 'La pantalla completa amaga els controls de viatge inactiu'
+        Assert-Audit (-not ((Get-AuditLabels) -match 'Start expedition')) 'La pantalla completa amaga els controls de viatge inactiu'
         Tap-AuditLabel 'Exit full screen'
         Invoke-AuditAdb shell input swipe 330 1080 740 1080 350
         Assert-Audit ((Get-Area) -eq 0) 'Moure el mapa no descobreix territori'
-        Tap-AuditLabel 'Start trip'
+        Tap-AuditLabel 'Start expedition'
         Wait-AuditLabel 'While using the app' | Out-Null
         $deny = (Get-AuditUi).SelectSingleNode('//*[contains(@resource-id,"permission_deny_button")]')
         Invoke-AuditNode $deny
@@ -89,9 +102,9 @@ switch ($Phase) {
     'routes' {
         Audit-Gps '-15.43675' '28.12611'
         Start-Trip
-        Wait-AuditLabel 'Finish trip' | Out-Null
+        Wait-AuditLabel 'Finish expedition' | Out-Null
         Audit-Gps '-15.43675' '28.12611'
-        Wait-AuditLabel 'Area uncovered.+[1-9][0-9]*\.?[0-9]* km' 20 | Out-Null
+        Wait-AuditLabel 'Area uncovered.+[1-9][0-9.,]* (km|m)' 20 | Out-Null
         $first = Get-Area
         Assert-Audit ($first -gt 0) 'La primera posició fiable obre la boira'
         Audit-Gps '-15.43664' '28.12611'
@@ -112,12 +125,13 @@ switch ($Phase) {
         Audit-Gps '-15.4297' '28.1254'
         Start-Sleep -Seconds 3
         Assert-Audit ((Get-Area) -gt $vehicle) 'Retorn de la ubicació després del tall de senyal'
+        Open-ExpeditionPanel
         Tap-AuditLabel 'Pause tracking'
         Wait-AuditLabel 'Resume tracking' | Out-Null
         Tap-AuditLabel 'Resume tracking'
-        Wait-AuditLabel 'Finish trip' | Out-Null
-        Tap-AuditLabel 'Finish trip'
-        Wait-AuditLabel 'Start trip' | Out-Null
+        Wait-AuditLabel 'Finish expedition' | Out-Null
+        Tap-AuditLabel 'Finish expedition'
+        Wait-AuditLabel 'Start expedition' | Out-Null
         $stored = Get-Area
         Reopen-Atlas
         Assert-Audit ((Get-Area) -eq $stored) 'El territori persisteix després del reinici'
@@ -132,19 +146,20 @@ switch ($Phase) {
         Save-AuditScreen (Join-Path $Output 'walk.png')
         Audit-Gps '13.399603' '52.523764'
         Start-Trip
-        Wait-AuditLabel 'Finish trip' | Out-Null
+        Wait-AuditLabel 'Finish expedition' | Out-Null
         Audit-Gps '13.399603' '52.523764'
         Start-Sleep -Seconds 3
-        Tap-AuditLabel 'Finish trip'
+        Tap-AuditLabel 'Finish expedition'
         Tap-AuditLabel 'Stats'
-        Tap-AuditLabel 'Show places'
+        Tap-Visible 'More statistics'
+        Tap-Visible 'Show places'
         $places = Get-AuditLabels
         Assert-Audit (($places -match 'Spain') -and ($places -match 'Germany')) 'Canvi de país identificat amb polígons locals'
     }
     'background' {
-        Tap-AuditLabel 'Settings'
+        Tap-AuditLabel 'Profile and settings'
         Tap-AuditLabel 'Background exploration'
-        Tap-AuditLabel 'Explore'
+        Tap-AuditLabel 'Map'
         Audit-Gps '-3.685297' '40.401972'
         Start-Trip
         $labels = Get-AuditLabels
@@ -154,6 +169,7 @@ switch ($Phase) {
             Tap-AuditLabel 'Allow all the time'
             Invoke-AuditAdb shell input keyevent KEYCODE_BACK
         }
+        Open-ExpeditionPanel
         Wait-AuditLabel 'Pause tracking' | Out-Null
         Assert-Audit ((Invoke-AuditAdb shell dumpsys activity services $AuditPackage) -match 'isForeground=true') 'Servei d ubicació registrat'
         Audit-Gps '-3.685297' '40.401972'
@@ -185,15 +201,16 @@ switch ($Phase) {
             Invoke-AuditAdb shell svc wifi enable
             Invoke-AuditAdb shell svc data enable
         }
+        Open-ExpeditionPanel
         Tap-AuditLabel 'Pause tracking'
         Wait-AuditLabel 'Resume tracking' | Out-Null
         Assert-Audit (-not ((Invoke-AuditAdb shell dumpsys activity services $AuditPackage) -match 'isForeground=true')) 'Pausar atura el servei'
-        Tap-AuditLabel 'Finish trip'
+        Tap-AuditLabel 'Finish expedition'
     }
     'screens' {
         Tap-AuditLabel 'Stats'
-        Wait-AuditLabel 'Explorer rank|EXPLORER RANK' | Out-Null
-        Assert-Audit ((Get-AuditLabels) -match 'Countries visited') 'Estadístiques i nivell'
+        Wait-AuditLabel 'Discovery over time' | Out-Null
+        Assert-Audit ((Get-AuditLabels) -match 'Area uncovered') 'Superfície i gràfic'
         Audit-Swipe 510 1990 510 950
         Tap-AuditLabel 'Week'
         Tap-AuditLabel 'Month'
@@ -202,21 +219,23 @@ switch ($Phase) {
         Tap-AuditLabel 'Next period'
         Tap-AuditLabel 'Day'
         Tap-AuditLabel 'Badges'
-        Tap-AuditLabel 'Countries visited'
+        Tap-Visible 'Achievement category'
+        Tap-Visible 'Countries visited'
         Tap-AuditLabel 'Unlocked'
         Assert-Audit ((Get-AuditLabels) -match 'Country of departure') 'Filtres de fites'
         Tap-AuditLabel 'To earn'
         Tap-AuditLabel 'Journal'
-        Tap-AuditLabel 'View journey'
+        $entry = (Get-AuditUi).SelectSingleNode('//*[@clickable="true" and contains(@content-desc,"Exploration trip")]')
+        Invoke-AuditNode $entry
         Wait-AuditLabel 'Journey route' | Out-Null
         Save-AuditScreen (Join-Path $Output 'journal.png')
-        Tap-AuditLabel 'Back to journal'
-        Tap-AuditLabel 'Settings'
+        Tap-AuditLabel 'Go back'
+        Tap-AuditLabel 'Profile and settings'
         Tap-AuditLabel ('Espa' + [char]0x00f1 + 'ol')
         Wait-AuditLabel 'Ajustes' | Out-Null
         Tap-AuditLabel 'English'
-        Wait-AuditLabel 'Settings' | Out-Null
-        Tap-AuditLabel 'Explore'
+        Wait-AuditLabel 'Profile and settings' | Out-Null
+        Tap-AuditLabel 'Map'
         Tap-AuditLabel 'Markers'
         Tap-AuditLabel 'Mark map center'
         Tap-AuditLabel 'Marker name'
@@ -228,7 +247,7 @@ switch ($Phase) {
         Assert-Audit ((Get-AuditLabels) -match 'Exploration map') 'Marcador creat i ràpid accés al mapa'
     }
     'backup' {
-        Tap-AuditLabel 'Settings'
+        Tap-AuditLabel 'Profile and settings'
         $null = Get-AuditUi
         Audit-Swipe 500 2030 500 560
         Invoke-AuditAdb shell mkdir -p /sdcard/Documents/TerraAudit

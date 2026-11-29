@@ -1,6 +1,6 @@
 // Calcula distàncies a la vora d'una cel·la sobre la superfície esfèrica de la Terra.
 import type { Coordinate } from '../types/exploration';
-import { EARTH_RADIUS_METERS } from '../utils/geo';
+import { EARTH_RADIUS_METERS, wrapLongitude } from '../utils/geo';
 
 type Vector = [number, number, number];
 const rad = Math.PI / 180;
@@ -44,4 +44,24 @@ export function interpolateOnSphere(a: Coordinate, b: Coordinate, fraction: numb
   const to = unitVector(b);
   const [x, y, z] = from.map((part, index) => part + (to[index] - part) * fraction);
   return { latitude: Math.atan2(z, Math.hypot(x, y)) / rad, longitude: Math.atan2(y, x) / rad };
+}
+
+// Desplaça un punt una distància real seguint el rumb indicat, també als pols.
+export function destination(from: Coordinate, meters: number, direction: number): Coordinate {
+  const lat = from.latitude * rad;
+  const lng = from.longitude * rad;
+  const [x, y, z] = unitVector(from);
+  const north = [-Math.sin(lat) * Math.cos(lng), -Math.sin(lat) * Math.sin(lng), Math.cos(lat)];
+  const east = [-Math.sin(lng), Math.cos(lng), 0];
+  const arc = meters / EARTH_RADIUS_METERS;
+  const [a, b, c] = [x, y, z].map((part, index) => part * Math.cos(arc) +
+    (north[index] * Math.cos(direction) + east[index] * Math.sin(direction)) * Math.sin(arc));
+  return { latitude: Math.atan2(c, Math.hypot(a, b)) / rad, longitude: wrapLongitude(Math.atan2(b, a) / rad) };
+}
+
+export function initialBearing(from: Coordinate, to: Coordinate) {
+  const a = from.latitude * rad;
+  const b = to.latitude * rad;
+  const longitude = wrapLongitude(to.longitude - from.longitude) * rad;
+  return Math.atan2(Math.sin(longitude) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(longitude));
 }

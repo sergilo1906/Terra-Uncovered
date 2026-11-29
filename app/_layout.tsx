@@ -1,20 +1,42 @@
 // Obre l'aplicació quan la base de dades està preparada i protegeix les pestanyes fins a la benvinguda.
-import { Stack } from 'expo-router';
-import { StatusBar } from 'react-native';
+import { getLocales } from 'expo-localization';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import { StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { palette } from '../src/components/theme';
-import { Startup } from '../src/components/ui';
+import { FieldFeedback } from '../src/components/FieldFeedback';
+import { palette, space, typography } from '../src/components/theme';
+import { useReducedMotion } from '../src/components/useReducedMotion';
+import { Action, Startup } from '../src/components/ui';
+import { translations } from '../src/i18n/strings';
 import { ExplorationProvider, useExploration } from '../src/services/ExplorationProvider';
+
+// La pantalla de recuperació no mostra l'excepció ni dades que puguin sortir als registres.
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const t = translations[getLocales()[0]?.languageCode === 'es' ? 'es' : 'en'];
+  return <View style={styles.recovery}>
+    <Text accessibilityRole="alert" style={typography.bodyLight}>{t.unexpectedError}</Text>
+    <Action label={t.retry} onPress={() => { void retry(); }} />
+  </View>;
+}
 
 function Routes() {
   const { ready, welcomed } = useExploration();
+  const reduced = useReducedMotion();
   return ready
-    ? <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }}>
+    ? <FieldFeedback><Stack screenOptions={{ headerShown: false, animation: reduced ? 'none' : 'fade', contentStyle: { backgroundColor: palette.coal } }}>
       <Stack.Screen name="index" />
       <Stack.Protected guard={welcomed}>
         <Stack.Screen name="(field)" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="passport" />
+        <Stack.Screen name="history" />
+        <Stack.Screen name="places" />
+        <Stack.Screen name="summary/[id]" />
       </Stack.Protected>
-    </Stack>
+      <Stack.Protected guard={__DEV__ && welcomed}>
+        <Stack.Screen name="geography-diagnostics" />
+      </Stack.Protected>
+    </Stack></FieldFeedback>
     : <Startup />;
 }
 
@@ -22,9 +44,13 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ExplorationProvider>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle="light-content" />
         <Routes />
       </ExplorationProvider>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  recovery: { flex: 1, justifyContent: 'center', gap: space.lg, padding: space.xl, backgroundColor: palette.coal },
+});

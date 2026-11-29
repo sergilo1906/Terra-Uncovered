@@ -1,7 +1,9 @@
 // Prova els nivells, els polígons de visites, el calendari i la geometria del diari.
 import { placesAt } from '../src/exploration/places';
 import { journeyGeometry } from '../src/maps/journeyGeometry';
+import { shareAtlasStyle } from '../src/maps/exportStyle';
 import { achievements, explorationLevel } from '../src/services/achievements';
+import { formatRoute } from '../src/services/routeFormats';
 import { periodRange, splitByDay } from '../src/utils/calendar';
 
 test('recognizes Madrid, Spain and Germany from local polygons and leaves an ocean position unclassified', () => {
@@ -15,13 +17,41 @@ test('recognizes Madrid, Spain and Germany from local polygons and leaves an oce
   expect(placesAt({ longitude: -40, latitude: 28 })).toEqual([]);
 });
 
-test('uses ten area-only levels and 36 different cumulative achievements', () => {
+test('uses ten area-only levels and 52 different cumulative achievements', () => {
   expect(explorationLevel(0)).toMatchObject({ xp: 0, number: 1 });
-  expect(explorationLevel(315_860_000)).toMatchObject({ xp: 315, number: 2 });
-  expect(explorationLevel(350_000_000)).toMatchObject({ xp: 350, number: 3 });
-  expect(explorationLevel(250_000_000_000)).toMatchObject({ xp: 250_000, number: 10, progress: 1 });
-  expect(new Set(achievements.map(({ id }) => id)).size).toBe(36);
-  expect(new Set(achievements.map(({ metric }) => metric)).size).toBe(6);
+  expect(explorationLevel(100_000)).toMatchObject({ xp: 100, number: 2 });
+  expect(explorationLevel(500_000)).toMatchObject({ xp: 500, number: 3 });
+  expect(explorationLevel(2_000_000_000)).toMatchObject({ xp: 2_000_000, number: 10, progress: 1 });
+  expect(new Set(achievements.map(({ id }) => id)).size).toBe(52);
+  expect(new Set(achievements.map(({ metric }) => metric)).size).toBe(10);
+});
+
+test('exports GPX and GeoJSON preserving GPS gaps, real latitude and escaped names', () => {
+  const points = [
+    { longitude: 179.9, latitude: 86, timestamp: 1, segment: 0 },
+    { longitude: -179.9, latitude: 86, timestamp: 2, segment: 0 },
+    { longitude: -179.8, latitude: 86, timestamp: 3, segment: 1 },
+  ];
+  const gpx = formatRoute(points, 'R&D <Atlas>', 'gpx');
+  expect(gpx).toContain('<name>R&amp;D &lt;Atlas&gt;</name>');
+  expect(gpx.match(/<trkseg>/g)).toHaveLength(2);
+  expect(gpx).toContain('lat="86" lon="179.9"');
+  expect(gpx).toContain('1970-01-01T00:00:00.003Z');
+  const geojson = JSON.parse(formatRoute(points, 'R&D <Atlas>', 'geojson'));
+  expect(geojson.features.map(({ geometry }: { geometry: { type: string } }) => geometry.type))
+    .toEqual(['LineString', 'LineString', 'Point']);
+  expect(geojson.features[0].geometry.coordinates[0]).toEqual([179.9, 86].map((value) => expect.closeTo(value)));
+});
+
+test('keeps only country outlines and local sources in the private postcard', () => {
+  const places = placesAt({ latitude: 40.401972, longitude: -3.685297 }, true);
+  expect(places).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'region' })]));
+  const country = places.find(({ kind }) => kind === 'country')!;
+  const style = shareAtlasStyle({ countries: places });
+  expect(style).toEqual(shareAtlasStyle({ countries: [country] }));
+  expect(Object.keys(style.sources)).toEqual(['world', 'visitedCountries']);
+  expect(style.glyphs).toBeUndefined();
+  expect(style.layers.some(({ type }) => type === 'symbol')).toBe(false);
 });
 
 test('uses Monday as the beginning of a week and splits a recorded interval at local midnight', () => {

@@ -1,0 +1,155 @@
+// Reprodueix les mostres confirmades pel GPS i desa el candidat, la visita i el seu primer avís.
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { landmarkManifest } from '../geography/catalog';
+import { locateTerritories } from '../geography/locate';
+import { type LandmarkRow, landmarkEvidence, landmarkInfo } from '../landmarks/catalog';
+import { placeSampling } from '../landmarks/rules';
+import { canConfirmVisit, nextCandidate, type VisitCandidate } from '../landmarks/visit';
+import type { ExplorationScope, Fix } from '../types/exploration';
+import { database, write } from './database';
+
+type Sample = Fix & { trip: number; session: number; country: string | null };
+type SavedCandidate = VisitCandidate & { place: string };
+type Observed = NonNullable<Awaited<ReturnType<typeof landmarkEvidence>>>;
+export type LandmarkVisit = { place: string; name_en: string; name_es: string; category: string;
+  first_at: number; last_at: number; dwell: number; visits: number; territories: string; version: number };
+
+const aliases = new Map<string, string[]>();
+for (const [old, [current, ...others]] of Object.entries(landmarkManifest.equivalences)) {
+  if (current && !others.length && current !== old) aliases.set(current, [...aliases.get(current) ?? [], old]);
+}
+const currentIds = new Map([...aliases].flatMap(([id, old]) => old.map((previous) => [previous, id])));
+const batchSize = 16;
+let queue = Promise.resolve();
+const listeners = new Set<() => void>();
+
+export function subscribeLandmarkEvents(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function processSerially(work: () => Promise<void>) {
+  const next = queue.then(work);
+  queue = next.catch(() => undefined);
+  return next;
+}
+
+async function previousVisit(db: SQLiteDatabase, id: string) {
+  const keys = [id, ...aliases.get(id) ?? []];
+  return db.getFirstAsync<LandmarkVisit>(`SELECT * FROM poi_visits WHERE place IN (${keys.map(() => '?').join(',')})
+    ORDER BY last_at DESC, place LIMIT 1`, ...keys);
+}
+
+async function confirm(db: SQLiteDatabase, place: LandmarkRow, candidate: VisitCandidate, previous: LandmarkVisit | null) {
+  const key = previous?.place ?? place.id;
+  const land = landmarkInfo(place).territories;
+  const original: string[] = previous ? JSON.parse(previous.territories) as string[] : [];
+  const territories = JSON.stringify([...new Set([...original, ...land])].sort());
+  await db.runAsync(`INSERT INTO poi_visits VALUES (?,?,?,?,?,?,?,1,?,?)
+    ON CONFLICT(place) DO UPDATE SET last_at=excluded.last_at, dwell=poi_visits.dwell+excluded.dwell,
+      visits=poi_visits.visits+1, territories=excluded.territories, version=MAX(poi_visits.version,excluded.version)`,
+  key, place.en, place.es, place.category, candidate.sample_at, candidate.sample_at,
+  candidate.dwell, territories, landmarkManifest.version);
+  // Una clau de lloc crea un avís la primera vegada. Repetir la visita no produeix cap segon avís.
+  await db.runAsync('INSERT OR IGNORE INTO poi_events (place,discovered_at) VALUES (?,?)', key, candidate.sample_at);
+}
+
+async function saveSample(db: SQLiteDatabase, point: Sample, result: Observed, country?: string) {
+  const exists = await db.getFirstAsync<{ country: string | null }>(
+    'SELECT country FROM poi_evidence WHERE trip_id=? AND timestamp=?', point.trip, point.timestamp);
+  if (!exists || exists.country !== point.country) return;
+  const ids = [...result.nearby.keys()];
+  const queried = await db.getAllAsync<SavedCandidate>(`SELECT * FROM poi_candidates WHERE trip_id=? AND
+    (sample_at>=? ${ids.length ? `OR place IN (${ids.map(() => '?').join(',')})` : ''})`,
+  point.trip, point.timestamp - placeSampling.toleratedGapMs, ...ids);
+  const previous = new Map(queried.map((row) => [row.place, row]));
+  let changed = false;
+  for (const id of new Set([...ids, ...previous.keys()])) {
+    const area = result.nearby.get(id);
+    const before = previous.get(id);
+    if (!area && (!result.detailed || before?.state === 'outside')) continue;
+    const rule = area?.place ?? { dwell: 1, category: 'city' as const, elevation: null };
+    const candidate = nextCandidate(before, point, point.session, area?.approach ?? 'outside', rule);
+    if (!candidate) continue;
+    if (area && candidate.state === 'inside' && !candidate.counted && candidate.dwell >= area.place.dwell) {
+      const visit = await previousVisit(db, id);
+      if (canConfirmVisit(candidate, area.place.dwell, visit?.last_at)) {
+        await confirm(db, area.place, candidate, visit);
+        candidate.counted = 1;
+        changed = true;
+      }
+    }
+    await db.runAsync(`INSERT INTO poi_candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(place,trip_id) DO UPDATE SET session=excluded.session,first_at=excluded.first_at,sample_at=excluded.sample_at,
+        inside_at=excluded.inside_at,dwell=excluded.dwell,samples=excluded.samples,state=excluded.state,counted=excluded.counted,
+        latitude=excluded.latitude,longitude=excluded.longitude,accuracy=excluded.accuracy`,
+    id, point.trip, candidate.session, candidate.first_at, candidate.sample_at, candidate.inside_at, candidate.dwell, candidate.samples,
+    candidate.state, candidate.counted, candidate.latitude, candidate.longitude, candidate.accuracy);
+  }
+  if (!result.detailed && country && landmarkManifest.packs[country]) {
+    await db.runAsync('UPDATE poi_evidence SET country=? WHERE trip_id=? AND timestamp=?', country, point.trip, point.timestamp);
+  } else {
+    await db.runAsync('DELETE FROM poi_evidence WHERE trip_id=? AND timestamp=?', point.trip, point.timestamp);
+    await db.runAsync(`DELETE FROM poi_candidates WHERE trip_id=? AND
+      EXISTS (SELECT 1 FROM trips WHERE id=? AND ended_at IS NOT NULL) AND
+      NOT EXISTS (SELECT 1 FROM poi_evidence WHERE trip_id=?)`, point.trip, point.trip, point.trip);
+  }
+  return changed;
+}
+
+async function resolveBatch(country?: string) {
+  const db = await database();
+  const batch = await db.getAllAsync<Sample>(`SELECT trip_id AS trip,timestamp,session,latitude,longitude,accuracy,speed,
+    altitude,altitude_accuracy AS altitudeAccuracy,country FROM poi_evidence
+    WHERE country ${country ? '= ?' : 'IS NULL'} ORDER BY timestamp,trip_id LIMIT ?`, ...(country ? [country, batchSize] : [batchSize]));
+  const resolved: { point: Sample; observed: Observed; owner?: string }[] = [];
+  for (const point of batch) {
+    const location = point.country ? null : await locateTerritories(point);
+    if (location?.status === 'unavailable') break;
+    const uncertainCountry = location?.ambiguousKinds.includes('country');
+    const owner = point.country ?? (uncertainCountry ? undefined : location?.country?.country);
+    const observed = uncertainCountry ? { nearby: new Map(), detailed: false } : await landmarkEvidence(point, owner);
+    if (!observed || (country && !observed.detailed)) break;
+    resolved.push({ point, observed, owner });
+  }
+  if (resolved.length) {
+    const changed = await write(async (db) => {
+      let changed = false;
+      for (const { point, observed, owner } of resolved) changed = (await saveSample(db, point, observed, owner) ?? false) || changed;
+      return changed;
+    });
+    if (changed) for (const listener of listeners) listener();
+  }
+  return resolved.length === batchSize;
+}
+
+export function resolveLandmarkSamples() {
+  return processSerially(async () => { await resolveBatch(); });
+}
+
+export function replayLandmarkCountry(code: string) {
+  return processSerially(async () => { while (await resolveBatch(code)) { /* Cada lot queda confirmat abans del següent. */ } });
+}
+
+export async function pendingLandmarkCatalogs() {
+  return (await database()).getAllAsync<{ country: string; points: number }>(`SELECT country,COUNT(*) AS points
+    FROM poi_evidence WHERE country IS NOT NULL GROUP BY country ORDER BY points DESC,country`);
+}
+
+export async function landmarkVisits(ids: string[], scope: ExplorationScope) {
+  if (!ids.length || scope !== 'real') return new Map<string, LandmarkVisit>();
+  const keys = [...new Set(ids.flatMap((id) => [id, ...aliases.get(id) ?? []]))];
+  const rows = await (await database()).getAllAsync<LandmarkVisit>(
+    `SELECT * FROM poi_visits WHERE place IN (${keys.map(() => '?').join(',')}) ORDER BY last_at`, ...keys);
+  return new Map(rows.map((visit) => [currentIds.get(visit.place) ?? visit.place, visit]));
+}
+
+export async function recentLandmarkEvents(scope: ExplorationScope) {
+  if (scope !== 'real') return [];
+  return (await database()).getAllAsync<LandmarkVisit & { discovered_at: number; shown: number }>(`SELECT v.*,e.discovered_at,e.shown
+    FROM poi_events e JOIN poi_visits v ON v.place=e.place ORDER BY e.discovered_at DESC,e.place LIMIT 24`);
+}
+
+export function markLandmarkEventSeen(place: string) {
+  return write((db) => db.runAsync('UPDATE poi_events SET shown=1 WHERE place=?', place));
+}

@@ -1,14 +1,15 @@
 // Valida cada posició i calcula quines cel·les i metres es poden atribuir a l'observació.
 import type { Fix } from '../types/exploration';
 import { distanceMeters } from '../utils/geo';
-import { EXPLORATION_RADIUS_METERS, MAX_GPS_ACCURACY_METERS, MAX_INTERPOLATED_METERS, MAX_SIGNAL_GAP_MS, MAX_SPEED_METERS_PER_SECOND, PATH_SAMPLE_METERS } from './config';
-import { cellsInFootprint } from './footprint';
-import { interpolateOnSphere } from './sphere';
+import { EXPLORATION_RADIUS_METERS, MAX_GPS_ACCURACY_METERS, MAX_INTERPOLATED_METERS, MAX_SIGNAL_GAP_MS, MAX_SPEED_METERS_PER_SECOND } from './config';
+import { cellsWithinRadius } from './footprint';
+import { strokeCenters, type TerritoryStroke } from './territory';
 
 interface Discovery {
   cells: string[];
   footprint: string[] | null;
   meters: number;
+  stroke: TerritoryStroke | null;
 }
 
 export function exploreFix(
@@ -26,23 +27,23 @@ export function exploreFix(
   const elapsed = previous ? fix.timestamp - previous.timestamp : 0;
   if (previous && elapsed <= 0) return null;
   const continuous = previous !== null && elapsed <= maxSignalGapMs;
-  if (continuous && distanceMeters(previous, fix) > MAX_SPEED_METERS_PER_SECOND * elapsed / 1_000) return null;
+  if (continuous && distanceMeters(previous, fix) > MAX_SPEED_METERS_PER_SECOND * elapsed / 1_000 +
+    Math.min(previous.accuracy ?? 0, fix.accuracy)) return null;
 
   const distance = anchor ? distanceMeters(anchor, fix) : 0;
   const minMovement = Math.max(6, Math.max(anchor?.accuracy ?? 0, fix.accuracy) / 2);
-  if (anchor && distance < minMovement) return { cells: [], footprint: null, meters: 0 };
+  if (anchor && continuous && distance < minMovement) return { cells: [], footprint: null, meters: 0, stroke: null };
 
-  const footprint = cellsInFootprint(fix, radius);
-  // Interpola trams curts i continus. Si falta senyal, obre només al punt on torna el GPS.
-  const bridge = anchor && continuous && distance <= MAX_INTERPOLATED_METERS;
-  // En un radi de 10 km, dos discos separats 150 m ja cobreixen el tram amb un marge inferior a 30 cm.
-  if (bridge && radius < 500) {
-    const cells = new Set(footprint);
-    const steps = Math.ceil(distance / PATH_SAMPLE_METERS);
-    for (let i = 1; i < steps; i++) {
-      for (const id of cellsInFootprint(interpolateOnSphere(anchor, fix, i / steps), radius)) cells.add(id);
-    }
-    return { cells: [...cells], footprint, meters: distance };
+  // La precisió condiciona si podem unir els punts, però el radi sempre és el mateix.
+  const bridge = anchor && continuous && distance <= MAX_INTERPOLATED_METERS &&
+    Math.max(previous.accuracy ?? Infinity, anchor.accuracy ?? Infinity, fix.accuracy) <= 16;
+  const to = { latitude: fix.latitude, longitude: fix.longitude };
+  const from = bridge ? { latitude: anchor.latitude, longitude: anchor.longitude } : null;
+  const stroke = { from, to, radius };
+  const footprint = cellsWithinRadius(fix, radius);
+  const cells = new Set(footprint);
+  for (const center of strokeCenters(stroke).slice(1, -1)) {
+    for (const id of cellsWithinRadius(center, radius)) cells.add(id);
   }
-  return { cells: footprint, footprint, meters: bridge ? distance : 0 };
+  return { cells: [...cells], footprint, meters: bridge ? distance : 0, stroke };
 }

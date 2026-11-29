@@ -1,14 +1,15 @@
 // Desa els viatges i transforma cada lot de posicions vàlides en visites, distància i cel·les.
 import { exploreFix } from '../exploration/engine';
-import { BATTERY_SIGNAL_GAP_MS, EXPLORATION_RADIUS_METERS, MAX_SIGNAL_GAP_MS } from '../exploration/config';
-import type { ExplorationScope, Fix, TrackingMode, TrackingProfile, Trip } from '../types/exploration';
+import type { SavedStroke } from '../exploration/territory';
+import { BATTERY_SIGNAL_GAP_MS, MAX_SIGNAL_GAP_MS } from '../exploration/config';
+import { placeSampling } from '../landmarks/rules';
+import type { ExplorationScope, Fix, ProgressStats, TrackingMode, TrackingProfile, Trip } from '../types/exploration';
 import { dayKey } from '../utils/calendar';
-import type { SpatialTile } from '../utils/spatialTiles';
-import { saveEarnedAchievements } from './achievements';
-import { saveCellVisits, type PendingVisit } from './cellVisits';
+import { spatialKey } from '../utils/spatialTiles';
+import { progressQuery, saveEarnedAchievements } from './achievements';
+import { keepLegacyCoverage, saveCellVisits, type PendingVisit } from './cellVisits';
 import { DailyTotals } from './daily';
-import { database, write } from './database';
-import { readCellsForTile } from './fogCells';
+import { database, withFreshDatabase, write } from './database';
 import { PlaceVisits } from './visits';
 
 const tripColumns = `id, title, started_at AS startedAt, ended_at AS endedAt,
@@ -25,31 +26,61 @@ interface CurrentTrip extends Trip {
   anchorAccuracy: number | null;
   footprint: string;
   segment: number;
+  landmarkSampledAt: number | null;
 }
 
 export async function activeTrip(scope: ExplorationScope = 'real') {
-  const db = await database(scope);
-  return db.getFirstAsync<Trip>(`SELECT ${tripColumns} FROM trips WHERE ended_at IS NULL`);
+  return withFreshDatabase((db) => db.getFirstAsync<Trip>(`SELECT ${tripColumns} FROM trips WHERE ended_at IS NULL`), scope);
 }
 
-export async function listTrips(scope: ExplorationScope = 'real') {
-  const db = await database(scope);
-  return db.getAllAsync<Trip>(`SELECT ${tripColumns} FROM trips ORDER BY started_at DESC, id DESC`);
-}
-
-export async function getUnlockedBadges(scope: ExplorationScope) {
-  const db = await database(scope);
-  const rows = await db.getAllAsync<{ id: string }>('SELECT id FROM achievements');
-  return rows.map(({ id }) => id);
+export async function getFinishedTrip(id: number, scope: ExplorationScope) {
+  return withFreshDatabase((db) => db.getFirstAsync<Trip>(
+    `SELECT ${tripColumns} FROM trips WHERE id = ? AND ended_at IS NOT NULL`, id), scope);
 }
 
 export function createTrip(profile: TrackingProfile, scope: ExplorationScope = 'real') {
   const now = Date.now();
   return write(async (db) => {
-    const result = await db.runAsync('INSERT INTO trips (started_at, recording_since, mode, profile) VALUES (?, ?, ?, ?)',
+    const result = await db.runAsync(`INSERT INTO trips (id, started_at, recording_since, mode, profile)
+      VALUES ((SELECT COALESCE(MAX(id), 0) + 1 FROM expedition_archive), ?, ?, ?, ?)`,
       now, now, profile === 'foreground' ? 'foreground' : 'background', profile);
     return result.lastInsertRowId;
   }, scope);
+}
+
+export function readExplorationProgress(scope: ExplorationScope) {
+  return withFreshDatabase(async (db) => {
+    const trip = await db.getFirstAsync<Trip>(`SELECT ${tripColumns} FROM trips WHERE ended_at IS NULL`);
+    const stats = await db.getFirstAsync<ProgressStats>(progressQuery);
+    if (!stats) throw new Error('Missing exploration statistics.');
+    const fix = await db.getFirstAsync<Fix>(latestFixQuery);
+    const badges = await db.getAllAsync<{ id: string }>('SELECT id FROM achievements');
+    return { trip, stats, fix, unlockedBadges: badges.map(({ id }) => id) };
+  }, scope);
+}
+
+export type JournalCursor = Pick<Trip, 'id' | 'startedAt'>;
+const journalPageSize = 24;
+
+export async function readJournalPage(scope: ExplorationScope, country: string, range?: [number, number], cursor?: JournalCursor) {
+  const clauses: string[] = [];
+  const args: (number | string)[] = [];
+  if (range) {
+    clauses.push('started_at >= ? AND started_at < ?');
+    args.push(...range);
+  }
+  if (country) {
+    clauses.push("EXISTS (SELECT 1 FROM place_visits WHERE kind = 'country' AND place_id = ? AND trip_id = trips.id)");
+    args.push(country);
+  }
+  if (cursor) {
+    clauses.push('(started_at, id) < (?, ?)');
+    args.push(cursor.startedAt, cursor.id);
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const rows = await withFreshDatabase((db) => db.getAllAsync<Trip>(`SELECT ${tripColumns} FROM trips
+    ${where} ORDER BY started_at DESC, id DESC LIMIT ?`, ...args, journalPageSize + 1), scope);
+  return { trips: rows.slice(0, journalPageSize), hasNext: rows.length > journalPageSize };
 }
 
 export function finishTrip(id: number, scope: ExplorationScope = 'real') {
@@ -81,9 +112,10 @@ export function beginForegroundSegment(id: number) {
     WHERE id = ? AND ended_at IS NULL AND paused_at IS NULL AND mode = 'foreground' AND anchor_lat IS NOT NULL`, id));
 }
 
-export function markBackgroundTaskError() {
-  return write((db) => db.runAsync(`UPDATE trips SET task_error_at = ?
-    WHERE ended_at IS NULL AND paused_at IS NULL AND mode = 'background'`, Date.now()));
+export function markBackgroundTaskError(pause = false) {
+  const now = Date.now();
+  return write((db) => db.runAsync(`UPDATE trips SET task_error_at = ?, paused_at = ?
+    WHERE ended_at IS NULL AND paused_at IS NULL AND mode = 'background'`, now, pause ? now : null));
 }
 
 export async function eraseProgress(scope: ExplorationScope, includePreferences = false) {
@@ -92,29 +124,34 @@ export async function eraseProgress(scope: ExplorationScope, includePreferences 
     const open = await db.getFirstAsync<{ id: number }>('SELECT id FROM trips WHERE ended_at IS NULL');
     if (open && !includePreferences) return false;
     await db.execAsync(`PRAGMA secure_delete = ON;
-      DELETE FROM route_points; DELETE FROM cells; DELETE FROM trips; DELETE FROM achievements;
-      DELETE FROM daily_exploration; DELETE FROM visited_places;
+      DELETE FROM route_points; DELETE FROM territory_strokes; DELETE FROM cells; DELETE FROM trips;
+      DELETE FROM achievements; DELETE FROM expedition_archive;
+      DELETE FROM daily_exploration; DELETE FROM place_visits; DELETE FROM visited_places;
+      DELETE FROM geography_pending; DELETE FROM geography_visits;
+      DELETE FROM poi_evidence; DELETE FROM poi_candidates; DELETE FROM poi_events; DELETE FROM poi_visits;
       UPDATE statistics SET cells = 0, area = 0, meters = 0, trips = 0, longest = 0 WHERE id = 1`);
     if (includePreferences) await db.execAsync('DELETE FROM preferences; DELETE FROM personal_goals; DELETE FROM markers');
     return true;
   }, scope);
-  if (erased) await (await database(scope)).execAsync('PRAGMA wal_checkpoint(TRUNCATE)');
+  if (erased) await (await database(scope)).execAsync('PRAGMA wal_checkpoint(TRUNCATE)').catch(() => undefined);
   return erased;
 }
 
 export function recordFixes(
-  fixes: Fix[], mode: TrackingMode, tripId?: number, scope: ExplorationScope = 'real', radius = EXPLORATION_RADIUS_METERS,
+  fixes: Fix[], mode: TrackingMode, tripId?: number, scope: ExplorationScope = 'real', observePlaces = false,
 ) {
   // Les cel·les, la ruta i els totals queden desats junts. Una fallada desfà el lot sencer.
   return write(async (db) => {
     const trip = await db.getFirstAsync<CurrentTrip>(`
       SELECT ${tripColumns}, last_lat AS lastLatitude, last_lng AS lastLongitude,
         last_accuracy AS lastAccuracy, last_time AS lastTime, footprint, segment,
-        anchor_lat AS anchorLatitude, anchor_lng AS anchorLongitude, anchor_accuracy AS anchorAccuracy
+        anchor_lat AS anchorLatitude, anchor_lng AS anchorLongitude, anchor_accuracy AS anchorAccuracy,
+        poi_sampled_at AS landmarkSampledAt
       FROM trips WHERE ended_at IS NULL
     `);
     if (!trip || trip.pausedAt !== null || trip.mode !== mode || (tripId !== undefined && tripId !== trip.id)) return null;
 
+    // «previous» és l'última mostra acceptada. L'ancoratge és l'últim punt que va obrir una petjada al mapa.
     let previous: Fix | null = trip.lastLatitude === null || trip.anchorLatitude === null || trip.lastTime === null || trip.lastTime < trip.recordingSince ? null : {
       latitude: trip.lastLatitude,
       longitude: trip.lastLongitude,
@@ -128,7 +165,9 @@ export function recordFixes(
       timestamp: trip.lastTime ?? trip.recordingSince,
     };
     let footprint = new Set<string>(JSON.parse(trip.footprint));
+    const previousFootprint = footprint;
     let accepted: Fix | null = null;
+    const strokes: SavedStroke[] = [];
     const pending = new Map<string, PendingVisit>();
     const daily = new DailyTotals();
     const visits = new PlaceVisits();
@@ -138,6 +177,8 @@ export function recordFixes(
     let newDay = false;
     let newPlace = false;
     let segment = trip.segment;
+    let landmarkSampledAt = trip.landmarkSampledAt;
+    let queuedPlaces = false;
 
     function note(id: string, timestamp: number, entering: boolean, discover = false) {
       const visit = pending.get(id) ?? { first: timestamp, last: timestamp, entries: 0, discover };
@@ -151,25 +192,41 @@ export function recordFixes(
     for (const fix of sorted) {
       // En obrir un tram nou es perd l'ancoratge, però la darrera marca de temps continua sent vàlida.
       if (fix.timestamp < trip.recordingSince || fix.timestamp <= (trip.lastTime ?? -1)) continue;
-      const discovery = exploreFix(anchor, fix, previous, maxGap, radius);
+      const discovery = exploreFix(anchor, fix, previous, maxGap);
       if (!discovery) continue;
+      // Les visites necessiten mostres encara que l'usuari estigui quiet i no afegeixi cap punt de ruta.
+      if (observePlaces && scope === 'real' && fix.timestamp - (landmarkSampledAt ?? -Infinity) >= placeSampling.intervalMs) {
+        const finite = (value: number | null | undefined) => Number.isFinite(value) ? value ?? null : null;
+        await db.runAsync(`INSERT OR IGNORE INTO poi_evidence VALUES (?,?,?,?,?,?,?,?,?,NULL)`,
+          trip.id, fix.timestamp, trip.recordingSince, fix.latitude, fix.longitude, fix.accuracy,
+          finite(fix.speed), finite(fix.altitude), finite(fix.altitudeAccuracy));
+        landmarkSampledAt = fix.timestamp;
+        queuedPlaces = true;
+      }
       const elapsed = previous ? fix.timestamp - previous.timestamp : 0;
-      const gap = !!anchor && !!discovery.footprint && discovery.meters === 0;
+      const gap = !!anchor && !!discovery.stroke && !discovery.stroke.from;
       const duration = !gap && elapsed <= maxGap ? elapsed : 0;
       durationMs += duration;
       daily.recordFix(fix.timestamp, previous?.timestamp ?? null, discovery.meters, duration);
       newDay ||= !previous || dayKey(fix.timestamp) !== dayKey(previous.timestamp);
-      if (discovery.footprint) {
+      if (discovery.footprint && discovery.stroke) {
         if (gap) segment++;
-        const foundPlace = await visits.record(db, fix, fix.timestamp);
+        const foundPlace = await visits.record(db, fix, fix.timestamp, trip.id);
         newPlace ||= foundPlace;
-        await db.runAsync('INSERT INTO route_points (trip_id, timestamp, latitude, longitude, accuracy, segment) VALUES (?, ?, ?, ?, ?, ?)',
-          trip.id, fix.timestamp, fix.latitude, fix.longitude, fix.accuracy, segment);
+        const stroke = { ...discovery.stroke, tripId: trip.id, timestamp: fix.timestamp };
+        await db.runAsync(`INSERT INTO route_points
+          (trip_id, timestamp, latitude, longitude, accuracy, segment, discovery_radius, origin_lat, origin_lng, fog_key)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, trip.id, fix.timestamp, fix.latitude, fix.longitude,
+        fix.accuracy, segment, stroke.radius, stroke.from?.latitude ?? null, stroke.from?.longitude ?? null, spatialKey(stroke.to));
+        strokes.push(stroke);
         for (const id of discovery.cells) note(id, fix.timestamp, !footprint.has(id), true);
         footprint = new Set(discovery.footprint);
         anchor = fix;
       } else {
         for (const id of footprint) note(id, fix.timestamp, false);
+        if (elapsed && previous && dayKey(fix.timestamp) !== dayKey(previous.timestamp)) {
+          newPlace = (await visits.record(db, fix, fix.timestamp, trip.id)) || newPlace;
+        }
       }
       meters += discovery.meters;
       accepted = fix;
@@ -178,28 +235,21 @@ export function recordFixes(
     if (!accepted) return null;
 
     // La clau H3 és única. Només una inserció nova suma superfície descoberta i experiència.
+    await keepLegacyCoverage(db, pending, previousFootprint);
     const { newCells, newArea } = await saveCellVisits(db, pending, daily);
     await db.runAsync(`
       UPDATE trips SET meters = meters + ?, new_cells = new_cells + ?, new_area = new_area + ?,
         area_cells = area_cells + ?, duration_ms = duration_ms + ?,
         last_lat = ?, last_lng = ?, last_accuracy = ?, last_time = ?,
-        anchor_lat = ?, anchor_lng = ?, anchor_accuracy = ?, footprint = ?, segment = ?, task_error_at = NULL WHERE id = ?
+        anchor_lat = ?, anchor_lng = ?, anchor_accuracy = ?, footprint = ?, segment = ?, poi_sampled_at = ?, task_error_at = NULL WHERE id = ?
     `, meters, newCells.length, newArea, newCells.length, durationMs, accepted.latitude, accepted.longitude, accepted.accuracy, accepted.timestamp,
-    anchor?.latitude ?? null, anchor?.longitude ?? null, anchor?.accuracy ?? null, JSON.stringify([...footprint]), segment, trip.id);
+    anchor?.latitude ?? null, anchor?.longitude ?? null, anchor?.accuracy ?? null, JSON.stringify([...footprint]), segment, landmarkSampledAt, trip.id);
     await daily.save(db);
+    await visits.save(db);
     if (newCells.length || meters > 0 || newDay || newPlace) await saveEarnedAchievements(db, accepted.timestamp);
-    return { fix: accepted, newCells };
+    return { fix: accepted, newCells, strokes, queuedPlaces };
   }, scope);
 }
 
-export async function latestFix(scope: ExplorationScope = 'real') {
-  const db = await database(scope);
-  return db.getFirstAsync<Fix>(`
-    SELECT last_lat AS latitude, last_lng AS longitude, last_accuracy AS accuracy, last_time AS timestamp
-    FROM trips WHERE last_time IS NOT NULL ORDER BY last_time DESC LIMIT 1
-  `);
-}
-
-export async function getFogTileCells(tile: SpatialTile, scope: ExplorationScope, overview = false, cellLimit?: number) {
-  return readCellsForTile(await database(scope), tile, overview, cellLimit);
-}
+const latestFixQuery = `SELECT last_lat AS latitude, last_lng AS longitude, last_accuracy AS accuracy, last_time AS timestamp
+  FROM trips WHERE last_time IS NOT NULL ORDER BY last_time DESC LIMIT 1`;

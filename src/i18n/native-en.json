@@ -1,0 +1,8 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Terra Uncovered",
+    "NSLocationWhenInUseUsageDescription": "Terra Uncovered uses precise location to reveal the places you explore and record your expedition on this device.",
+    "NSLocationAlwaysAndWhenInUseUsageDescription": "With your permission, Terra Uncovered can keep recording your expedition while you use another app or lock the screen.",
+    "NSPhotoLibraryUsageDescription": "Choose photos to keep in your expedition journal on this device."
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "catalogVersion": 1,
+  "rulesVersion": 1,
+  "sourceDate": "2026-11-28",
+  "zoneThresholds": [[1000, 1], [10000, 2], [50000, 3], [100000, 4], [250000, 5], [500000, 6], [1000000, 8], [3000000, 12], [7000000, 16]],
+  "largestZoneCount": 24,
+  "unlock": {
+    "village": [1, 1, 2],
+    "city": [2, 5, 10],
+    "municipality": [2, 5, 10],
+    "comarca": [2, 10, 20],
+    "county": [3, 25, 50],
+    "province": [3, 35, 70],
+    "region": [3, 60, 120],
+    "zone": [3, 60, 120]
+  },
+  "namedZones": {
+    "IRL": {
+      "MUNSTER": ["Munster", "Munster", "Cork", ["CE", "CO", "KY", "LK", "TA", "WD"]],
+      "LEINSTER": ["Leinster", "Leinster", "Dublin", ["CW", "D", "KE", "KK", "LD", "LH", "LS", "MH", "OY", "WH", "WW", "WX"]],
+      "CONNACHT": ["Connacht", "Connacht", "Galway", ["G", "LM", "MO", "RN", "SO"]],
+      "ULSTER": ["Ulster (Ireland)", "Úlster (Irlanda)", "Letterkenny", ["CN", "DL", "MN"]]
+    },
+    "ESP": {
+      "NORTHWEST": ["Northwest", "Noroeste", "Santiago de Compostela", ["GA", "AS"]],
+      "NORTH": ["North", "Norte", "Bilbao", ["CB", "PV", "NC", "RI"]],
+      "NORTHEAST": ["Northeast", "Nordeste", "Barcelona", ["AR", "CT"]],
+      "CENTRE": ["Centre", "Centro", "Madrid", ["CL", "CM", "MD"]],
+      "EAST": ["East", "Este", "Valencia", ["VC", "MC"]],
+      "SOUTH": ["South", "Sur", "Sevilla", ["AN", "EX", "CE", "ML"]],
+      "BALEARIC": ["Balearic Islands", "Islas Baleares", "Palma", ["IB"]],
+      "CANARY": ["Canary Islands", "Islas Canarias", "Santa Cruz de Tenerife", ["CN"]]
+    }
+  },
+  "equivalences": {
+    "zone:AIA:WHOLE": ["zone:AIA:WHOLE"],
+    "zone:ATA:AQ-X02~": ["zone:ATA:AQ-X01~"],
+    "zone:COL:CO-VID": ["zone:COL:CO-VID"],
+    "zone:COL:CO-X01~": ["zone:COL:CO-NAR"],
+    "zone:KIR:WHOLE": ["zone:KIR:WHOLE"],
+    "zone:MEX:MX-JAL": ["zone:MEX:MX-JAL"],
+    "zone:MEX:MX-X01~": ["zone:MEX:MX-CAM"],
+    "zone:RUS:RU-MAG": ["zone:RUS:RU-MAG"],
+    "zone:RUS:RU-X01~": ["zone:RUS:RU-YAN"],
+    "zone:VAT:WHOLE": ["zone:VAT:WHOLE"],
+    "zone:VEN:VE-V": ["zone:VEN:VE-V"],
+    "zone:VEN:VE-X01~": ["zone:VEN:VE-W"]
+  },
+  "offlineIncluded": ["ESP", "IRL"]
+}

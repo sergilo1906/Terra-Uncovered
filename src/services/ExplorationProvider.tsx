@@ -1,25 +1,32 @@
 // Coordina el progrés compartit, les preferències i el cicle de vida dels viatges.
 import { getLocales } from 'expo-localization';
-import type { LocationSubscription } from 'expo-location';
 import { OfflineManager } from '@maplibre/maplibre-react-native';
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Alert, AppState } from 'react-native';
 import {
-  activeTrip, beginForegroundSegment, createTrip, eraseProgress, finishTrip, getUnlockedBadges, latestFix, listTrips,
-  pauseTrip, recordFixes, resumeTrip,
+  activeTrip, createTrip, eraseProgress, finishTrip, readExplorationProgress, recordFixes,
 } from '../database/explorationRepository';
-import { getProgressStats, updateTripEntry } from '../database/atlasRepository';
+import { deleteTripEntry, updateTripEntry } from '../database/atlasRepository';
+import { localDataFailure } from '../database/failures';
 import { getPreferences, savePreference } from '../database/preferences';
+import { resolveNewTerritories } from '../database/territoryQueue';
+import { resolveLandmarkSamples } from '../database/landmarkVisits';
+import type { SimulationScenario } from '../development/simulationRoute';
+import type { SavedStroke } from '../exploration/territory';
 import { type LanguagePreference, type StringKey, translations } from '../i18n/strings';
-import { recordLocations, subscribeToRecordings } from '../location/recordings';
-import { isBackgroundTrackingRegistered, startBackgroundTracking, stopBackgroundTracking, trackingPermission, watchLocation } from '../location/tracking';
+import { subscribeToRecordings } from '../location/recordings';
+import { trackingPermission } from '../location/tracking';
+import { useExpeditionTracking } from '../location/useExpeditionTracking';
 import type { FogUpdate } from '../maps/useFog';
-import type { ExplorationScope, Fix, ProgressStats, TrackingProfile, Trip } from '../types/exploration';
-import { exportLocalBackup, removeTemporaryBackups } from './localBackup';
+import type { ExplorationScope, ProgressStats, TrackingProfile } from '../types/exploration';
+import { exportLocalBackup, importLocalBackup, removeTemporaryBackups, type RequestBackupKey } from './localBackup';
+import { clearShareExports, pruneShareExports } from './shareExports';
 
 const emptyStats: ProgressStats = { cells: 0, area: 0, meters: 0, longest: 0, trips: 0,
-  countries: 0, cities: 0, days: 0, recordMeters: 0, durationMs: 0 };
-const emptyProgress = { trips: [] as Trip[], stats: emptyStats, fix: null as Fix | null, unlockedBadges: [] as string[] };
+  countries: 0, cities: 0, regions: 0, activeWeeks: 0, completedLongest: 0, days: 0, recordMeters: 0, durationMs: 0 };
+const emptyProgress: Awaited<ReturnType<typeof readExplorationProgress>> = {
+  trip: null, stats: emptyStats, fix: null, unlockedBadges: [],
+};
 
 function useExplorationState() {
   const [ready, setReady] = useState(false);
@@ -27,41 +34,45 @@ function useExplorationState() {
   const [preference, setPreference] = useState<LanguagePreference>('system');
   const [systemLanguage, setSystemLanguage] = useState(() => getLocales()[0]?.languageCode);
   const [profile, setProfile] = useState<TrackingProfile>('foreground');
-  const [{ trips, stats, unlockedBadges, fix }, setProgress] = useState(emptyProgress);
-  const trip = trips.find((item) => item.endedAt === null) ?? null;
+  const [{ trip, stats, unlockedBadges, fix }, setProgress] = useState(emptyProgress);
+  const [journalRevision, changeJournal] = useState(0);
   const [scope, setScope] = useState<ExplorationScope>('real');
   const scopeRef = useRef<ExplorationScope>('real');
-  const [fogUpdate, setFogUpdate] = useState<FogUpdate>({ revision: 0, newCells: [] });
+  const [fogUpdate, setFogUpdate] = useState<FogUpdate>({ revision: 0, strokes: [] });
+  const [scenario, setScenario] = useState<SimulationScenario>('urban');
   const [fogEpoch, setFogEpoch] = useState(0);
   const [error, setError] = useState<StringKey | null>(null);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const [localAtlasOnly, setLocalAtlasOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const commandRunning = useRef(false);
   const refreshId = useRef(0);
-  const stopForeground = useRef(() => {});
-  const nativeQueue = useRef(Promise.resolve());
-  const nativeSession = useRef<number | undefined>(undefined);
   const lang = preference === 'system' ? (systemLanguage === 'es' ? 'es' : 'en') : preference;
   const t = translations[lang];
   const tripId = trip?.id;
-  const tripProfile = trip?.profile;
   const startedAt = trip?.startedAt;
-  const recordingSince = trip?.recordingSince;
-  const trackingPaused = trip?.pausedAt != null;
 
   const refresh = useCallback(async () => {
     const id = ++refreshId.current;
     const current = scopeRef.current;
-    const [nextTrips, nextStats, lastFix, badges] = await Promise.all([
-      listTrips(current), getProgressStats(current), latestFix(current), getUnlockedBadges(current),
-    ]);
+    const progress = await readExplorationProgress(current);
+    // Una consulta antiga no ha de tapar una lectura nova o dades d'una altra base.
     if (id !== refreshId.current || current !== scopeRef.current) return;
-    setProgress({ trips: nextTrips, stats: nextStats, unlockedBadges: badges, fix: lastFix });
+    setProgress(progress);
   }, []);
 
-  const updateFog = useCallback((newCells: string[]) => {
-    setFogUpdate((current) => ({ revision: current.revision + 1, newCells }));
+  const updateFog = useCallback((strokes: SavedStroke[]) => {
+    setFogUpdate((current) => ({ revision: current.revision + 1, strokes }));
   }, []);
+
+  const { trackingPaused, clearCaptureBlock, stopAfterReadFailure, prepareBackgroundTrip, requestStop, pauseCapture, resumeCapture } =
+    useExpeditionTracking({ trip, ready, active: appActive, real: scope === 'real', notification: t.notificationBody, refresh, reportError: setError });
+
+  function resetFogCache() {
+    // Si canvia la base de dades, el mapa torna a llegir les tessel·les encara que la càmera no es mogui.
+    setFogEpoch((value) => value + 1);
+    updateFog([]);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -69,29 +80,40 @@ function useExplorationState() {
       setPreference(saved.language === 'es' || saved.language === 'en' ? saved.language : 'system');
       setProfile(saved.trackingProfile === 'background' || saved.trackingProfile === 'battery' ? saved.trackingProfile : 'foreground');
       setWelcomed(saved.welcomed === 'true');
+      setLocalAtlasOnly(saved.localAtlasOnly === 'true');
       await refresh();
       setReady(true);
       setError(null);
-    } catch {
-      setError('databaseError');
+      void resolveNewTerritories().catch(() => undefined);
+      void resolveLandmarkSamples().catch(() => undefined);
+    } catch (failure) {
+      stopAfterReadFailure();
+      setError(localDataFailure(failure) ?? 'databaseError');
     }
-  }, [refresh]);
+  }, [refresh, stopAfterReadFailure]);
 
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => {
+    try { removeTemporaryBackups(); } catch { /* El cau es tornarà a comprovar a l'inici següent. */ }
+    try { pruneShareExports(); } catch { /* L'error de cau no afecta les dades originals. */ }
+    void Promise.resolve().then(load);
+  }, [load]);
 
   useEffect(() => {
     if (!ready) return;
-    const unsubscribe = subscribeToRecordings((newCells) => {
+    const unsubscribe = subscribeToRecordings((strokes) => {
       if (scopeRef.current !== 'real' || AppState.currentState === 'background') return;
-      if (newCells.length) updateFog(newCells);
+      if (strokes.length) updateFog(strokes);
       void refresh().catch(() => setError('databaseError'));
     });
     const subscription = AppState.addEventListener('change', (state) => {
       setAppActive(state === 'active');
       if (state === 'active') {
         setSystemLanguage(getLocales()[0]?.languageCode);
+        // El GPS de fons pot haver escrit a SQLite mentre la pantalla era tancada.
         updateFog([]);
         void refresh().catch(() => setError('databaseError'));
+        if (scopeRef.current === 'real') void resolveNewTerritories().catch(() => undefined);
+        if (scopeRef.current === 'real') void resolveLandmarkSamples().catch(() => undefined);
       }
     });
     return () => {
@@ -100,112 +122,26 @@ function useExplorationState() {
     };
   }, [ready, refresh, updateFog]);
 
-  const scheduleNative = useCallback((work: () => Promise<void>) => {
-    const operation = nativeQueue.current.then(work);
-    nativeQueue.current = operation.catch(() => undefined);
-    return operation;
-  }, []);
-
-  const stopNative = useCallback(async () => {
-    nativeSession.current = undefined;
-    await stopBackgroundTracking();
-  }, []);
-
-  const applyBackground = useCallback(async (session: Trip) => {
-    if (session.profile === 'foreground') return;
-    if (nativeSession.current === session.recordingSince && await isBackgroundTrackingRegistered()) return;
-    try {
-      await startBackgroundTracking(session.profile, t.notificationBody);
-      nativeSession.current = session.recordingSince;
-    } catch {
-      await pauseTrip(session.id);
-      await refresh();
-      setError('trackingError');
-      await stopNative();
-    }
-  }, [t.notificationBody, refresh, stopNative]);
-
-  useEffect(() => {
-    if (!ready || !appActive || scope !== 'real') return;
-    let cancelled = false;
-    void scheduleNative(async () => {
-      if (cancelled || AppState.currentState === 'background') return;
-      const current = await activeTrip();
-      if (cancelled || current?.id !== tripId || current?.recordingSince !== recordingSince) return;
-      if (!current || current.pausedAt !== null || current.profile === 'foreground') {
-        await stopNative();
-        return;
-      }
-      const issue = await trackingPermission(current.profile);
-      if (cancelled || AppState.currentState !== 'active') return;
-      if (issue) {
-        await pauseTrip(current.id);
-        await refresh();
-        setError(issue);
-        await stopNative();
-      } else await applyBackground(current);
-    }).catch(() => {
-      if (!cancelled) {
-        setError('trackingError');
-      }
-    });
-    return () => { cancelled = true; };
-  }, [ready, appActive, scope, tripProfile, tripId, recordingSince, trackingPaused, applyBackground, scheduleNative, stopNative, refresh]);
-
-  useEffect(() => {
-    if (!appActive || scope !== 'real' || tripProfile !== 'foreground' || tripId === undefined || trackingPaused) return;
-    let cancelled = false;
-    let subscription: LocationSubscription | undefined;
-    const stop = () => {
-      cancelled = true;
-      subscription?.remove();
-      subscription = undefined;
-    };
-    stopForeground.current = stop;
-    const onError = async (issue: StringKey = 'trackingError') => {
-      if (cancelled) return;
-      stop();
-      await pauseTrip(tripId);
-      await refresh();
-      setError(issue);
-    };
-    const fail = () => { void onError().catch(() => setError('databaseError')); };
-    void (async () => {
-      const issue = await trackingPermission('foreground');
-      if (cancelled) return;
-      if (issue) return onError(issue);
-      await beginForegroundSegment(tripId);
-      if (cancelled) return;
-      const watchingSince = Date.now();
-      const watch = await watchLocation((location) => {
-        if (cancelled || AppState.currentState !== 'active' || location.timestamp < watchingSince) return;
-        void recordLocations([location], 'foreground', tripId).catch(() => setError('databaseError'));
-      }, fail);
-      if (cancelled) watch.remove();
-      else subscription = watch;
-    })().catch(fail);
-    return stop;
-  }, [appActive, scope, tripProfile, tripId, recordingSince, trackingPaused, refresh]);
-
   useEffect(() => {
     if (!__DEV__ || scope !== 'simulation' || tripId === undefined || startedAt === undefined) return;
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- La ruta de proves no es carrega en producció.
     const { simulatedRoute, simulationIntervalMs } = require('../development/simulationRoute') as typeof import('../development/simulationRoute');
-    const route = simulatedRoute(startedAt);
+    const route = simulatedRoute(startedAt, scenario);
+    const simulatedTripId = tripId;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function step(index: number) {
       if (cancelled) return;
       try {
         if (index === route.length) {
-          await finishTrip(tripId!, 'simulation');
+          await finishTrip(simulatedTripId, 'simulation');
           if (!cancelled) await refresh();
           return;
         }
-        const result = await recordFixes([route[index]], 'foreground', tripId, 'simulation');
-        if (cancelled || !result) return;
-        if (result.newCells.length) updateFog(result.newCells);
-        await refresh();
+        const result = await recordFixes([route[index]], 'foreground', simulatedTripId, 'simulation');
+        if (cancelled) return;
+        if (result?.strokes.length) updateFog(result.strokes);
+        if (result) await refresh();
         if (!cancelled) timer = setTimeout(() => { void step(index + 1); }, simulationIntervalMs);
       } catch {
         if (!cancelled) setError('databaseError');
@@ -216,9 +152,10 @@ function useExplorationState() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [scope, tripId, startedAt, refresh, updateFog]);
+  }, [scope, tripId, startedAt, scenario, refresh, updateFog]);
 
-  async function run(command: () => Promise<void>, failure: StringKey = 'databaseError') {
+  async function run(command: () => Promise<void>, failure: StringKey = 'databaseError', showAlert = false) {
+    // Una doble pulsació no ha d'obrir dos selectors ni iniciar dues expedicions.
     if (commandRunning.current) return false;
     commandRunning.current = true;
     setBusy(true);
@@ -226,8 +163,10 @@ function useExplorationState() {
     try {
       await command();
       return true;
-    } catch {
-      setError(failure);
+    } catch (cause) {
+      const local = localDataFailure(cause);
+      if (showAlert) Alert.alert(t[local === 'storageFull' ? local : failure]);
+      else setError(local ?? failure);
       return false;
     } finally {
       setBusy(false);
@@ -246,15 +185,30 @@ function useExplorationState() {
     return !issue;
   }
 
-  async function prepareNativeSession(id: number) {
-    await scheduleNative(async () => {
-      const current = await activeTrip();
-      if (current?.id === id && current.pausedAt === null && AppState.currentState === 'active') await applyBackground(current);
-    });
+  async function openExpedition(next: TrackingProfile, currentScope: ExplorationScope) {
+    let current = await activeTrip(currentScope);
+    if (!current) {
+      clearCaptureBlock();
+      try {
+        await createTrip(next, currentScope);
+      } catch (failure) {
+        // Una reobertura o una resposta tardana pot arribar després que SQLite ja hagi desat el viatge.
+        current = await activeTrip(currentScope);
+        if (!current) throw failure;
+      }
+      current ??= await activeTrip(currentScope);
+    }
+    if (!current) throw new Error('Missing active expedition.');
+    const expedition = current;
+    setProgress((previous) => ({ ...previous, trip: expedition }));
+    if (currentScope === 'real' && expedition.profile !== 'foreground') await prepareBackgroundTrip(expedition.id);
+    await refresh();
   }
 
   return {
-    ready, welcomed, lang, t, preference, profile, trip, trips, stats, unlockedBadges, fix, fogUpdate, fogEpoch, scope, error, busy, trackingPaused,
+    ready, welcomed, lang, t, preference, profile, trip, journalRevision, stats, unlockedBadges, fix, fogUpdate, fogEpoch,
+    scope, error, busy, trackingPaused, scenario, appActive, localAtlasOnly,
+    changeScenario: (value: SimulationScenario) => { if (__DEV__ && scope === 'simulation' && !trip && !busy) setScenario(value); },
     load,
     dismissError: () => setError(null),
     completeWelcome: () => run(async () => {
@@ -264,6 +218,10 @@ function useExplorationState() {
     changeLanguage: (next: LanguagePreference) => run(async () => {
       await savePreference('language', next);
       setPreference(next);
+    }),
+    changeLocalAtlas: (enabled: boolean) => run(async () => {
+      await savePreference('localAtlasOnly', String(enabled));
+      setLocalAtlasOnly(enabled);
     }),
     changeProfile: (value: TrackingProfile) => run(async () => {
       const current = await activeTrip();
@@ -279,68 +237,81 @@ function useExplorationState() {
       scopeRef.current = next;
       setScope(next);
       setProgress(emptyProgress);
-      setFogEpoch((value) => value + 1);
-      updateFog([]);
+      resetFogCache();
       await refresh();
     }),
     resetProgress: () => run(async () => {
       if (!(await eraseProgress(scope))) return;
-      setFogEpoch((value) => value + 1);
-      updateFog([]);
+      resetFogCache();
       await refresh();
     }),
-    exportBackup: () => run(async () => {
+    exportBackup: (requestKey: RequestBackupKey) => run(async () => {
       if (scope !== 'real') return;
-      if (await exportLocalBackup(t.exportBackup)) Alert.alert(t.backupSaved);
-    }, 'backupError'),
+      if (await exportLocalBackup(t.exportBackup, requestKey)) Alert.alert(t.backupSaved);
+    }, 'backupError', true),
+    importBackup: (requestKey: RequestBackupKey) => run(async () => {
+      if (scope !== 'real' || await activeTrip()) return;
+      const restored = await importLocalBackup(() => new Promise<boolean>((resolve) => {
+        Alert.alert(t.importBackup, t.importBackupConfirm, [
+          { text: t.cancel, style: 'cancel', onPress: () => resolve(false) },
+          { text: t.restoreBackup, style: 'destructive', onPress: () => resolve(true) },
+        ], { cancelable: true, onDismiss: () => resolve(false) });
+      }), requestKey);
+      if (!restored) return;
+      resetFogCache();
+      changeJournal((value) => value + 1);
+      await load();
+      Alert.alert(t.restoredBackup);
+    }, 'importBackupError', true),
     erasePersonalData: () => run(async () => {
-      stopForeground.current();
+      const stopped = requestStop(tripId ?? null);
       await eraseProgress('real', true);
-      const stopped = scheduleNative(stopNative);
-      setFogEpoch((value) => value + 1);
-      updateFog([]);
+      resetFogCache();
       setPreference('system');
       setProfile('foreground');
+      setLocalAtlasOnly(false);
       setWelcomed(false);
       await Promise.all([stopped, refresh()]);
+      clearCaptureBlock();
       if (__DEV__) await eraseProgress('simulation', true);
       removeTemporaryBackups();
+      clearShareExports();
       await OfflineManager.clearAmbientCache();
     }),
     startTrip: () => run(async () => {
       if (__DEV__ && scope === 'simulation') {
-        await createTrip('foreground', 'simulation');
-        await refresh();
+        await openExpedition('foreground', 'simulation');
         return;
       }
       if (!(await activateTrackingMode(profile))) return;
-      const id = await createTrip(profile);
-      if (profile !== 'foreground') await prepareNativeSession(id);
-      await refresh();
+      await openExpedition(profile, 'real');
     }, 'trackingError'),
     stopTrip: () => run(async () => {
       if (tripId === undefined) return;
-      stopForeground.current();
+      const stopped = scope === 'real' ? requestStop(tripId) : undefined;
       await finishTrip(tripId, scope);
       try {
-        if (scope === 'real') await scheduleNative(stopNative);
-      } finally { await refresh(); }
+        const result = await stopped;
+        if (result?.status === 'rejected') throw result.reason;
+      } finally {
+        await refresh();
+        clearCaptureBlock();
+      }
     }, 'trackingError'),
-    pauseTrip: () => run(async () => {
-      if (tripId === undefined || scope !== 'real') return;
-      stopForeground.current();
-      await pauseTrip(tripId);
-      try { await scheduleNative(stopNative); } finally { await refresh(); }
-    }, 'trackingError'),
+    pauseTrip: pauseCapture,
     resumeTrip: () => run(async () => {
       if (tripId === undefined || scope !== 'real' || !(await activateTrackingMode(profile))) return;
-      await resumeTrip(tripId, profile);
-      if (profile !== 'foreground') await prepareNativeSession(tripId);
+      await resumeCapture(tripId, profile);
       await refresh();
     }, 'trackingError'),
     updateJournal: (id: number, name: string, notes: string) => run(async () => {
       await updateTripEntry(id, name, notes, scope);
-      await refresh();
+      if (id === tripId) await refresh();
+      changeJournal((value) => value + 1);
+    }),
+    removeJournal: (id: number) => run(async () => {
+      await deleteTripEntry(id, scope);
+      changeJournal((value) => value + 1);
     }),
   };
 }

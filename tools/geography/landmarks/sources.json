@@ -1,0 +1,52 @@
+{
+  "geonames": {
+    "file": "allCountries.zip",
+    "url": "https://download.geonames.org/export/dump/allCountries.zip",
+    "sha256": "0968a68a49fef43ffffff13ca57f2a32a23cbac18e7b9d9ff856032e77bf7fa0",
+    "maxBytes": 600000000,
+    "publisher": "GeoNames",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://www.geonames.org/export/",
+    "version": "2026-11-28"
+  },
+  "country-info": {
+    "file": "countryInfo.txt",
+    "url": "https://download.geonames.org/export/dump/countryInfo.txt",
+    "sha256": "79f8f59ea01cbb40438bf1856dd6c2ff201f03f8fc72d0530b2646aaf603ef04",
+    "maxBytes": 1000000,
+    "publisher": "GeoNames",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://www.geonames.org/export/",
+    "version": "2026-11-28"
+  },
+  "urban": {
+    "file": "ne_10m_urban_areas.zip",
+    "url": "https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_urban_areas.zip",
+    "sha256": "2c593114e954ce1adb297ddee5465f05d9e81fa0a26deb13f8500d58a00d7051",
+    "maxBytes": 12000000,
+    "publisher": "Natural Earth",
+    "license": "Public domain",
+    "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+    "version": "10m Urban Areas"
+  },
+  "heritage": {
+    "file": "heritage-selected.json",
+    "url": "https://query.wikidata.org/sparql?format=json&query=SELECT%20DISTINCT%20%3Fitem%20%3Fpoint%20%3Farticles%20%3Fen%20%3Fes%20WHERE%20%7B%20%3Fitem%20wdt%3AP1435%20wd%3AQ9259%20%3B%20wdt%3AP625%20%3Fpoint%20%3B%20wikibase%3Asitelinks%20%3Farticles.%20FILTER(%3Farticles%20%3E%3D%204)%20OPTIONAL%20%7B%20%3Fitem%20rdfs%3Alabel%20%3Fen.%20FILTER(LANG(%3Fen)%3D%22en%22)%20%7D%20OPTIONAL%20%7B%20%3Fitem%20rdfs%3Alabel%20%3Fes.%20FILTER(LANG(%3Fes)%3D%22es%22)%20%7D%20%7D%20ORDER%20BY%20%3Fitem%20%3Fpoint%20LIMIT%206000",
+    "sha256": "0e1437098b1ce8955bed4c27c795344e5fe2c405bf74391a50e27b69e81002c7",
+    "maxBytes": 2000000,
+    "publisher": "Wikidata",
+    "license": "CC0",
+    "licenseUrl": "https://www.wikidata.org/wiki/Wikidata:Data_access",
+    "version": "2026-11-28"
+  },
+  "reviewed": {
+    "file": "reviewed-sites.json",
+    "url": "https://query.wikidata.org/sparql?format=json&query=SELECT%20DISTINCT%20%3Fitem%20%3Fpoint%20%3Farticles%20WHERE%20%7B%20VALUES%20%3Fitem%20%7B%20wd%3AQ3054294%20wd%3AQ881739%20wd%3AQ1064401%20wd%3AQ820949%20wd%3AQ674377%20wd%3AQ733093%20wd%3AQ840681%20wd%3AQ2339141%20wd%3AQ48435%20wd%3AQ771935%20wd%3AQ2746482%20wd%3AQ2204013%20wd%3AQ549557%20wd%3AQ212867%20wd%3AQ645157%20wd%3AQ2117586%20wd%3AQ5047861%20%7D%20%3Fitem%20wdt%3AP625%20%3Fpoint%3B%20wikibase%3Asitelinks%20%3Farticles.%20%7D%20ORDER%20BY%20%3Fitem%20%3Fpoint",
+    "sha256": "a532e3b96b7cb8b858ef7e5d0dfabf9367aed4cdb30cdb61a973a0efd8f14013",
+    "maxBytes": 300000,
+    "publisher": "Wikidata",
+    "license": "CC0",
+    "licenseUrl": "https://www.wikidata.org/wiki/Wikidata:Data_access",
+    "version": "2026-11-29"
+  }
+}

@@ -2,7 +2,13 @@
   "cli": { "appVersionSource": "local" },
   "build": {
     "development": { "developmentClient": true, "distribution": "internal" },
-    "ios-device": { "distribution": "internal" },
+    "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
+    "production": { "distribution": "store", "android": { "buildType": "app-bundle" } },
+    "android-apk": { "extends": "preview", "android": { "buildType": "apk" } },
+    "ios-device": { "extends": "preview" },
     "ios-simulator": { "distribution": "internal", "ios": { "simulator": true } }
+  },
+  "submit": {
+    "production": {}
   }
 }

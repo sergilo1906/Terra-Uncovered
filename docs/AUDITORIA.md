@@ -2,7 +2,21 @@
 
 La revisión cubrió el código de navegación, pantallas, mapa, GPS, SQLite, pruebas, scripts y configuración. También se inspeccionaron la lista de recursos, el lockfile, el manifiesto generado y el contenido del APK. Android, iOS, .expo, node_modules y dist contienen dependencias o archivos generados. El código editable y los datos geográficos versionados están en las rutas descritas en la arquitectura.
 
-## Correcciones
+## Revisión del código del 28 de noviembre de 2026
+
+El ciclo del GPS de una expedición está en `src/location/useExpeditionTracking.ts`. Las pantallas, los permisos y la persistencia se pueden seguir desde la guía de código. La aplicación, Jest y el benchmark usan el mismo lector paginado de huellas. La prueba del cursor comprueba 201 filas en una misma tesela y con la misma fecha. El radio actual es de 40 m. La superficie nueva usa H3 13 y se conserva la de los descubrimientos históricos H3 11. La revisión conserva el esquema SQLite v7. [Guía para entender y modificar el código](GUIA-DEL-CODIGO.md)
+
+Se completó una instalación limpia desde el lockfile en un entorno temporal. TypeScript, lint, 86 pruebas en 9 suites, las 20 comprobaciones de Expo Doctor, la comprobación de versiones de Expo y las auditorías npm con y sin dependencias de desarrollo pasaron. Gradle generó el APK Android para arm64-v8a y x86_64. Metro exportó el bundle Hermes para iOS y la inspección de la configuración confirmó el modo `location` en segundo plano. La instalación firmada y el GPS en un iPhone quedan pendientes.
+
+En Android se instaló el APK sobre el perfil de laboratorio con el progreso anterior. Una ruta inyectada con ADB aumentó los puntos y las celdas con la pantalla apagada. Ambos contadores quedaron fijos durante la pausa y volvieron a crecer al reanudar. Tras finalizar y abrir otra vez la app, SQLite conservó los 252 puntos y las 1.599 celdas de la muestra. Se abrieron el resumen, el diario y las estadísticas. En una segunda expedición se comprobó la captura en máxima precisión y que desplazar o ampliar el mapa por sí solo no añade puntos ni celdas. La captura del atlas local mostró el tramo abierto bajo la niebla. El APK usa firma local de prueba.
+
+En Windows se volvieron a ejecutar siete repeticiones por vista con bases sintéticas de 1.000, 10.000, 100.000 y 1.000.000 de celdas. Las cuatro dieron `ok` en `PRAGMA quick_check`. El p95 del cálculo GPS fue de 2,1 ms en 3.600 posiciones y el de la actualización incremental de la máscara fue de 5,3 ms en 240 huellas. La mediana del recorte completo a escala urbana osciló entre 202,5 y 2.368,8 ms según la muestra. Son medidas de Node y SQLite en el ordenador con carga concurrente. La fluidez sostenida y el consumo de batería en un teléfono requieren mediciones independientes. [Metodología de rendimiento](OPTIMIZACION.md)
+
+## Auditoría histórica de la fase de 10 km
+
+Los resultados de las secciones siguientes se conservaron como registro de aquella versión. Para el comportamiento actual, consulta el motor de exploración y los perfiles GPS vigentes. [Motor de exploración](MOTOR-DE-EXPLORACION.md) · [Perfiles y mediciones](OPTIMIZACION.md)
+
+### Correcciones de aquella fase
 
 - La consulta de niebla carga teselas más próximas al tamaño de la vista. El mapa reutiliza el resultado mientras la cámara siga en las mismas teselas. Los sectores densos del mapa general muestran una muestra de celdas existentes y recuperan el detalle al ampliar.
 - La cámara conserva centro, zoom y orientación cuando cambia el estilo o la conexión. Se comparte la decisión de usar cartografía local o remota.
@@ -12,7 +26,7 @@ La revisión cubrió el código de navegación, pantallas, mapa, GPS, SQLite, pr
 - El radio de descubrimiento es de 10 km. Se conservó H3 11 y se agruparon las consultas e inserciones SQLite para evitar una llamada nativa por celda.
 - Los umbrales de los logros de celdas y superficie se ajustaron al nuevo radio. El nivel se recalcula con 1 XP por km², de modo que la primera posición sigue dejando niveles por alcanzar. Las celdas y los logros ya guardados se conservan.
 
-## Medición en Windows
+### Medición en Windows
 
 Se ejecutaron siete repeticiones por vista con Node 22.23.5, SQLite real y el código de geometría compartido. Equipo Windows 11, Intel i5-11400H, 16 GB de RAM. Las bases sintéticas contienen celdas H3 válidas y una distribución fragmentada para ejercitar los límites y huecos. La medida incluye consulta SQLite, generación de polígonos y serialización GeoJSON, con el índice reutilizado y sin la caché de React. No mide fotogramas del teléfono.
 
@@ -28,7 +42,7 @@ En el caso de 100.000 celdas, el p95 de las siete repeticiones quedó en 115,4 m
 
 El comando crea un directorio temporal por defecto. Si se indica un directorio, el generador rechaza sobrescribir una base que ya existe.
 
-## Laboratorio Android
+### Laboratorio Android
 
 El equipo tenía un emulador Android API 36 con resolución 1080 × 2400. Los escenarios reproducibles están en scripts/qa/android-audit.ps1. El guion de métricas es scripts/qa/android-benchmark.ps1. Ambos verifican un AVD de auditoría para separar sus pruebas de los datos del usuario.
 

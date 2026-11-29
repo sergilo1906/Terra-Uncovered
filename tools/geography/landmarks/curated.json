@@ -1,0 +1,163 @@
+{
+  "Q3054294": {
+    "country": "IRL",
+    "en": "English Market",
+    "es": "English Market",
+    "icon": "monument",
+    "category": "culture",
+    "access": "public",
+    "radius": 85,
+    "review": "https://www.corkcity.ie/en/english-market/information/information/"
+  },
+  "Q881739": {
+    "country": "IRL",
+    "en": "Blarney Castle",
+    "es": "Castillo de Blarney",
+    "icon": "castle",
+    "category": "history",
+    "access": "reference",
+    "review": "https://blarneycastle.ie/plan-your-visit/"
+  },
+  "Q1064401": {
+    "country": "IRL",
+    "en": "Charles Fort",
+    "es": "Fuerte Charles",
+    "icon": "castle",
+    "category": "history",
+    "access": "reference",
+    "review": "https://heritageireland.ie/visit/places-to-visit/charles-fort-military-fortress/"
+  },
+  "Q820949": {
+    "country": "IRL",
+    "en": "Gougane Barra",
+    "es": "Gougane Barra",
+    "icon": "park",
+    "category": "nature",
+    "access": "reference",
+    "review": "https://www.wikidata.org/wiki/Q820949"
+  },
+  "Q674377": {
+    "country": "IRL",
+    "en": "Mizen Head",
+    "es": "Cabo Mizen",
+    "icon": "viewpoint",
+    "category": "landscape",
+    "access": "reference",
+    "review": "https://www.wikidata.org/wiki/Q674377"
+  },
+  "Q733093": {
+    "country": "IRL",
+    "en": "Cobh",
+    "es": "Cobh",
+    "icon": "town",
+    "category": "culture",
+    "access": "city",
+    "review": "https://www.wikidata.org/wiki/Q733093",
+    "locality": true
+  },
+  "Q840681": {
+    "country": "IRL",
+    "en": "Kinsale",
+    "es": "Kinsale",
+    "icon": "town",
+    "category": "culture",
+    "access": "city",
+    "review": "https://www.wikidata.org/wiki/Q840681",
+    "locality": true
+  },
+  "Q2339141": {
+    "country": "IRL",
+    "en": "Saint Fin Barre’s Cathedral",
+    "es": "Catedral de San Finbar",
+    "icon": "cathedral",
+    "category": "architecture",
+    "access": "public",
+    "radius": 80,
+    "review": "https://www.corkcity.ie/en/cork-st-patricks-festival/tourism-travel/"
+  },
+  "Q48435": {
+    "country": "ESP",
+    "en": "Sagrada Família",
+    "es": "Sagrada Familia",
+    "icon": "cathedral",
+    "category": "architecture",
+    "access": "public",
+    "radius": 115,
+    "review": "https://sagradafamilia.org/en/how-to-get"
+  },
+  "Q771935": {
+    "country": "ESP",
+    "en": "Montserrat Abbey",
+    "es": "Monasterio de Montserrat",
+    "icon": "monument",
+    "category": "architecture",
+    "access": "public",
+    "radius": 95,
+    "review": "https://www.montserratvisita.com/en/"
+  },
+  "Q2746482": {
+    "country": "ESP",
+    "en": "Tarragona Amphitheatre",
+    "es": "Anfiteatro romano de Tarragona",
+    "icon": "monument",
+    "category": "history",
+    "access": "exterior",
+    "radius": 100,
+    "review": "https://www.wikidata.org/wiki/Q2746482"
+  },
+  "Q2204013": {
+    "country": "ESP",
+    "en": "La Seu Vella",
+    "es": "La Seu Vella de Lleida",
+    "icon": "cathedral",
+    "category": "architecture",
+    "access": "reference",
+    "review": "https://www.wikidata.org/wiki/Q2204013"
+  },
+  "Q549557": {
+    "country": "ESP",
+    "en": "Ebro Delta Natural Park",
+    "es": "Parque Natural del Delta del Ebro",
+    "icon": "park",
+    "category": "nature",
+    "access": "reference",
+    "review": "https://www.wikidata.org/wiki/Q549557"
+  },
+  "Q212867": {
+    "country": "ESP",
+    "en": "Park Güell",
+    "es": "Park Güell",
+    "icon": "park",
+    "category": "heritage",
+    "access": "reference",
+    "review": "https://parkguell.barcelona/en"
+  },
+  "Q645157": {
+    "country": "ESP",
+    "en": "Poblet Monastery",
+    "es": "Monasterio de Poblet",
+    "icon": "heritage",
+    "category": "heritage",
+    "access": "reference",
+    "review": "https://www.wikidata.org/wiki/Q645157"
+  },
+  "Q2117586": {
+    "country": "ESP",
+    "en": "Sant Climent de Taüll",
+    "es": "Sant Climent de Taüll",
+    "icon": "cathedral",
+    "category": "heritage",
+    "access": "exterior",
+    "radius": 70,
+    "review": "https://www.centreromanic.com/en/church/sant-climent-de-taull"
+  },
+  "Q5047861": {
+    "country": "ESP",
+    "en": "Casa Nav?s",
+    "es": "Casa Nav?s",
+    "icon": "monument",
+    "category": "architecture",
+    "access": "reference",
+    "review": "https://casanavas.cat/ca/"
+  }
+}

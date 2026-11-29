@@ -61,7 +61,7 @@ function tileRange(bounds: Bounds, z: number) {
   return { size, west, east, north, south };
 }
 
-export function countTiles(bounds: Bounds, z: number) {
+function countTiles(bounds: Bounds, z: number) {
   const { west, east, north, south } = tileRange(bounds, z);
   return (east - west + 1) * (south - north + 1);
 }
@@ -85,10 +85,9 @@ export function childTiles({ x, y, z }: SpatialTile) {
   return [tile(2 * x, 2 * y, z + 1), tile(2 * x + 1, 2 * y, z + 1), tile(2 * x, 2 * y + 1, z + 1), tile(2 * x + 1, 2 * y + 1, z + 1)];
 }
 
-export function padForCellOverlap(bounds: Bounds): Bounds {
+export function padForCellOverlap(bounds: Bounds, latMargin = 0.0012): Bounds {
   // Una cel·la pot tocar la tessel·la encara que el seu centre quedi fora.
   const latitude = Math.min(89, Math.max(Math.abs(bounds.north), Math.abs(bounds.south)));
-  const latMargin = 0.0012;
   const lngMargin = latMargin / Math.cos(latitude * rad);
   return {
     west: bounds.west - lngMargin, east: bounds.east + lngMargin,

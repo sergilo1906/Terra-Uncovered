@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "rulesVersion": 1,
+  "date": "2026-11-28",
+  "dwellMs": {"landmark": 180000, "city": 600000, "town": 240000, "nature": 240000},
+  "catalogLimits": {"group": [6, 10], "district": [4, 8], "municipality": [4, 8], "city": [4, 8], "comarca": [4, 8], "county": [6, 10], "province": [6, 10], "region": [6, 12], "zone": [8, 15], "country": [8, 15]},
+  "scores": {"reviewed": 85, "heritage": 34, "geonames": 14, "public": 12, "classification": 7, "official": 20, "sitelinksCap": 15, "newCategory": 15, "newSubdivision": 22, "distanceCap": 20},
+  "featureCodes": {
+    "CSTL": ["castle", "history"],
+    "FRT": ["castle", "history"],
+    "HSTS": ["monument", "history"],
+    "MNMT": ["monument", "history"],
+    "MUS": ["museum", "culture"],
+    "CTRR": ["monument", "culture"],
+    "CTHD": ["cathedral", "architecture"],
+    "PAL": ["monument", "architecture"],
+    "PRK": ["park", "nature"],
+    "RESN": ["park", "nature"],
+    "VWPT": ["viewpoint", "landscape"],
+    "PK": ["mountain", "nature"]
+  },
+  "shortlistOnly": ["castle", "viewpoint", "mountain", "park", "heritage"],
+  "capitalDisplay": {"place:AND:Q1863": "Andorra la Vella"},
+  "capitalRoles": {
+    "ZAF": {
+      "Pretoria": ["administrative", true, "https://www.gov.za/about-sa/south-africas-provinces"],
+      "Cape Town": ["legislative", true, "https://www.gov.za/about-sa/south-africas-provinces"],
+      "Bloemfontein": ["judicial", true, "https://www.gov.za/about-sa/south-africas-provinces"]
+    },
+    "BOL": {
+      "Sucre": ["constitutional", true, "https://diputados.gob.bo/wp-content/uploads/2025/05/constitucion-politica.pdf"],
+      "La Paz": ["seat-of-government", false, "https://asambleachuquisaca.gob.bo/index.php/2022/10/20/pronunciamiento-de-la-bancada-del-mas-ipsp-de-la-aldch-respecto-a-la-ley-interpuesta-por-la-camara-de-senadores/"]
+    }
+  },
+  "aliases": {}
+}

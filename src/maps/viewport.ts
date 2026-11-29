@@ -1,13 +1,15 @@
 // Converteix la vista del mapa en límits de consulta i en una escala llegible.
 import type { ViewState } from '@maplibre/maplibre-react-native';
 import type { Bounds } from '../types/exploration';
-import { MERCATOR_LIMIT } from '../utils/geo';
+import { MERCATOR_LIMIT, wrapLongitude } from '../utils/geo';
 import { worldBounds } from './fog';
 
 export const minZoom = 0;
 export const maxZoom = 20;
 const equatorMeters = 40_075_016.686;
 const tilePoints = 512;
+export const atlasViewportPreference = 'atlasViewport';
+export type AtlasViewport = Pick<ViewState, 'center' | 'zoom' | 'bearing'>;
 
 export function discoveryBounds(view: Pick<ViewState, 'bounds' | 'zoom'>): Bounds {
   if (view.zoom < 2) return worldBounds;
@@ -24,6 +26,22 @@ export function zoomStep(zoom: number, direction: number) {
 
 export function degreesFromNorth(bearing: number) {
   return ((bearing + 180) % 360 + 360) % 360 - 180;
+}
+
+export function saveableViewport({ center: [longitude, latitude], zoom, bearing }: AtlasViewport) {
+  return JSON.stringify([Number(wrapLongitude(longitude).toFixed(5)), Number(latitude.toFixed(5)),
+    Number(zoom.toFixed(3)), Number(degreesFromNorth(bearing).toFixed(1))]);
+}
+
+export function restoreViewport(value: string | null | undefined): AtlasViewport | undefined {
+  if (!value) return;
+  try {
+    const parts: unknown = JSON.parse(value);
+    if (!Array.isArray(parts) || parts.length !== 4 || !parts.every((item) => Number.isFinite(item))) return;
+    const [longitude, latitude, zoom, bearing] = parts as [number, number, number, number];
+    if (Math.abs(longitude) > 180 || Math.abs(latitude) > MERCATOR_LIMIT + 0.00001 || zoom < minZoom || zoom > maxZoom) return;
+    return { center: [longitude, Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, latitude))], zoom, bearing: degreesFromNorth(bearing) };
+  } catch { return undefined; }
 }
 
 export function atlasScale(latitude: number, zoom: number, maxWidth = 102) {

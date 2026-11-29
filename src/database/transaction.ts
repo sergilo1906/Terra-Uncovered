@@ -9,7 +9,8 @@ export async function atomicWrite<T>(db: SQLiteDatabase, work: (db: SQLiteDataba
     await db.execAsync('COMMIT');
     return result;
   } catch (error) {
-    await db.execAsync('ROLLBACK');
+    // SQLITE_FULL i algunes interrupcions poden haver desfet la transacció al motor.
+    await db.execAsync('ROLLBACK').catch(() => undefined);
     throw error;
   }
 }

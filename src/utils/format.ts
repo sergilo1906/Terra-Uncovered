@@ -19,6 +19,12 @@ export function formatDate(value: number, language: Language) {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(value);
 }
 
+export function formatPeriodRange({ start, end }: { start: Date; end: Date }, language: Language, singleDay: boolean) {
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
+  // La consulta acaba a mitjanit del dia següent, però a la pantalla mostrem l'últim dia inclòs.
+  return singleDay ? date.format(start) : `${date.format(start)} – ${date.format(end.getTime() - 1)}`;
+}
+
 export function formatKilometers(meters: number, language: Language) {
   return `${formatNumber(meters / 1_000, language, 3)} km`;
 }

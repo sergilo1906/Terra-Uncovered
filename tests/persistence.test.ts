@@ -2,10 +2,13 @@
 // Prova SQLite amb fitxers temporals reals, incloses les migracions i la separació de la simulació.
 
 import { gridDisk, latLngToCell } from 'h3-js';
-import { cellsInFootprint, describeCell } from '../src/exploration/footprint';
+import { readCellsForTile, readStrokePages } from '../src/database/fogCells';
+import { simulatedRoute } from '../src/development/simulationRoute';
+import { H3_RESOLUTION } from '../src/exploration/config';
+import { describeCell } from '../src/exploration/footprint';
 import { explorationLevel } from '../src/services/achievements';
-import type { ExplorationScope, Fix, TrackingMode } from '../src/types/exploration';
-import { spatialKey, tilesInBounds } from '../src/utils/spatialTiles';
+import type { ExplorationScope, Fix } from '../src/types/exploration';
+import { spatialKey, tilesInBounds, type SpatialTile } from '../src/utils/spatialTiles';
 
 // Només se substitueix el pont natiu. Una segona connexió pot reobrir el fitxer SQLite i comprovar què s'ha desat.
 jest.doMock('expo-sqlite', () => {
@@ -40,6 +43,8 @@ jest.doMock('expo-sqlite', () => {
   return {
     openDatabaseAsync: async (name: string) => adapter(open(name)),
     openFixture: open,
+    writeFixture: (name: string, bytes: Uint8Array) => { names.add(name); fs.writeFileSync(file(name), bytes); },
+    readFixture: (name: string) => fs.readFileSync(file(name)),
     cleanFixture: () => {
       for (const handle of handles) {
         try { handle.close(); } catch { /* La connexió ja era tancada. */ }
@@ -52,13 +57,20 @@ jest.doMock('expo-sqlite', () => {
   };
 });
 
-const { activeTrip, beginForegroundSegment, createTrip, eraseProgress, finishTrip, getFogTileCells, getUnlockedBadges,
-  pauseTrip, recordFixes: recordGpsFixes, resumeTrip } =
+jest.doMock('../src/geography/catalog', () => ({
+  geographyManifest: { version: 1 }, landmarkManifest: { version: 1, equivalences: {}, packs: {} },
+}));
+jest.doMock('../src/geography/locate', () => ({
+  locateTerritories: jest.fn(), invalidateGeographicLookup: () => undefined,
+}));
+
+const { activeTrip, beginForegroundSegment, createTrip, eraseProgress, finishTrip, getFinishedTrip,
+  pauseTrip, readExplorationProgress, recordFixes, resumeTrip } =
   require('../src/database/explorationRepository') as typeof import('../src/database/explorationRepository');
+const { database } = require('../src/database/database') as typeof import('../src/database/database');
 const atlas = require('../src/database/atlasRepository') as typeof import('../src/database/atlasRepository');
+const passport = require('../src/database/passport') as typeof import('../src/database/passport');
 const getStats = (scope: ExplorationScope = 'real') => atlas.getProgressStats(scope);
-const recordFixes = (fixes: Fix[], mode: TrackingMode, id?: number, scope?: ExplorationScope) =>
-  recordGpsFixes(fixes, mode, id, scope, 40);
 
 const fixture = jest.requireMock('expo-sqlite') as {
   openFixture: (name: string) => import('node:sqlite').DatabaseSync;
@@ -66,11 +78,18 @@ const fixture = jest.requireMock('expo-sqlite') as {
 };
 const position = { latitude: 28.12611, longitude: -15.43675, accuracy: 5 };
 const cell = describeCell(latLngToCell(position.latitude, position.longitude, 11));
+const newCell = describeCell(latLngToCell(position.latitude, position.longitude, H3_RESOLUTION));
 const names = { real: 'terra-uncovered.db', simulation: 'terra-uncovered-simulation.db' };
 
-function readCell(scope: ExplorationScope = 'real') {
+async function storedStrokes(tile: SpatialTile, before?: number) {
+  const strokes = [];
+  for await (const page of readStrokePages(await database(), tile, before)) strokes.push(...page);
+  return strokes;
+}
+
+function readCell(scope: ExplorationScope = 'real', id = newCell.id) {
   const db = fixture.openFixture(names[scope]);
-  const value = db.prepare('SELECT first_discovered_at, last_visited_at, visits, area, tile_key FROM cells WHERE id = ?').get(cell.id);
+  const value = db.prepare('SELECT first_discovered_at, last_visited_at, visits, area, tile_key FROM cells WHERE id = ?').get(id);
   db.close();
   return value;
 }
@@ -102,9 +121,9 @@ afterAll(() => fixture.cleanFixture());
 
 test('migrates legacy cells without replacing their areas or inventing dates', async () => {
   expect(await getStats()).toMatchObject({ cells: 1, area: cell.area });
-  expect(readCell()).toMatchObject({ first_discovered_at: null, last_visited_at: null, visits: 1, area: cell.area });
+  expect(readCell('real', cell.id)).toMatchObject({ first_discovered_at: null, last_visited_at: null, visits: 1, area: cell.area });
   const tile = tilesInBounds({ north: cell.latitude, south: cell.latitude, west: cell.longitude, east: cell.longitude }, 14)[0];
-  expect((await getFogTileCells(tile, 'real')).ids).toContain(cell.id);
+  expect((await readCellsForTile(await database(), tile)).ids).toContain(cell.id);
   const migrated = fixture.openFixture(names.real);
   expect(migrated.prepare("SELECT value FROM preferences WHERE key = 'trackingProfile'").get()?.value).toBe('background');
   expect(migrated.prepare('SELECT unlocked_at FROM achievements WHERE id = ?').get('firstTitle')?.unlocked_at).toBeNull();
@@ -115,7 +134,7 @@ test('persists first and latest visit and counts a return, while duplicates and 
   const id = await createTrip('foreground');
   const first: Fix = { ...position, timestamp: (await activeTrip())!.startedAt + 1 };
   const [a, b] = await Promise.all([recordFixes([first], 'foreground', id), recordFixes([first], 'foreground', id)]);
-  expect(a?.newCells).toContain(cell.id);
+  expect(a?.newCells).toContain(newCell.id);
   expect(b).toBeNull();
   const count = (await getStats()).cells;
   const jitter = { ...first, longitude: first.longitude + 0.00002, timestamp: first.timestamp + 2_000 };
@@ -125,11 +144,31 @@ test('persists first and latest visit and counts a return, while duplicates and 
 
   const elsewhere = { ...first, longitude: first.longitude + 0.003, timestamp: first.timestamp + 12_000 };
   const back = { ...first, timestamp: first.timestamp + 24_000 };
-  expect((await recordFixes([back, elsewhere], 'foreground', id))?.newCells).not.toContain(cell.id);
+  expect((await recordFixes([back, elsewhere], 'foreground', id))?.newCells).not.toContain(newCell.id);
   await finishTrip(id);
   expect(readCell()).toMatchObject({ first_discovered_at: first.timestamp, last_visited_at: back.timestamp, visits: 2 });
   expect(await activeTrip()).toBeNull();
   expect((await getStats()).trips).toBe(1);
+});
+
+test('reads every fog stroke once across pages when expeditions share a tile and timestamp', async () => {
+  const db = await database();
+  const { latitude, longitude } = position;
+  const key = spatialKey(position);
+  const timestamp = 5_000;
+  const tile = tilesInBounds({ north: latitude, south: latitude, east: longitude, west: longitude }, 14)[0];
+  const sample = fixture.openFixture(names.real);
+  const insert = sample.prepare(`INSERT INTO territory_strokes VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)`);
+  sample.exec('BEGIN');
+  for (let tripId = 201; tripId >= 1; tripId--) insert.run(tripId, timestamp, latitude, longitude, 40, key);
+  sample.exec('COMMIT');
+  sample.close();
+
+  const pages: number[][] = [];
+  for await (const page of readStrokePages(db, tile, timestamp + 1)) pages.push(page.map(({ tripId }) => tripId));
+  expect(pages.map(({ length }) => length)).toEqual([192, 9]);
+  expect(pages.flat()).toEqual(Array.from({ length: 201 }, (_, index) => index + 1));
+  expect(await storedStrokes(tile, timestamp)).toEqual([]);
 });
 
 test('isolates simulated data, and erases only the explicitly selected progress', async () => {
@@ -153,15 +192,32 @@ test('isolates simulated data, and erases only the explicitly selected progress'
   reopened.close();
 });
 
-test('finds centres across the antimeridian that can cut a tile near the Mercator limit', async () => {
+test('retains both countries and the earlier footprints after a simulated border crossing', async () => {
+  const trip = await createTrip('foreground', 'simulation');
+  const startedAt = (await activeTrip('simulation'))!.startedAt;
+  const fixes = simulatedRoute(startedAt, 'border');
+  const result = await recordFixes(fixes, 'foreground', trip, 'simulation');
+  expect(result?.strokes.length).toBeGreaterThan(10);
+  await finishTrip(trip, 'simulation');
+  expect((await getStats('simulation')).countries).toBe(2);
+  expect((await getStats('real')).countries).toBe(0);
+  const preview = await atlas.listTripPreview(trip, 'simulation');
+  expect(preview.length).toBeLessThanOrEqual(49);
+  expect(preview[0].timestamp).toBe(fixes[0].timestamp);
+  expect(preview[preview.length - 1].timestamp).toBe(result?.strokes.at(-1)?.timestamp);
+  const file = fixture.openFixture(names.simulation);
+  expect(file.prepare('SELECT COUNT(*) AS count FROM route_points WHERE discovery_radius = 40').get()?.count)
+    .toBe(result?.strokes.length);
+  file.close();
+});
+
+test('finds persisted footprints across the antimeridian near the Mercator limit', async () => {
   const point = { latitude: 85.05, longitude: 179.99995, accuracy: 3 };
   const trip = await createTrip('foreground');
   await recordFixes([{ ...point, timestamp: (await activeTrip())!.startedAt + 1 }], 'foreground', trip);
-  const [tile] = tilesInBounds({ north: point.latitude, south: point.latitude, west: point.longitude, east: point.longitude }, 15);
-  const result = await getFogTileCells(tile, 'real');
-  const across = cellsInFootprint(point, 40).filter((id) => describeCell(id).longitude < 0);
-  expect(across.length).toBeGreaterThan(0);
-  expect(result.ids).toEqual(expect.arrayContaining(across));
+  const [tile] = tilesInBounds({ north: point.latitude, south: point.latitude, west: -179.99995, east: -179.99995 }, 15);
+  expect(await storedStrokes(tile)).toEqual([expect.objectContaining({ radius: 40, from: null,
+    to: { latitude: point.latitude, longitude: point.longitude } })]);
 });
 
 test('bounds the rendering query for a dense region without dropping saved cells', async () => {
@@ -180,10 +236,11 @@ test('bounds the rendering query for a dense region without dropping saved cells
   file.exec('COMMIT');
   file.close();
   const [tile] = tilesInBounds({ north: position.latitude, south: position.latitude, west: position.longitude, east: position.longitude }, 2);
-  expect((await getFogTileCells(tile, 'real')).overflow).toBe(true);
-  const overview = await getFogTileCells(tile, 'real', true);
-  expect(overview.ids.length).toBeLessThan(ids.length);
-  expect(overview.ids.every((id) => ids.includes(id))).toBe(true);
+  const db = await database();
+  expect((await readCellsForTile(db, tile)).overflow).toBe(true);
+  const limited = await readCellsForTile(db, tile, 300);
+  expect(limited.ids).toHaveLength(301);
+  expect(limited.ids.every((id) => ids.includes(id))).toBe(true);
   expect((await getStats()).cells).toBe(ids.length);
 });
 
@@ -215,7 +272,7 @@ test('persists pause, rejects delayed native samples and starts a separate route
   ]);
   expect((await getStats()).meters).toBeGreaterThan(20);
   expect((await getStats()).meters).toBeLessThan(40);
-  expect(await getUnlockedBadges('real')).toContain('firstTitle');
+  expect((await readExplorationProgress('real')).unlockedBadges).toContain('firstTitle');
 });
 
 test('erases a running session, raw routes, markers, achievements and preferences in the personal-data reset', async () => {
@@ -312,19 +369,39 @@ test('clearing exploration keeps personal markers and goals until the full priva
   expect(await atlas.listGoals('real')).toEqual([]);
 });
 
-test('writes the production 10 km disk in SQLite without duplicating it on replay', async () => {
+test('stores the 40 m footprint across connections and grants no more area for an identical replay', async () => {
   const id = await createTrip('foreground');
   const first = { ...position, timestamp: (await activeTrip())!.startedAt + 1 };
-  const result = await recordGpsFixes([first], 'foreground', id);
+  const result = await recordFixes([first], 'foreground', id);
   const stats = await getStats();
-  expect(stats.cells).toBeGreaterThan(100_000);
+  expect(stats.cells).toBeGreaterThan(65);
   expect(result?.newCells).toHaveLength(stats.cells);
-  expect(stats.area).toBeGreaterThan(310_000_000);
-  expect(stats.area).toBeLessThan(320_000_000);
-  await recordGpsFixes([{ ...first, timestamp: first.timestamp + 1_000 }], 'foreground', id);
+  expect(stats.area).toBeGreaterThan(3_200);
+  expect(stats.area).toBeLessThan(Math.PI * 40 ** 2);
+  await recordFixes([{ ...first, timestamp: first.timestamp + 1_000 }], 'foreground', id);
   expect((await getStats()).area).toBe(stats.area);
   expect(readCell()?.visits).toBe(1);
-}, 25_000);
+  const file = fixture.openFixture(names.real);
+  expect(file.prepare('SELECT discovery_radius, origin_lat FROM route_points').all()).toEqual([{ discovery_radius: 40, origin_lat: null }]);
+  file.close();
+});
+
+test('does not award the fine cells already covered by historical H3 data', async () => {
+  const file = fixture.openFixture(names.real);
+  const insert = file.prepare('INSERT INTO cells (id, latitude, longitude, area, tile_key) VALUES (?, ?, ?, ?, ?)');
+  for (const id of gridDisk(cell.id, 3)) {
+    const historic = describeCell(id);
+    insert.run(id, historic.latitude, historic.longitude, historic.area, spatialKey(historic));
+  }
+  file.close();
+  const before = await getStats();
+  const id = await createTrip('foreground');
+  const first = { ...position, timestamp: (await activeTrip())!.startedAt + 1 };
+  const result = await recordFixes([first], 'foreground', id);
+  expect(result?.newCells).toEqual([]);
+  expect(result?.strokes).toHaveLength(1);
+  expect((await getStats()).area).toBe(before.area);
+});
 
 test('backfills dated discoveries and stored segments from the previous production schema', async () => {
   const name = 'legacy-v3.sqlite';
@@ -332,22 +409,23 @@ test('backfills dated discoveries and stored segments from the previous producti
   const timestamp = new Date(2026, 5, 1, 12).getTime();
   earlier.exec(`
     CREATE TABLE trips (id INTEGER PRIMARY KEY, started_at INTEGER, last_time INTEGER, ended_at INTEGER,
-      last_lat REAL, last_lng REAL, new_cells INTEGER, meters REAL);
+      last_lat REAL, last_lng REAL, new_cells INTEGER, meters REAL,
+      anchor_lat REAL, anchor_lng REAL, anchor_accuracy REAL, footprint TEXT, segment INTEGER);
     CREATE TABLE route_points (trip_id INTEGER, timestamp INTEGER, latitude REAL, longitude REAL, segment INTEGER,
       PRIMARY KEY (trip_id, timestamp));
-    CREATE TABLE cells (id TEXT PRIMARY KEY NOT NULL, area REAL, first_discovered_at INTEGER);
+    CREATE TABLE cells (id TEXT PRIMARY KEY NOT NULL, area REAL, first_discovered_at INTEGER, tile_key TEXT);
     CREATE TABLE markers (id INTEGER PRIMARY KEY, name TEXT);
     CREATE TABLE statistics (id INTEGER PRIMARY KEY, cells INTEGER, area REAL, meters REAL, trips INTEGER, longest REAL);
     CREATE TABLE achievements (id TEXT PRIMARY KEY, unlocked_at INTEGER);
     CREATE TRIGGER count_trip_progress AFTER UPDATE OF meters ON trips BEGIN SELECT 1; END;
     INSERT INTO statistics VALUES (1, 2, 13000, 12, 1, 12);
     INSERT INTO markers VALUES (1, 'Lookout');
-    INSERT INTO cells VALUES ('unknown', 10000, NULL);
+    INSERT INTO cells (id, area, first_discovered_at) VALUES ('unknown', 10000, NULL);
     PRAGMA user_version = 3;
   `);
-  earlier.prepare('INSERT INTO trips VALUES (1, ?, ?, ?, 40.402, -3.685297, 2, 12)')
+  earlier.prepare('INSERT INTO trips (id, started_at, last_time, ended_at, last_lat, last_lng, new_cells, meters) VALUES (1, ?, ?, ?, 40.402, -3.685297, 2, 12)')
     .run(timestamp, timestamp + 4_000, timestamp + 5_000);
-  earlier.prepare("INSERT INTO cells VALUES ('known', 3000, ?)").run(timestamp);
+  earlier.prepare("INSERT INTO cells (id, area, first_discovered_at) VALUES ('known', 3000, ?)").run(timestamp);
   const point = earlier.prepare('INSERT INTO route_points VALUES (1, ?, ?, -3.685297, ?)');
   point.run(timestamp, 40.401972, 0);
   point.run(timestamp + 4_000, 40.402, 0);
@@ -360,7 +438,247 @@ test('backfills dated discoveries and stored segments from the previous producti
   expect(await db.getFirstAsync('SELECT duration_ms, new_area, area_cells FROM trips')).toEqual({ duration_ms: 4_000, new_area: 3_000, area_cells: 1 });
   expect(await db.getFirstAsync('SELECT area, observed FROM daily_exploration')).toEqual({ area: 3_000, observed: 1 });
   expect(await db.getFirstAsync("SELECT name_es FROM visited_places WHERE kind = 'city'")).toEqual({ name_es: 'Madrid' });
+  expect(await db.getFirstAsync("SELECT COUNT(*) AS count FROM place_visits WHERE kind = 'region'")).toEqual({ count: 1 });
   expect(await db.getFirstAsync('SELECT category FROM markers')).toEqual({ category: 'other' });
   expect(await db.getFirstAsync('SELECT area FROM statistics')).toEqual({ area: 13_000 });
   await db.closeAsync();
+});
+
+test('keeps its passport history, earned XP and fog after an expedition and its photos are deleted', async () => {
+  const now = new Date(2026, 10, 25, 12).getTime();
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+  try {
+    const id = await createTrip('foreground');
+    const madrid = { latitude: 40.401972, longitude: -3.685297, accuracy: 4, timestamp: now + 1 };
+    expect(await passport.listPassport('real')).toEqual([]);
+    expect(await recordFixes([{ ...madrid, accuracy: 300 }], 'foreground', id)).toBeNull();
+    expect(await passport.listPassport('real')).toEqual([]);
+    const record = await recordFixes([madrid], 'foreground', id);
+    expect(record?.strokes).toHaveLength(1);
+    const nextDay = { ...madrid, timestamp: now + 86_400_001 };
+    await recordFixes([nextDay], 'foreground', id);
+    clock.mockReturnValue(nextDay.timestamp + 1);
+    await finishTrip(id);
+    expect(await passport.listPassport('simulation')).toEqual([]);
+    const stamp = (await passport.listPassport('real')).find(({ id }) => id === 'ESP')!;
+    expect(stamp.first).toBe(madrid.timestamp);
+    expect(await passport.tripIdsInCountry('real', 'ESP')).toEqual(new Set([id]));
+    expect(await passport.listPlaceVisits('real', stamp, 10)).toHaveLength(2);
+    const stats = await getStats();
+    const coverage = await passport.getPlaceCoverage('real', stamp, () => true);
+    expect(coverage?.area).toBeCloseTo(stats.area);
+    expect(coverage?.percent).toBeGreaterThan(0);
+    const tile = tilesInBounds({ west: madrid.longitude - .001, east: madrid.longitude + .001,
+      south: madrid.latitude - .001, north: madrid.latitude + .001 }, 10)[0];
+    expect(await storedStrokes(tile, madrid.timestamp)).toHaveLength(0);
+    expect(await storedStrokes(tile, madrid.timestamp + 1)).toHaveLength(1);
+    expect(await storedStrokes(tile)).toHaveLength(2);
+    await atlas.saveTripPhoto(id, '/9j/', 'real');
+    expect(await atlas.listTripPhotos(id, 'real')).toHaveLength(1);
+    await atlas.saveGoal('real', { period: 'month', metric: 'trips', target: 3 });
+    expect(await atlas.listGoals('real')).toContainEqual({ period: 'month', metric: 'trips', target: 3 });
+    expect((await atlas.getPeriodTotals('real', '2026-11-01', '2026-12-01')).trips).toBe(1);
+    await atlas.deleteTripEntry(id, 'real');
+    expect(await atlas.listTripRoute(id, 'real')).toEqual([]);
+    expect(await atlas.listTripPhotos(id, 'real')).toEqual([]);
+    expect(await getStats()).toEqual(stats);
+    expect(await passport.listPlaceVisits('real', stamp, 10)).toHaveLength(2);
+    expect(await storedStrokes(tile)).toHaveLength(2);
+    expect(await createTrip('foreground')).toBeGreaterThan(id);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test('records both countries on a journey without discovering the intervening territory during a GPS gap', async () => {
+  const trip = await createTrip('foreground');
+  const since = (await activeTrip())!.startedAt;
+  const madrid = { latitude: 40.401972, longitude: -3.685297, accuracy: 5, timestamp: since + 100 };
+  const paris = { latitude: 48.8566, longitude: 2.3522, accuracy: 5, timestamp: since + 20 * 60_000 };
+  const result = await recordFixes([madrid, paris], 'foreground', trip);
+  expect(result?.strokes.map(({ from }) => from)).toEqual([null, null]);
+  expect((await passport.listPassport('real')).filter(({ kind }) => kind === 'country').map(({ id }) => id).sort())
+    .toEqual(['ESP', 'FR1']);
+  expect(await passport.tripIdsInCountry('real', 'ESP')).toEqual(new Set([trip]));
+  expect(await passport.tripIdsInCountry('real', 'FR1')).toEqual(new Set([trip]));
+  expect((await passport.listPassport('real')).filter(({ kind }) => kind === 'region')).toHaveLength(2);
+  expect((await getStats()).meters).toBe(0);
+});
+
+test('reads committed expedition state while an older map reader still holds its previous snapshot', async () => {
+  const oldReader = fixture.openFixture(names.real);
+  oldReader.exec('BEGIN');
+  try {
+    const count = () => oldReader.prepare('SELECT COUNT(*) AS total FROM trips').get()?.total;
+    expect(count()).toBe(0);
+    const id = await createTrip('foreground');
+    expect(count()).toBe(0);
+    expect(await activeTrip()).toMatchObject({ id, endedAt: null });
+    expect((await readExplorationProgress('real')).trip).toMatchObject({ id, endedAt: null });
+    await finishTrip(id);
+    expect(await getFinishedTrip(id, 'real')).toMatchObject({ id, endedAt: expect.any(Number) });
+  } finally {
+    oldReader.exec('ROLLBACK');
+    oldReader.close();
+  }
+});
+
+test('accepts an Android-era schema and rejects other schemas, forged indexes and inconsistent totals', async () => {
+  const { openDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');
+  const { migrate } = require('../src/database/schema') as typeof import('../src/database/schema');
+  const { backupApplicationId, backupVersion, validateBackup } =
+    require('../src/database/backupValidation') as typeof import('../src/database/backupValidation');
+  const reference = await openDatabaseAsync('transfer-template.sqlite');
+  const copy = await openDatabaseAsync('transfer-android-v6.sqlite');
+  try {
+    await migrate(reference, 6);
+    await migrate(copy, 6);
+    expect(await backupVersion(copy)).toBe(6);
+    await copy.execAsync(`PRAGMA application_id = ${backupApplicationId};
+      CREATE INDEX cells_tile_key ON cells(tile_key)`);
+    await expect(validateBackup(copy, reference)).resolves.toBeUndefined();
+    await copy.execAsync('PRAGMA query_only = OFF; CREATE TABLE sqliteXextra (id INTEGER)');
+    await expect(validateBackup(copy, reference)).rejects.toThrow('schema mismatch');
+    await copy.execAsync('PRAGMA query_only = OFF; DROP TABLE sqliteXextra; UPDATE statistics SET area = 25');
+    await expect(validateBackup(copy, reference)).rejects.toThrow('Invalid backup data');
+    await copy.execAsync(`PRAGMA query_only = OFF; UPDATE statistics SET area = 0;
+      INSERT INTO trips (started_at, mode) VALUES (1, 'foreground');
+      INSERT INTO trip_photos (trip_id, base64) VALUES (1, 'invalid!');`);
+    await expect(validateBackup(copy, reference)).rejects.toThrow('Invalid backup data');
+    await copy.execAsync('PRAGMA query_only = OFF; PRAGMA user_version = 999');
+    await expect(backupVersion(copy)).rejects.toThrow('Unsupported Terra Uncovered');
+  } finally {
+    await copy.closeAsync();
+    await reference.closeAsync();
+  }
+});
+
+test('opens a v7 backup and migrates it without replacing progress or inventing geographic observations', async () => {
+  const { openDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');
+  const { migrate } = require('../src/database/schema') as typeof import('../src/database/schema');
+  const { backupVersion, validateBackup } = require('../src/database/backupValidation') as typeof import('../src/database/backupValidation');
+  const old = await openDatabaseAsync('transfer-phase11.sqlite');
+  const sample = await openDatabaseAsync('transfer-phase11-reference.sqlite');
+  try {
+    await migrate(old, 7);
+    await migrate(sample, 7);
+    await old.runAsync("INSERT INTO preferences VALUES ('language', 'es')");
+    await old.runAsync("INSERT INTO trips (id, started_at, mode) VALUES (12, 1000, 'foreground')");
+    await old.runAsync('INSERT INTO route_points (trip_id, timestamp, latitude, longitude, accuracy, segment) VALUES (12, 2000, ?, ?, 5, 0)',
+      position.latitude, position.longitude);
+    expect(await backupVersion(old)).toBe(7);
+    await expect(validateBackup(old, sample)).resolves.toBeUndefined();
+    await old.execAsync('PRAGMA query_only = OFF; PRAGMA trusted_schema = ON');
+    await migrate(old);
+    expect(await backupVersion(old)).toBe(9);
+    expect(await old.getAllAsync('SELECT trip_id, timestamp FROM route_points')).toEqual([{ trip_id: 12, timestamp: 2000 }]);
+    expect(await old.getAllAsync('SELECT * FROM preferences')).toEqual([{ key: 'language', value: 'es' }]);
+    expect(await old.getAllAsync('SELECT * FROM geography_visits')).toEqual([]);
+    expect(await old.getAllAsync('SELECT * FROM geography_pending')).toEqual([]);
+    expect(await old.getAllAsync('SELECT * FROM poi_visits')).toEqual([]);
+    await old.runAsync('INSERT INTO geography_visits VALUES (?, 2001, 2001, 1)', 'zone:ATA:AQ-X01~');
+    await migrate(sample);
+    await expect(validateBackup(old, sample)).resolves.toBeUndefined();
+  } finally {
+    await old.closeAsync();
+    await sample.closeAsync();
+  }
+});
+
+test('keeps landmark evidence, visit state and a single event in SQLite', async () => {
+  const territories = ['country:IRL', 'zone:IRL:SOUTH'];
+  const market = { id: 'poi:Q3054294', category: 'culture', en: 'English Market', es: 'English Market',
+    dwell: 180_000, elevation: null, detail: JSON.stringify({ territories }) };
+  jest.requireMock('../src/geography/locate').locateTerritories.mockResolvedValue({
+    status: 'confirmed', country: { country: 'IRL' }, ambiguousKinds: [],
+  });
+  jest.doMock('../src/landmarks/catalog', () => ({
+    landmarkInfo: () => JSON.parse(market.detail),
+    landmarkEvidence: async () => ({ nearby: new Map([[market.id, { place: market, approach: 'inside', meters: 0 }]]), detailed: true }),
+  }));
+  const { landmarkVisits, resolveLandmarkSamples, recentLandmarkEvents, markLandmarkEventSeen } =
+    require('../src/database/landmarkVisits') as typeof import('../src/database/landmarkVisits');
+  const id = await createTrip('background');
+  const start = (await activeTrip())!.startedAt + 1;
+  const fix = { latitude: 51.898, longitude: -8.474, speed: 0, accuracy: 5 };
+  for (let index = 0; index <= 18; index++) {
+    await recordFixes([{ ...fix, timestamp: start + 10_000 * index }], 'background', id, 'real', true);
+    await resolveLandmarkSamples();
+  }
+  expect((await landmarkVisits([market.id], 'real')).get(market.id)).toMatchObject({
+    dwell: 180_000, visits: 1, first_at: start + 180_000, territories: JSON.stringify(territories),
+  });
+  const reopened = fixture.openFixture(names.real);
+  expect(reopened.prepare('SELECT COUNT(*) AS count FROM poi_events').get()?.count).toBe(1);
+  expect(reopened.prepare('SELECT COUNT(*) AS count FROM poi_evidence').get()?.count).toBe(0);
+  reopened.close();
+  expect((await landmarkVisits([market.id], 'simulation')).size).toBe(0);
+  expect((await recentLandmarkEvents('real'))[0].shown).toBe(0);
+  await markLandmarkEventSeen(market.id);
+  expect((await recentLandmarkEvents('real'))[0].shown).toBe(1);
+});
+
+test('keeps GPS progress when a territorial pack is missing and replays the same pending route only once', async () => {
+  const base = { status: 'unavailable', timestamp: 1, territories: [], ambiguousKinds: [] };
+  const country = { country: 'ESP', id: 'country:ESP' };
+  const region = { country: 'ESP', id: 'region:ESP:CT' };
+  const lookup = jest.requireMock('../src/geography/locate').locateTerritories.mockResolvedValue(base);
+  const { replayCountry, resolveNewTerritories, pendingCatalogs } = require('../src/database/territoryQueue') as typeof import('../src/database/territoryQueue');
+  const trip = await createTrip('foreground');
+  const timestamp = (await activeTrip())!.startedAt + 1;
+  await recordFixes([{ ...position, timestamp }], 'foreground', trip);
+  const db = await database();
+  await resolveNewTerritories();
+  expect(await db.getAllAsync('SELECT country FROM geography_pending')).toEqual([{ country: null }]);
+  expect((await getStats()).cells).toBeGreaterThan(0);
+
+  lookup.mockResolvedValue({ ...base, status: 'missing-detail', country });
+  await resolveNewTerritories();
+  expect(await pendingCatalogs()).toEqual([{ country: 'ESP', points: 1 }]);
+  lookup.mockResolvedValue({ ...base, status: 'confirmed', country, territories: [region] });
+  await replayCountry('ESP');
+  await replayCountry('ESP');
+  expect(await pendingCatalogs()).toEqual([]);
+  expect(await db.getAllAsync('SELECT territory_id, first_seen_at FROM geography_visits ORDER BY territory_id')).toEqual([
+    { territory_id: country.id, first_seen_at: timestamp }, { territory_id: region.id, first_seen_at: timestamp },
+  ]);
+});
+
+test('recognizes a corrupt database file without changing its contents', async () => {
+  const { openDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');
+  const { migrate } = require('../src/database/schema') as typeof import('../src/database/schema');
+  const { localDataFailure } = require('../src/database/failures') as typeof import('../src/database/failures');
+  const { writeFixture, readFixture } = jest.requireMock('expo-sqlite');
+  const bytes = new Uint8Array(512).fill(37);
+  writeFixture('corrupt-qa.sqlite', bytes);
+  const db = await openDatabaseAsync('corrupt-qa.sqlite');
+  try {
+    let failure: unknown;
+    try { await migrate(db); } catch (error) { failure = error; }
+    expect(localDataFailure(failure)).toBe('databaseCorrupt');
+    expect(new Uint8Array(readFixture('corrupt-qa.sqlite'))).toEqual(bytes);
+  } finally { await db.closeAsync(); }
+});
+
+test('preserves data on a real SQLite full-disk failure and refuses a future schema', async () => {
+  const { openDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');
+  const { atomicWrite } = require('../src/database/transaction') as typeof import('../src/database/transaction');
+  const { migrate } = require('../src/database/schema') as typeof import('../src/database/schema');
+  const { localDataFailure } = require('../src/database/failures') as typeof import('../src/database/failures');
+  const db = await openDatabaseAsync('stability-qa.sqlite');
+  try {
+    await db.execAsync("CREATE TABLE saved (text TEXT); INSERT INTO saved VALUES ('original'); PRAGMA max_page_count = 2");
+    let failure: unknown;
+    try {
+      await atomicWrite(db, async (transaction) => {
+        await transaction.runAsync('UPDATE saved SET text = ?', 'changed');
+        await transaction.runAsync('INSERT INTO saved VALUES (zeroblob(1048576))');
+      });
+    } catch (error) { failure = error; }
+    expect(localDataFailure(failure)).toBe('storageFull');
+    expect(await db.getAllAsync('SELECT text FROM saved')).toEqual([{ text: 'original' }]);
+    await db.execAsync('PRAGMA user_version = 999');
+    await expect(migrate(db)).rejects.toMatchObject({ failure: 'databaseNewer' });
+    expect(await db.getAllAsync('SELECT text FROM saved')).toEqual([{ text: 'original' }]);
+  } finally { await db.closeAsync(); }
 });

@@ -7,6 +7,11 @@ export async function getPreferences() {
   return Object.fromEntries(rows.map(({ key, value }) => [key, value]));
 }
 
+export async function getPreference(key: string) {
+  const db = await database();
+  return (await db.getFirstAsync<{ value: string }>('SELECT value FROM preferences WHERE key = ?', key))?.value ?? null;
+}
+
 export function savePreference(key: string, value: string) {
   return write((db) => db.runAsync(
     'INSERT INTO preferences (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',

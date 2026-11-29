@@ -1,18 +1,32 @@
-// Mostra el mapa i els controls per iniciar, pausar o acabar un viatge.
-import { useFocusEffect, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { BackHandler, StatusBar, StyleSheet, Text, View } from 'react-native';
-import { atlasTabBar, palette, serif } from '../components/theme';
-import { Action, ErrorBanner } from '../components/ui';
-import { CompassNeedle } from '../maps/AtlasHud';
+// Mostra l'atles i el panell de l'expedició sense modificar com es registra el viatge.
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { Animated, BackHandler, Easing, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FieldIcon } from '../components/FieldIcon';
+import { atlasTabBar, dimensions, foundation, motion, palette, radius, shadow, space, typography } from '../components/theme';
+import { Action, ErrorBanner, FieldHeader, Panel } from '../components/ui';
+import { useReducedMotion } from '../components/useReducedMotion';
+import { fieldTrips } from '../i18n/passport';
+import { landmarkWords } from '../i18n/landmarks';
+import { atlas } from '../maps/atlasPalette';
 import { ExplorationMap } from '../maps/ExplorationMap';
 import { useExploration } from '../services/ExplorationProvider';
-import { formatArea } from '../utils/format';
+import type { Fix } from '../types/exploration';
+import { formatArea, formatNumber } from '../utils/format';
 
 export function ExploreScreen() {
-  const { t, lang, stats, fix, trip, busy, trackingPaused, startTrip, stopTrip, pauseTrip, resumeTrip, scope } = useExploration();
+  const { scope } = useExploration();
   const [fullscreen, setFullscreen] = useState(false);
   const navigation = useNavigation();
+  const { placeLat, placeLon, placeFocus } = useLocalSearchParams<{ placeLat?: string; placeLon?: string; placeFocus?: string }>();
+  const place = useMemo(() => {
+    const latitude = Number(placeLat), longitude = Number(placeLon);
+    if (!placeFocus || !Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return;
+    return { latitude, longitude, key: placeFocus };
+  }, [placeLat, placeLon, placeFocus]);
+  const reduced = useReducedMotion();
+  const { width, height } = useWindowDimensions();
+  const compact = width < 355 || height < 610;
 
   useLayoutEffect(() => {
     navigation.setOptions({ tabBarStyle: fullscreen ? { display: 'none' } : atlasTabBar });
@@ -20,108 +34,136 @@ export function ExploreScreen() {
 
   useFocusEffect(useCallback(() => {
     if (!fullscreen) return;
-    const statusBar = StatusBar.pushStackEntry({ hidden: true, animated: true });
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      setFullscreen(false);
-      return true;
-    });
-    return () => {
-      back.remove();
-      StatusBar.popStackEntry(statusBar);
-    };
-  }, [fullscreen]));
-
-  const area = formatArea(stats.area, lang);
-  const simulated = scope === 'simulation';
-  const [expiredFix, setExpiredFix] = useState<number>();
-  const latestUpdate = trip && !trackingPaused && !simulated ? Math.max(trip.recordingSince, fix?.timestamp ?? 0) : null;
-  useEffect(() => {
-    if (latestUpdate === null) return;
-    const timeout = setTimeout(() => setExpiredFix(latestUpdate), Math.max(0, latestUpdate + 60_000 - Date.now()));
-    return () => clearTimeout(timeout);
-  }, [latestUpdate]);
-  const status = !trip ? t.inactive : simulated ? t.simulationRunning : trackingPaused ? t.paused
-    : trip.profile === 'foreground' ? t.profileForeground : trip.profile === 'battery' ? t.profileBattery : t.profileBackground;
-  let detail: string | null = null;
-  if (trip && !simulated) {
-    if (trackingPaused) detail = t.pausedTracking;
-    else if (trip.taskErrorAt !== null) detail = t.backgroundInterrupted;
-    else if (latestUpdate === expiredFix) detail = t.staleFix;
-    else if (!fix || fix.timestamp < trip.recordingSince) detail = t.awaitingFix;
-    else if (trip.mode === 'foreground') detail = t.foregroundHint;
-    else detail = t.backgroundHint;
-  }
+    const statusBar = StatusBar.pushStackEntry({ hidden: true, animated: !reduced });
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { setFullscreen(false); return true; });
+    return () => { back.remove(); StatusBar.popStackEntry(statusBar); };
+  }, [fullscreen, reduced]));
 
   return (
     <View style={styles.screen}>
-      <ExplorationMap
-        key={scope}
-        fullscreen={fullscreen}
+      <ExplorationMap key={scope} compact={compact} fullscreen={fullscreen} place={place}
         onFullscreen={() => setFullscreen((value) => !value)}
-        header={(
-          <View style={styles.header}>
-            <View style={styles.brand}>
-              <View style={styles.mark}><CompassNeedle /></View>
-              <Text accessibilityRole="header" style={styles.wordmark}>Terra Uncovered</Text>
+        header={<View style={width >= 660 ? styles.wideHeader : undefined}><FieldHeader map /></View>}
+        footer={(position, share, sharing) => <ExpeditionPanel position={position} share={share} sharing={sharing} />} />
+    </View>
+  );
+}
+
+function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; share: () => void; sharing: boolean }) {
+  const { t, lang, stats, trip, busy, trackingPaused, startTrip, stopTrip, pauseTrip, resumeTrip, scope } = useExploration();
+  const router = useRouter();
+  const words = fieldTrips[lang];
+  const reduced = useReducedMotion();
+  const { width, height, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 310;
+  const [expanded, setExpanded] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [transition] = useState(() => new Animated.Value(0));
+  const [expiredFix, setExpiredFix] = useState<number>();
+  const simulated = scope === 'simulation';
+  const active = !!trip && !trackingPaused;
+  const latestUpdate = position?.timestamp ?? trip?.recordingSince;
+  useEffect(() => {
+    if (latestUpdate === undefined || simulated) return;
+    const timeout = setTimeout(() => setExpiredFix(latestUpdate), Math.max(0, latestUpdate + 60_000 - Date.now()));
+    return () => clearTimeout(timeout);
+  }, [latestUpdate, simulated]);
+
+  function toggle() {
+    const next = !expanded;
+    setExpanded(next);
+    transition.stopAnimation();
+    if (next) setShowDetails(true);
+    if (reduced) {
+      transition.setValue(next ? 1 : 0);
+      setShowDetails(next);
+    } else Animated.timing(transition, {
+      toValue: next ? 1 : 0, duration: motion.sheet, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    }).start(({ finished }) => { if (finished && !next) setShowDetails(false); });
+  }
+
+  const area = formatArea(stats.area, lang);
+  const status = trackingPaused ? t.statusPaused : active ? t.statusActive : t.statusReady;
+  const fresh = !!position && (simulated || position.timestamp !== expiredFix) && (!trip || position.timestamp >= trip.recordingSince);
+  const accuracy = fresh && position.accuracy !== null ? `±${formatNumber(position.accuracy, lang)} m` : null;
+  const gps = trackingPaused ? t.gpsStopped : accuracy ?? (trip ? t.gpsIdle : t.gpsInactive);
+  const detail = !trip || simulated ? null : trip.taskErrorAt !== null ? t.backgroundInterrupted : trackingPaused ? t.pausedTracking
+    : latestUpdate !== undefined && latestUpdate === expiredFix ? t.staleFix : !fresh ? t.awaitingFix
+    : trip.mode === 'foreground' ? t.foregroundHint : t.backgroundHint;
+  const tripLabel = simulated ? (trip ? t.simulationStop : t.simulationStart) : trip ? t.expeditionFinish : t.expeditionStart;
+
+  return (
+    <View style={[styles.footer, width >= 660 && styles.wideFooter]} pointerEvents="box-none">
+      <ErrorBanner />
+      <View style={styles.sheet}>
+        <View style={[styles.sheetTop, stacked && styles.stacked]}>
+          <Pressable onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded }}
+            accessibilityLabel={`${expanded ? t.panelClose : t.panelOpen} · ${status} · ${t.area} ${area}`}
+            style={({ pressed }) => [styles.summaryButton, pressed && foundation.pressed]}>
+            <View style={styles.readout}>
+              <View style={styles.status}>
+                <View style={[styles.dot, active && styles.dotActive, trackingPaused && styles.dotPaused]} />
+                <Text style={styles.statusCopy}>{status}{active && accuracy ? ` · ${accuracy}` : ''}</Text>
+              </View>
+              <Text style={styles.area}>{area} <Text style={styles.areaLabel}>{t.locatedArea.toLowerCase()}</Text></Text>
             </View>
-            <View style={styles.tally} accessible accessibilityLabel={`${t.area} · ${area}`}>
-              <Text style={styles.tallyLabel}>{t.locatedArea}</Text>
-              <Text style={styles.area}>{area}</Text>
-            </View>
-          </View>
-        )}
-        footer={(!fullscreen || !!trip) && (
-          <>
-            <ErrorBanner />
-            <View style={styles.tripStrip}>
-              <View style={styles.tripCopy}>
-                <View style={styles.status}>
-                  <View style={[styles.dot, trip && !trackingPaused && styles.active]} />
-                  <Text style={styles.statusText}>{status}</Text>
+            <FieldIcon name="chevron" flip={expanded} color={palette.gold} size={18} />
+          </Pressable>
+          <Action label={tripLabel} disabled={busy} onPress={trip ? async () => {
+            if (await stopTrip()) router.push({ pathname: '/summary/[id]', params: { id: String(trip.id) } });
+          } : startTrip} compact />
+        </View>
+        {showDetails && (
+          <Animated.View accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'}
+            style={[styles.details, { maxHeight: Math.max(110, height * (height < 530 ? 0.35 : 0.43)), opacity: transition,
+              transform: [{ translateY: transition.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>
+            <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled showsVerticalScrollIndicator={height < 560}>
+              <Panel style={styles.detailsPaper}>
+                <View style={styles.detailHead}>
+                  <FieldIcon name="gps" color={palette.rust} size={19} />
+                  <Text style={styles.detailLabel}>{t.gpsAccuracy}</Text>
+                  <Text style={typography.label}>{gps}</Text>
                 </View>
-                {detail && <Text style={styles.detail}>{detail}</Text>}
-              </View>
-              <View style={styles.actions}>
-                {trip && !simulated && (trackingPaused
-                  ? <Action label={t.resume} onPress={resumeTrip} disabled={busy} compact />
-                  : <Action label={t.pause} onPress={pauseTrip} disabled={busy} secondary compact />)}
-                <Action label={trip ? (simulated ? t.simulationStop : t.finish) : (simulated ? t.simulationStart : t.start)}
-                  onPress={trip ? stopTrip : startTrip} disabled={busy} secondary={!!trip} compact />
-              </View>
-            </View>
-          </>
+                {!!detail && <Text accessibilityLiveRegion="polite" style={typography.body}>{detail}</Text>}
+                <View style={foundation.actions}>
+                  <Action icon="stats" compact secondary label={t.stats} onPress={() => router.navigate('/stats')} />
+                  <Action icon="globe" compact secondary label={words.passport} onPress={() => router.push('/passport')} />
+                  <Action icon="map" compact secondary label={landmarkWords[lang].title} onPress={() => router.push('/places')} />
+                  <Action icon="map" compact secondary label={words.historicalMap} onPress={() => router.push('/history')} />
+                  <Action compact secondary label={words.shareMap} disabled={sharing} onPress={share} />
+                  {!!trip && !simulated && <Action compact secondary disabled={trackingPaused && busy} label={trackingPaused ? t.resumeShort : t.pauseShort}
+                    accessibilityLabel={trackingPaused ? t.resume : t.pause} onPress={trackingPaused ? resumeTrip : pauseTrip} />}
+                </View>
+              </Panel>
+            </ScrollView>
+          </Animated.View>
         )}
-      />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.fog },
-  header: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9,
-    minHeight: 66, paddingHorizontal: 11, paddingVertical: 9, backgroundColor: palette.panel,
-    borderWidth: 1, borderColor: palette.border, borderRadius: 9, boxShadow: '0 2px 8px #3D322844',
-  },
-  brand: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 9 },
-  mark: {
-    width: 31, height: 31, borderWidth: 1, borderColor: palette.gold, borderRadius: 16,
-    alignItems: 'center', justifyContent: 'center', backgroundColor: palette.background,
-  },
-  wordmark: { flexShrink: 1, color: palette.ink, fontFamily: serif, fontWeight: '700', fontSize: 23, letterSpacing: -0.6 },
-  tally: { alignItems: 'flex-end', paddingLeft: 10, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: palette.border, flexShrink: 0 },
-  area: { color: palette.ink, fontFamily: serif, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  tallyLabel: { color: palette.rust, fontWeight: '700', fontSize: 9, textTransform: 'uppercase', letterSpacing: 0.85 },
-  tripStrip: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 8,
-    paddingLeft: 11, backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.border, borderRadius: 9,
-    boxShadow: '0 2px 7px #3D322844',
-  },
-  tripCopy: { flex: 1, gap: 2 },
-  actions: { alignItems: 'stretch', gap: 4, flexShrink: 1 },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: palette.gold },
-  active: { backgroundColor: palette.rust },
-  statusText: { color: palette.ink, fontSize: 13, flexShrink: 1, fontWeight: '700' },
-  detail: { color: palette.muted, fontSize: 11, lineHeight: 15 },
+  screen: { flex: 1, backgroundColor: atlas.fog },
+  wideHeader: { alignSelf: 'flex-start', width: 400, maxWidth: '100%' },
+  footer: { width: '100%', maxWidth: 575, alignSelf: 'center', gap: space.sm },
+  wideFooter: { alignSelf: 'flex-end' },
+  sheet: { backgroundColor: palette.coal, borderColor: palette.darkBorder, borderWidth: 1,
+    borderRadius: radius.sheet, padding: space.sm, gap: space.sm, boxShadow: shadow.sheet },
+  sheetTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
+  summaryButton: { flexGrow: 1, flexShrink: 1, minHeight: dimensions.touch, flexDirection: 'row',
+    alignItems: 'center', paddingLeft: space.xs, gap: space.xs },
+  readout: { flex: 1, gap: 1 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 7, height: 7, borderRadius: 4, borderWidth: 1, borderColor: palette.gold },
+  dotActive: { backgroundColor: palette.gold },
+  dotPaused: { backgroundColor: '#CC7561', borderColor: '#CC7561' },
+  statusCopy: { color: palette.onDarkMuted, fontSize: 12, lineHeight: 16, fontWeight: '600', flexShrink: 1 },
+  area: { ...typography.metric, color: palette.cream, fontSize: 19, lineHeight: 25 },
+  areaLabel: { ...typography.small, color: palette.onDarkMuted },
+  details: { borderRadius: radius.field, overflow: 'hidden' },
+  detailsPaper: { gap: space.sm, padding: space.md },
+  detailHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  detailLabel: { ...typography.small, flexGrow: 1 },
 });

@@ -1,10 +1,14 @@
-// Comprova que la màscara deixa veure només les cel·les descobertes.
+// Comprova el radi visual, les vores entre tessel·les i els descobriments antics.
 import type { Position } from 'geojson';
-import { cellToLatLng, latLngToCell } from 'h3-js';
-import { H3_RESOLUTION } from '../src/exploration/config';
-import { collection, type FogGeometry, initialFog, fogInRegion, fogOutsideRegions, revealedInRegions, worldBounds } from '../src/maps/fog';
-import { readFogTiles } from '../src/maps/fogTiles';
-import { fogPlan, spatialKey, tilesInBounds, type SpatialTile } from '../src/utils/spatialTiles';
+import { cellToLatLng, gridDisk, latLngToCell } from 'h3-js';
+import { LEGACY_H3_RESOLUTION } from '../src/exploration/config';
+import { destination } from '../src/exploration/sphere';
+import { strokeKey, type SavedStroke } from '../src/exploration/territory';
+import { collection, featuresFor, type FogGeometry, initialFog, fogInRegion, fogOutsideRegions, worldBounds } from '../src/maps/fog';
+import { extendFogTile, readFogTiles } from '../src/maps/fogTiles';
+import { discoveredTerrain, territoryEdges } from '../src/maps/territoryGeometry';
+import { distanceMeters } from '../src/utils/geo';
+import { fogPlan, spatialKey, tilesInBounds } from '../src/utils/spatialTiles';
 
 function ringContains(ring: Position[], longitude: number, latitude: number) {
   let inside = false;
@@ -17,64 +21,105 @@ function ringContains(ring: Position[], longitude: number, latitude: number) {
   return inside;
 }
 
-function isFoggy(fog: FogGeometry, longitude: number, latitude: number) {
+function contains(fog: FogGeometry, longitude: number, latitude: number) {
   return fog.features.some(({ geometry: { coordinates: [outer, ...holes] } }) =>
     ringContains(outer, longitude, latitude) && !holes.some((ring) => ringContains(ring, longitude, latitude)));
 }
 
-test('covers the world before the first observation', () => {
-  const fog = initialFog;
-  expect(isFoggy(fog, -15.43, 28.12)).toBe(true);
-  expect(isFoggy(fog, 145, -38)).toBe(true);
+const center = { latitude: 28.12611, longitude: -15.43675 };
+const bounds = { west: -15.448, east: -15.42, north: 28.14, south: 28.12 };
+const first: SavedStroke = { from: null, to: center, radius: 40, tripId: 1, timestamp: 1 };
+
+test('keeps the territory covered in a signal gap when rendering separate pages', async () => {
+  const region = tilesInBounds({ west: center.longitude, east: center.longitude, north: center.latitude, south: center.latitude }, 12)[0];
+  const second = { ...first, timestamp: 2, to: destination(center, 420, Math.PI / 2) };
+  const step = jest.fn(async () => undefined);
+  const result = await readFogTiles(region, { legacy: async () => ({ ids: [], overflow: false }),
+    strokes: async function* () { yield [first]; yield [second]; }, yieldGeometry: step },
+  () => false, { splits: 0 }, new Set(), new Map());
+  const fog = collection(result[0].fog);
+  expect(step).toHaveBeenCalledTimes(2);
+  expect(contains(fog, center.longitude, center.latitude)).toBe(false);
+  expect(contains(fog, (center.longitude + second.to.longitude) / 2, center.latitude)).toBe(true);
 });
 
-test('uncovers the discovered cell but keeps its surroundings foggy', () => {
-  const [longitude, latitude] = [-15.43, 28.12];
-  const fog = collection(fogInRegion(worldBounds, [latLngToCell(latitude, longitude, H3_RESOLUTION)]));
-  expect(isFoggy(fog, longitude, latitude)).toBe(false);
-  expect(isFoggy(fog, longitude + 0.01, latitude)).toBe(true);
+test('covers any location before the first observation', () => {
+  expect(contains(initialFog, -15.43, 28.12)).toBe(true);
+  expect(contains(initialFog, 145, -38)).toBe(true);
 });
 
-test('cuts the antimeridian without lifting fog across the world', () => {
-  const cell = latLngToCell(1, 180, H3_RESOLUTION);
-  const [latitude, longitude] = cellToLatLng(cell);
-  const fog = collection(fogInRegion(worldBounds, [cell]));
-  expect(isFoggy(fog, longitude, latitude)).toBe(false);
-  expect(isFoggy(fog, 179.999999, 1)).toBe(false);
-  expect(isFoggy(fog, -179.999999, 1)).toBe(false);
-  expect(isFoggy(fog, 0, latitude)).toBe(true);
+test('builds an irregular disk inside the physical radius rather than a cell boundary', () => {
+  const terrain = discoveredTerrain(bounds, [], [first]);
+  expect(terrain[0][0].length).toBeGreaterThan(30);
+  const radii = terrain[0][0].map(([longitude, latitude]) => distanceMeters(center, { latitude, longitude }));
+  expect(Math.min(...radii)).toBeGreaterThan(38);
+  expect(Math.max(...radii)).toBeLessThan(40);
+  expect(Math.max(...radii) - Math.min(...radii)).toBeGreaterThan(0.6);
+  const fog = collection(fogInRegion(bounds, terrain));
+  expect(contains(fog, center.longitude, center.latitude)).toBe(false);
+  expect(contains(fog, center.longitude, center.latitude + 0.0004)).toBe(true);
 });
 
-test('only reveals saved cells inside the loaded tile and retains fog everywhere else', () => {
-  const [tile] = tilesInBounds({ west: -15.437, east: -15.4367, south: 28.125, north: 28.1252 }, 13);
-  const cell = latLngToCell(28.1251, -15.4369, H3_RESOLUTION);
-  const fog = collection([...fogOutsideRegions([tile.bounds]), ...fogInRegion(tile.bounds, [cell])]);
-  expect(isFoggy(fog, -15.4369, 28.1251)).toBe(false);
-  expect(isFoggy(fog, -15.432, 28.1251)).toBe(true);
-  expect(isFoggy(fog, 179, 20)).toBe(true);
-  const fade = revealedInRegions([{ bounds: tile.bounds, cells: [cell] }]);
-  expect(isFoggy(fade, -15.4369, 28.1251)).toBe(true);
-  expect(isFoggy(fade, -15.432, 28.1251)).toBe(false);
+test('merges a continuous path without opening the middle of a tunnel or a later jump', () => {
+  const end = destination(center, 120, 0);
+  const beyond = destination(center, 470, 0);
+  const linked = { ...first, from: center, to: end, timestamp: 2 };
+  const recovered = { ...first, to: beyond, timestamp: 3 };
+  const terrain = discoveredTerrain(bounds, [], [first, linked, recovered]);
+  expect(terrain).toHaveLength(2);
+  const visible = collection(featuresFor(terrain));
+  expect(contains(visible, center.longitude, center.latitude + 0.0006)).toBe(true);
+  expect(contains(visible, center.longitude, center.latitude + 0.0025)).toBe(false);
 });
 
-test('limits a wide or rotated viewport plan without materializing high-zoom world tiles', () => {
+test('rounds legacy cells and joins a dense group without exposing the surroundings', () => {
+  const cells = gridDisk(latLngToCell(28.12611, -15.43675, LEGACY_H3_RESOLUTION), 25);
+  const regions = tilesInBounds(bounds, 14);
+  const fog = collection([...fogOutsideRegions(regions.map((item) => item.bounds)), ...regions.flatMap(({ bounds: part }) =>
+    fogInRegion(part, discoveredTerrain(part, cells, [])))]);
+  for (const offset of [-0.004, -0.002, 0, 0.002, 0.004]) expect(contains(fog, center.longitude + offset, center.latitude)).toBe(false);
+  expect(contains(fog, 170, 25)).toBe(true);
+  const [lat, lng] = cellToLatLng(cells[0]);
+  const single = discoveredTerrain(bounds, [cells[0]], []);
+  expect(single[0][0].length).toBeGreaterThan(7);
+  expect(contains(collection(featuresFor(single)), lng, lat)).toBe(true);
+});
+
+test('clips the antimeridian without drawing a feather on either tile edge', () => {
+  const to = { latitude: 1, longitude: 179.999995 };
+  const stroke = { ...first, to };
+  for (const [west, east] of [[179.99, 180], [-180, -179.99]]) {
+    const part = { west, east, north: 1.01, south: 0.99 };
+    const discovered = discoveredTerrain(part, [], [stroke]);
+    const middle = west < 0 ? -179.9999 : 179.9999;
+    expect(contains(collection(featuresFor(discovered)), middle, 1)).toBe(true);
+    const lines = territoryEdges(part, discovered);
+    expect(lines).toHaveLength(1);
+    const edge = west < 0 ? -180 : 180;
+    expect(lines[0].geometry.coordinates.slice(1).every(([lng], i) => lng !== edge || lines[0].geometry.coordinates[i][0] !== edge)).toBe(true);
+  }
+  expect(discoveredTerrain(bounds, [], [stroke])).toEqual([]);
+});
+
+test('animates only the newly opened strip and leaves exact replays unchanged', async () => {
+  const [tile] = tilesInBounds({ west: center.longitude, east: center.longitude, south: center.latitude, north: center.latitude }, 14);
+  const load = { legacy: async () => ({ ids: [], overflow: false }), async *strokes() { yield [first]; } };
+  const [initial] = await readFogTiles(tile, load, () => false, { splits: 10 }, new Set([strokeKey(first)]), new Map());
+  expect(contains(collection(initial.reveal), center.longitude, center.latitude)).toBe(true);
+  const repeat = extendFogTile(initial, [{ ...first, timestamp: 3 }]);
+  expect(repeat.reveal).toEqual([]);
+  const end = destination(center, 62, 0);
+  const next = extendFogTile(initial, [{ ...first, from: center, to: end, timestamp: 4 }]);
+  expect(contains(collection(next.reveal), center.longitude, center.latitude)).toBe(false);
+  expect(contains(collection(next.reveal), end.longitude, end.latitude)).toBe(true);
+});
+
+test('bounds the viewport and does not turn an over-budget tile into a sampled mosaic', async () => {
   expect(fogPlan(worldBounds, 20)).toHaveLength(16);
   const [tile] = tilesInBounds({ south: 84.9, north: 85.1, west: 179, east: 179.1 }, 5);
   expect(spatialKey({ latitude: 89.5, longitude: 179.05 }).startsWith(tile.key)).toBe(true);
-});
-
-test('samples an overflowing overview without opening unseen cells and keeps complete street data', async () => {
-  const cell = latLngToCell(28.1251, -15.4369, H3_RESOLUTION);
-  const [tile] = tilesInBounds({ west: -15.437, east: -15.4367, south: 28.125, north: 28.1252 }, 14);
-  const load = jest.fn(async (region: SpatialTile, overview: boolean, limit: number) => ({
-    ids: region.key === tile.key ? [cell] : [], overflow: !overview && limit < 1_000,
-  }));
-  const [overview] = await readFogTiles(tile, load, () => false, { splits: 14 }, false);
-  expect(load).toHaveBeenLastCalledWith(tile, true, 384);
-  const map = collection([...fogOutsideRegions([tile.bounds]), ...overview.features]);
-  expect(isFoggy(map, -15.4369, 28.1251)).toBe(false);
-  expect(isFoggy(map, -15.43, 28.126)).toBe(true);
-  const [street] = await readFogTiles(tile, load, () => false, { splits: 14 }, true);
-  expect(load).toHaveBeenLastCalledWith(tile, false, 1_600);
-  expect(street.cells).toEqual([cell]);
+  const dense = { legacy: async () => ({ ids: [latLngToCell(85, 179, LEGACY_H3_RESOLUTION)], overflow: true }),
+    async *strokes() { return; } };
+  const [limited] = await readFogTiles(tile, dense, () => false, { splits: 0 }, new Set(), new Map());
+  expect(limited.terrain).toEqual([]);
 });

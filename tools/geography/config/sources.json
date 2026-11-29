@@ -1,0 +1,155 @@
+{
+  "countries": {
+    "file": "ne_10m_admin_0_countries_lakes.zip",
+    "url": "https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_admin_0_countries_lakes.zip",
+    "sha256": "3f1596b05b4a19bd97f3a54731497cffbb4dbed4cda494084e73dd6dd3d37264",
+    "maxBytes": 30000000,
+    "publisher": "Natural Earth",
+    "license": "Public domain",
+    "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+    "version": "5.1.1"
+  },
+  "regions": {
+    "file": "ne_10m_admin_1_states_provinces.zip",
+    "url": "https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_admin_1_states_provinces.zip",
+    "sha256": "efc59726337323058f9446210adc96673179cd344e053666ee3d28cb58ba2b05",
+    "maxBytes": 30000000,
+    "publisher": "Natural Earth",
+    "license": "Public domain",
+    "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+    "version": "5.1.1"
+  },
+  "cities": {
+    "file": "ne_10m_populated_places.zip",
+    "url": "https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_populated_places.zip",
+    "sha256": "cd149186f03d2603e0410da399b980a4357d0ac32d3a2305a49ed3dffcc41d7b",
+    "maxBytes": 30000000,
+    "publisher": "Natural Earth",
+    "license": "Public domain",
+    "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+    "version": "5.1.2"
+  },
+  "disputes": {
+    "file": "ne_10m_admin_0_disputed_areas.zip",
+    "url": "https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_admin_0_disputed_areas.zip",
+    "sha256": "a250c1cf8ab68898399928a1fa1d5c242eb4de6335cb51a7f7a7f12a9f3c8438",
+    "maxBytes": 30000000,
+    "publisher": "Natural Earth",
+    "license": "Public domain",
+    "licenseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+    "version": "5.1.1"
+  },
+  "IRL-ADM0": {
+    "file": "IRL-ADM0.geojson",
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/IRL/ADM0/geoBoundaries-IRL-ADM0.geojson",
+    "sha256": "17f32a91786508d48ace41d9329fbbaad56ce326d6a2c4abbff75738851c371f",
+    "maxBytes": 170000000,
+    "publisher": "Tailte Éireann / geoBoundaries gbOpen",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "version": "gb80 / 2024"
+  },
+  "IRL-ADM1": {
+    "file": "IRL-ADM1.geojson",
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/IRL/ADM1/geoBoundaries-IRL-ADM1.geojson",
+    "sha256": "8c05c1d08224daad7ab15800384e1a43e03af403a864c2dd37c8c13ddb232fd3",
+    "maxBytes": 170000000,
+    "publisher": "Tailte Éireann / geoBoundaries gbOpen",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "version": "gb80 / 2024"
+  },
+  "IRL-ADM2": {
+    "file": "IRL-ADM2.geojson",
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/IRL/ADM2/geoBoundaries-IRL-ADM2.geojson",
+    "sha256": "0610fd78c525f575cd7275eaac91c6738bfa06d49a025bf0efcb76c9954cd52c",
+    "maxBytes": 170000000,
+    "publisher": "Tailte Éireann / geoBoundaries gbOpen",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "version": "gb80 / 2024"
+  },
+  "ESP-ADM1": {
+    "file": "ESP-ADM1.geojson",
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/ESP/ADM1/geoBoundaries-ESP-ADM1.geojson",
+    "sha256": "d682420db1fde26048a563fa374f24179c6b33981ebd9e5d90811547360ade92",
+    "maxBytes": 170000000,
+    "publisher": "IGN / geoBoundaries gbOpen",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "version": "gb80 / 2017"
+  },
+  "ESP-ADM2": {
+    "file": "ESP-ADM2.geojson",
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/ESP/ADM2/geoBoundaries-ESP-ADM2.geojson",
+    "sha256": "29ec4521dbb69bdc7d2556fd70c6c5b879b769ef7f45536e92cbede7da409ff9",
+    "maxBytes": 170000000,
+    "publisher": "INE / geoBoundaries gbOpen",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://www.ine.es/aviso_legal/",
+    "version": "gb80 / 2018"
+  },
+  "ESP-ADM3": {
+    "file": "ESP-ADM3.geojson",
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/ESP/ADM3/geoBoundaries-ESP-ADM3.geojson",
+    "sha256": "9170fde9c5f54b6e004ba9e3eadc2d8483a821965cb4304da5a1bc52a2be870d",
+    "maxBytes": 170000000,
+    "publisher": "IGN Central Registry of Cartography / Esri / geoBoundaries gbOpen",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "version": "gb80 / 2018"
+  },
+  "AUS-ADM2": {
+    "file": "AUS-ADM2.geojson",
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/AUS/ADM2/geoBoundaries-AUS-ADM2.geojson",
+    "sha256": "91984df8465e35f656cba226adfdfc7c726360f75d2ef38555cce869cf03cc6b",
+    "maxBytes": 170000000,
+    "publisher": "Australian Bureau of Statistics / geoBoundaries gbOpen",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://www.abs.gov.au/website-privacy-copyright-and-disclaimer#copyright-and-creative-commons",
+    "version": "gb80 / 2022",
+    "kind": "local-government"
+  },
+  "CAN-ADM2": {
+    "file": "CAN-ADM2.geojson",
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/CAN/ADM2/geoBoundaries-CAN-ADM2.geojson",
+    "sha256": "7ccec4f02b4b4d0c53a5dc846096ca9fde27ec09832a0f9c3e06c63605c97736",
+    "maxBytes": 170000000,
+    "publisher": "Statistics Canada / geoBoundaries gbOpen",
+    "license": "Statistics Canada Open Licence",
+    "licenseUrl": "https://www.statcan.gc.ca/en/terms-conditions/open-licence",
+    "version": "gb80 / 2022",
+    "kind": "economic-region"
+  },
+  "ZAF-ADM2": {
+    "file": "ZAF-ADM2.geojson",
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/ZAF/ADM2/geoBoundaries-ZAF-ADM2.geojson",
+    "sha256": "87ccc0ff61f343daba83f2148e59c295cb3ac3ec2281753dabcb10a8690dc2b0",
+    "maxBytes": 170000000,
+    "publisher": "South African Municipal Demarcation Board / OCHA ROSEA / geoBoundaries gbOpen",
+    "license": "CC BY 3.0 IGO",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/igo/",
+    "version": "gb80 / 2020",
+    "kind": "district"
+  },
+  "VAT-ADM0": {
+    "file": "VAT-ADM0.geojson",
+    "url": "https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/VAT/ADM0/geoBoundaries-VAT-ADM0.geojson",
+    "sha256": "b97f90956a9622f4ad40037d4ae5a426ed1c114e3b71883bfa2ba7ca818864ba",
+    "maxBytes": 1000000,
+    "publisher": "geoBoundaries gbOpen / Wikimedia Commons",
+    "license": "Public domain",
+    "licenseUrl": "https://www.geoboundaries.org/api",
+    "version": "gb80 / 2017"
+  },
+  "ICGC-comarques": {
+    "file": "ICGC-comarques-full.geojson",
+    "url": "https://geoserveis.icgc.cat/vector01/rest/services/divisions_administratives_wfs/MapServer/8/query?where=1%3D1&outFields=%2A&outSR=4326&f=geojson",
+    "sha256": "ac63ff6a09844ca631ddb58ce8408ba0f651cc40d9f497f0dc633316d45a6a49",
+    "maxBytes": 33554432,
+    "publisher": "Institut Cartogràfic i Geològic de Catalunya",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://www.icgc.cat/es/Geoinformacion-y-mapas/Datos-y-productos/Geoinformacion-cartografica/Divisiones-administrativas",
+    "version": "1:5.000 / 2026-11-28"
+  }
+}

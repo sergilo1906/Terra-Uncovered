@@ -1,46 +1,60 @@
-// Presenta l'atles abans d'accedir al mapa per primera vegada.
-import { Image, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+// Presenta l'exploració abans que sigui necessari demanar cap permís.
+import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Action, ErrorBanner } from '../components/ui';
-import { palette, serif, typography } from '../components/theme';
+import { FieldIcon, type FieldIconName } from '../components/FieldIcon';
+import { Action, ErrorBanner, FieldMark, Panel } from '../components/ui';
+import { foundation, palette, radius, serif, space, typography } from '../components/theme';
+import type { StringKey } from '../i18n/strings';
 import { useExploration } from '../services/ExplorationProvider';
+
+const steps: [FieldIconName, StringKey][] = [
+  ['map', 'welcomeFog'], ['trail', 'welcomeWalk'], ['journal', 'welcomeKeep'], ['shield', 'welcomeControl'],
+];
 
 export function WelcomeScreen() {
   const { t, busy, completeWelcome } = useExploration();
+  const { width, height, fontScale } = useWindowDimensions();
+  const wide = width >= 700 && fontScale < 1.4;
+  const imageHeight = wide ? 450 : Math.min(300, Math.max(155, height * 0.34));
   return (
-    <View style={styles.background}>
-      <StatusBar barStyle="light-content" />
-      <Image source={require('../../assets/welcome.jpg')} style={styles.photo} resizeMode="cover" accessible={false} />
-      <View style={styles.wash} />
-      <SafeAreaView style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.brand}>
-            <Text style={styles.compass} accessible={false}>✧</Text>
-            <Text style={typography.eyebrow}>Terra Uncovered</Text>
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={[foundation.column, styles.content]}>
+        <View style={styles.brand}><FieldMark size={28} /><Text style={styles.wordmark}>Terra Uncovered</Text></View>
+        <View style={[styles.spread, wide && styles.wide]}>
+          <View style={[styles.hero, { height: imageHeight }, wide && styles.wideHero]}>
+            <Image source={require('../../assets/welcome.jpg')} style={styles.photo} resizeMode="cover" accessible={false} />
+            <View pointerEvents="none" style={styles.photoRule} />
           </View>
-          <View style={styles.copy}>
+          <Panel style={styles.leaf}>
             <Text accessibilityRole="header" style={styles.title}>{t.welcomeHeading}</Text>
-            <Text style={styles.body}>{t.welcomeBody}</Text>
+            <View style={foundation.rule} />
+            {steps.map(([icon, key]) => <View key={key} style={styles.step}>
+              <FieldIcon name={icon} color={palette.rust} size={21} />
+              <Text style={styles.stepCopy}>{t[key]}</Text>
+            </View>)}
             <ErrorBanner />
-            <Action label={t.welcomeStart} disabled={busy} onPress={completeWelcome} />
-            <Text style={styles.privacy}>{t.privacy}</Text>
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    </View>
+            <Action label={t.welcomeStart} disabled={busy} onPress={completeWelcome} icon="map" />
+          </Panel>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  background: { flex: 1, backgroundColor: palette.background },
-  photo: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
-  wash: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(48,38,28,0.18)' },
-  safe: { flex: 1 },
-  content: { flexGrow: 1, minHeight: '100%', justifyContent: 'space-between', paddingHorizontal: 24, paddingVertical: 26, gap: 120 },
-  brand: { flexDirection: 'row', gap: 10, alignItems: 'center', alignSelf: 'flex-start', paddingHorizontal: 14, paddingVertical: 9, backgroundColor: palette.panel, borderColor: palette.border, borderWidth: 1, borderRadius: 7 },
-  compass: { color: palette.rust, fontSize: 20 },
-  copy: { padding: 22, borderRadius: 10, gap: 14, backgroundColor: palette.panel, borderColor: palette.border, borderWidth: 1 },
-  title: { color: palette.ink, fontFamily: serif, fontSize: 46, lineHeight: 49 },
-  body: { ...typography.body, color: palette.ink },
-  privacy: { color: palette.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  screen: { flex: 1, backgroundColor: palette.coal },
+  content: { flexGrow: 1, paddingHorizontal: space.gutter, paddingTop: space.sm, paddingBottom: space.xl, gap: space.md },
+  brand: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.md },
+  wordmark: { color: palette.gold, fontFamily: serif, fontSize: 21, fontWeight: '600' },
+  spread: { gap: space.md },
+  wide: { flexDirection: 'row', alignItems: 'stretch' },
+  hero: { backgroundColor: palette.leather, borderRadius: radius.panel, overflow: 'hidden', borderWidth: 1, borderColor: palette.darkBorder },
+  wideHero: { width: '40%', height: 'auto', minHeight: 400 },
+  photo: { width: '100%', height: '100%' },
+  photoRule: { position: 'absolute', top: 6, left: 6, right: 6, bottom: 6, borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#EED1A774', borderRadius: radius.small },
+  leaf: { flexGrow: 1, flexShrink: 1, paddingHorizontal: space.xl, paddingVertical: space.lg, gap: space.md },
+  title: { ...typography.title, fontSize: 33, lineHeight: 38 },
+  step: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  stepCopy: { ...typography.body, color: palette.ink, flex: 1 },
 });
