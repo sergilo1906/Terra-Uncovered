@@ -1,19 +1,22 @@
 // Dibuixa només els llocs visibles. Tocar un segell obre la fitxa pública.
-import { GeoJSONSource, type GeoJSONSourceRef, Layer } from '@maplibre/maplibre-react-native';
+import { GeoJSONSource, type GeoJSONSourceRef, Layer, Marker } from '@maplibre/maplibre-react-native';
 import { useRouter } from 'expo-router';
 import type { FeatureCollection, Point } from 'geojson';
 import { useCallback, useRef } from 'react';
+import { Image, Pressable, StyleSheet } from 'react-native';
 import { landmarkVisits } from '../database/landmarkVisits';
 import { locateTerritories } from '../geography/locate';
-import { visibleLandmarks } from '../landmarks/catalog';
+import { type LandmarkRow, visibleLandmarks } from '../landmarks/catalog';
+import { landmarkIcons } from '../landmarks/icons';
 import { useLandmarkRevision } from '../landmarks/useLandmarkRevision';
 import { useExploration } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import type { Bounds } from '../types/exploration';
-import { wrapLongitude } from '../utils/geo';
+import { distanceMeters, wrapLongitude } from '../utils/geo';
 import { atlas } from './atlasPalette';
 
 type Viewport = { bounds: Bounds; center: [number, number]; zoom: number };
+type VisiblePlaces = { points: FeatureCollection<Point>; badges: LandmarkRow[] };
 
 export function LandmarkLayer({ view, onCluster }: {
   view: Viewport;
@@ -21,9 +24,9 @@ export function LandmarkLayer({ view, onCluster }: {
 }) {
   const router = useRouter();
   const source = useRef<GeoJSONSourceRef>(null);
-  const { appActive, scope, fogEpoch } = useExploration();
+  const { appActive, scope, fogEpoch, lang } = useExploration();
   const revision = useLandmarkRevision();
-  const load = useCallback(async (): Promise<FeatureCollection<Point> | undefined> => {
+  const load = useCallback(async (): Promise<VisiblePlaces | undefined> => {
     if (!appActive || view.zoom < 4.5) return;
     const [longitude, latitude] = view.center;
     const country = view.zoom >= 7 ? (await locateTerritories({
@@ -31,16 +34,25 @@ export function LandmarkLayer({ view, onCluster }: {
     })).country?.country : undefined;
     const places = await visibleLandmarks(view.bounds, view.zoom, country);
     const visits = await landmarkVisits(places.map(({ id }) => id), scope);
-    return { type: 'FeatureCollection', features: places.map((place) => ({
+    const center = { longitude: wrapLongitude(longitude), latitude };
+    // A escala de carrer només carreguem les icones més properes. Els altres punts continuen al mapa.
+    const badges = view.zoom < 15.5 ? [] : places.map((place) => ({
+      place, meters: distanceMeters(center, { latitude: place.lat, longitude: place.lon }),
+    })).sort((a, b) => a.meters - b.meters).slice(0, 16).map(({ place }) => place);
+    return { badges, points: { type: 'FeatureCollection', features: places.map((place) => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [place.lon, place.lat] },
-      properties: { id: place.id, country: place.country, icon: place.icon, visited: visits.has(place.id),
-        eligible: place.dwell > 0 },
-    })) };
+      properties: { id: place.id, country: place.country, visited: visits.has(place.id), eligible: place.dwell > 0 },
+    })) } };
   }, [appActive, view, scope]);
   const { data } = useAtlasQuery(`${scope}:${fogEpoch}`, load, revision);
-  if (!data?.features.length || view.zoom < 4.5) return null;
-  return (
-    <GeoJSONSource id="atlas-landmarks" ref={source} data={data} cluster clusterRadius={42} clusterMaxZoom={15}
+  if (!data?.points.features.length || view.zoom < 4.5) return null;
+
+  function openPlace(placeId: string, country: string) {
+    router.push({ pathname: '/places', params: { placeId, country } });
+  }
+
+  return <>
+    <GeoJSONSource id="atlas-landmarks" ref={source} data={data.points} cluster clusterRadius={42} clusterMaxZoom={14}
       onPress={({ nativeEvent: { features } }) => {
         const point = features[0];
         if (point?.geometry.type !== 'Point') return;
@@ -49,7 +61,7 @@ export function LandmarkLayer({ view, onCluster }: {
           void source.current?.getClusterExpansionZoom(Number(point.properties.cluster_id))
             .then((zoom) => onCluster([lon, lat], zoom)).catch(() => undefined);
         } else if (typeof point.properties?.id === 'string' && typeof point.properties.country === 'string') {
-          router.push({ pathname: '/places', params: { placeId: point.properties.id, country: point.properties.country } });
+          openPlace(point.properties.id, point.properties.country);
         }
       }}>
       <Layer id="atlas-landmark-groups" type="circle" filter={['has', 'point_count']}
@@ -61,9 +73,19 @@ export function LandmarkLayer({ view, onCluster }: {
         paint={{ 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 7.5, 13, 11],
           'circle-color': ['case', ['get', 'visited'], '#B1B397', ['get', 'eligible'], atlas.light, atlas.relief],
           'circle-stroke-color': ['case', ['get', 'visited'], '#535F45', atlas.road], 'circle-stroke-width': 1.1 }} />
-      <Layer id="atlas-landmark-symbols" type="symbol" filter={['!', ['has', 'point_count']]}
-        layout={{ 'icon-image': ['image', ['get', 'icon']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.22, 13, 0.30],
-          'icon-allow-overlap': true, 'icon-ignore-placement': true }} />
     </GeoJSONSource>
-  );
+    {view.zoom >= 15.5 && data.badges.map((place) => (
+      <Marker key={place.id} id={`landmark:${place.id}`} lngLat={[place.lon, place.lat]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={place[lang]} style={styles.marker}
+          onPress={() => openPlace(place.id, place.country)}>
+          <Image source={landmarkIcons[place.icon]} style={styles.symbol} accessible={false} />
+        </Pressable>
+      </Marker>
+    ))}
+  </>;
 }
+
+const styles = StyleSheet.create({
+  marker: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  symbol: { width: 18, height: 18 },
+});

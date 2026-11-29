@@ -80,7 +80,7 @@ La medición ejecuta 240 consultas espaciales por conjunto. Incluye SQLite y el 
 | 10.000 | 3,28 MB | 0,784 ms | 1,196 ms | 5,41 KiB |
 | 100.000 | 33,56 MB | 9,94 ms | 13,98 ms | 5,53 KiB |
 
-La mediana sobre los paquetes reales fue 0,169 ms en Irlanda, 0,143 ms en España y 0,170 ms en el índice mundial, usando una muestra pequeña de coordenadas fijas. El atlas consulta la vista ya estabilizada y limita los sellos a 24, 42 o 90 según el zoom. Quedan por medir la batería, la memoria del proceso móvil y los fotogramas en teléfonos físicos.
+La mediana sobre los paquetes reales fue 0,169 ms en Irlanda, 0,143 ms en España y 0,170 ms en el índice mundial, usando una muestra pequeña de coordenadas fijas. El atlas consulta la vista ya estabilizada y limita los sellos a 24, 42 o 90 según el zoom. Los grupos se dibujan con anillos. A escala de calle, hasta 16 sellos cercanos usan pictogramas locales con nombre accesible. Quedan por medir la batería, la memoria del proceso móvil y los fotogramas en teléfonos físicos.
 
 ## Comprobaciones y cobertura
 

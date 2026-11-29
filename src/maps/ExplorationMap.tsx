@@ -12,7 +12,6 @@ import { listPassport } from '../database/passport';
 import { getPreference, savePreference } from '../database/preferences';
 import type { StringKey } from '../i18n/strings';
 import { fieldTrips } from '../i18n/passport';
-import { landmarkIcons } from '../landmarks/icons';
 import { locateForMap } from '../location/tracking';
 import { useExploration } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
@@ -43,8 +42,6 @@ interface MapProps {
   before?: number;
   place?: Coordinate & { key: string };
 }
-
-const explorationImages = { ...atlasImages, ...landmarkIcons };
 
 export function ExplorationMap(props: MapProps) {
   const { scope, fogEpoch, t } = useExploration();
@@ -307,7 +304,7 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
           openMarkers({ longitude: wrapLongitude(longitude), latitude })}
       >
         <Camera ref={camera} initialViewState={viewState} minZoom={minZoom} maxZoom={maxZoom} />
-        <Images images={explorationImages} />
+        <Images images={atlasImages} />
         <FogLayers fog={fog} edge={edge} reveal={reveal} anchor={anchor} local={local} />
         {!historical && !fullscreen && focused && placesView && <LandmarkLayer view={placesView}
           onCluster={(center, zoom) => {
