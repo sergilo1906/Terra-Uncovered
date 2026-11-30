@@ -1,7 +1,8 @@
 // Comprova el radi visual, les vores entre tessel·les i els descobriments antics.
 import type { Position } from 'geojson';
 import { cellToLatLng, gridDisk, latLngToCell } from 'h3-js';
-import { LEGACY_H3_RESOLUTION } from '../src/exploration/config';
+import { EXPLORATION_RADIUS_METERS, FAST_GROUND_METERS, LEGACY_H3_RESOLUTION } from '../src/exploration/config';
+import { fogQueryPadding } from '../src/database/fogCells';
 import { destination } from '../src/exploration/sphere';
 import { strokeKey, type SavedStroke } from '../src/exploration/territory';
 import { collection, composePhysicalFog, discoveriesInPeriod, featuresFor, type FogGeometry, initialFog, fogInRegion, worldBounds } from '../src/maps/fog';
@@ -41,6 +42,15 @@ test('keeps the territory covered in a signal gap when rendering separate pages'
   expect(step).toHaveBeenCalledTimes(2);
   expect(contains(fog, center.longitude, center.latitude)).toBe(false);
   expect(contains(fog, (center.longitude + second.to.longitude) / 2, center.latitude)).toBe(true);
+});
+
+test('includes fast ground strokes whose indexed endpoint is outside the visible tile', () => {
+  const region = { west: -8.5, east: -8.49, south: 51.89, north: 51.90 };
+  const padded = fogQueryPadding(region);
+  const edge = { latitude: region.north, longitude: -8.495 };
+  const endpoint = destination(edge, FAST_GROUND_METERS + EXPLORATION_RADIUS_METERS - 5, 0);
+  expect(endpoint.latitude).toBeGreaterThan(region.north);
+  expect(endpoint.latitude).toBeLessThanOrEqual(padded.north);
 });
 
 test('covers any location before the first observation', () => {

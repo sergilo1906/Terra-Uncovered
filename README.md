@@ -1,5 +1,17 @@
 # Terra Uncovered
 
+## Estado actual y primeros pasos
+
+La versión de referencia incorpora las fases 12 a 16: catálogo mundial de territorios, visitas verificadas, tres vías alternativas de desbloqueo, seguimiento automático voluntario y atlas con niebla. Consulta los informes de cada fase para los resultados de prueba y sus límites.
+
+- En la bienvenida o en Ajustes se puede autorizar la exploración automática, sin iniciar manualmente cada expedición. El registro depende de los permisos y de la entrega de ubicaciones por Android o iOS; un cierre forzado puede interrumpirlo. En esta versión, finalizar una expedición manualmente puede desactivar el modo automático.
+- El terreno recorrido físicamente, el territorio revelado mediante premios y las visitas reales son datos distintos. Un premio no añade kilómetros ni visitas ficticias.
+- El índice mundial y el detalle de España e Irlanda se incluyen en la app. Para otros países, el detalle puede requerir instalar un paquete verificado desde Archivos o una URL HTTPS directa. Las observaciones pendientes pueden reprocesarse al instalarlo.
+- El GPS y el atlas básico pueden funcionar sin Internet. Las calles, edificios y el relieve detallado dependen de los recursos cartográficos disponibles; no se ofrece aún una descarga mundial de mapas detallados.
+- Se ha documentado una compilación y pruebas de Android en emulador y la generación del bundle iOS. La instalación firmada en iPhone, las pruebas físicas de GPS y las mediciones de batería siguen pendientes.
+
+Las secciones siguientes conservan también instrucciones y verificaciones históricas de las primeras fases. Para el comportamiento actual del GPS y el atlas, prevalecen [fase 15](docs/FASE_15_GPS_AUTOMATICO.md) y [fase 16](docs/FASE_16_MAPA_Y_NIEBLA.md).
+
 Terra Uncovered es una app de exploración para Android e iOS. El mapa empieza cubierto por niebla. Cada posición GPS fiable de un viaje descubre terreno a su alrededor en un radio físico de 40 m. SQLite guarda el progreso. La app incluye estadísticas, pasaporte, mapa histórico, diario, marcadores, desafíos opcionales y 52 logros en español e inglés.
 
 [Instalación nativa en iPhone y transferencia del progreso](docs/IOS.md) · [Optimización técnica](docs/OPTIMIZACION.md) · [Seguridad, privacidad y estabilidad](docs/SEGURIDAD-Y-PRIVACIDAD.md)

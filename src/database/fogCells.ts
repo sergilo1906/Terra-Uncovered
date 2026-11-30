@@ -1,6 +1,6 @@
 // Llegeix només les cel·les que poden obrir la boira d'una tessel·la del mapa.
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { EXPLORATION_RADIUS_METERS, MAX_INTERPOLATED_METERS } from '../exploration/config';
+import { EXPLORATION_RADIUS_METERS, FAST_GROUND_METERS, MAX_INTERPOLATED_METERS } from '../exploration/config';
 import type { SavedStroke } from '../exploration/territory';
 import type { Bounds } from '../types/exploration';
 import { EARTH_RADIUS_METERS, wrapLongitude } from '../utils/geo';
@@ -29,8 +29,9 @@ export async function readCellsForTile(
 }
 
 export function fogQueryPadding(bounds: Bounds) {
-  // El centre indexat és el final. El marge inclou el radi i el tram interpolat anterior.
-  const margin = (Math.max(80, EXPLORATION_RADIUS_METERS) + MAX_INTERPOLATED_METERS + 4) / EARTH_RADIUS_METERS * 180 / Math.PI;
+  // Indexem el final del tram: també cal trobar les petjades de tren de fins a 350 m.
+  const maxStroke = Math.max(MAX_INTERPOLATED_METERS, FAST_GROUND_METERS);
+  const margin = (Math.max(80, EXPLORATION_RADIUS_METERS) + maxStroke + 4) / EARTH_RADIUS_METERS * 180 / Math.PI;
   return padForCellOverlap(bounds, margin);
 }
 
