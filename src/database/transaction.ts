@@ -14,3 +14,17 @@ export async function atomicWrite<T>(db: SQLiteDatabase, work: (db: SQLiteDataba
     throw error;
   }
 }
+
+// Manté totes les lectures del resum dins la mateixa instantània WAL.
+// Cal una connexió de lectura pròpia; no es pot reutilitzar dins d'una transacció d'escriptura.
+export async function readSnapshot<T>(db: SQLiteDatabase, work: (db: SQLiteDatabase) => Promise<T>) {
+  await db.execAsync('BEGIN DEFERRED');
+  try {
+    const result = await work(db);
+    await db.execAsync('COMMIT');
+    return result;
+  } catch (error) {
+    await db.execAsync('ROLLBACK').catch(() => undefined);
+    throw error;
+  }
+}

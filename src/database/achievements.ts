@@ -3,18 +3,22 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { achievements } from '../services/achievements';
 import type { ProgressStats } from '../types/exploration';
 
-// SQLite calcula els totals a partir dels resums, sense que React hagi de carregar els punts de ruta.
+// SQLite calcula els totals a partir dels resums i agrupa les mètriques diàries en una sola lectura.
 export const progressQuery = `SELECT cells, area, meters, trips, longest,
   (SELECT COUNT(*) FROM visited_places WHERE kind = 'country') AS countries,
   (SELECT COUNT(*) FROM visited_places WHERE kind = 'city') AS cities,
   (SELECT COUNT(*) FROM visited_places WHERE kind = 'region') AS regions,
-  (SELECT COUNT(*) FROM daily_exploration WHERE observed = 1) AS days,
-  (SELECT COUNT(DISTINCT date(day, '-' || ((CAST(strftime('%w', day) AS INTEGER) + 6) % 7) || ' days'))
-    FROM daily_exploration WHERE observed = 1) AS activeWeeks,
+  daily.days, daily.activeWeeks,
   (SELECT COALESCE(MAX(meters), 0) FROM expedition_archive WHERE finished_day IS NOT NULL) AS completedLongest,
-  (SELECT COALESCE(MAX(meters), 0) FROM daily_exploration) AS recordMeters,
-  (SELECT COALESCE(SUM(duration_ms), 0) FROM daily_exploration) AS durationMs
-  FROM statistics WHERE id = 1`;
+  daily.recordMeters, daily.durationMs
+  FROM statistics CROSS JOIN (
+    SELECT COUNT(CASE WHEN observed = 1 THEN 1 END) AS days,
+      COUNT(DISTINCT CASE WHEN observed = 1 THEN
+        date(day, '-' || ((CAST(strftime('%w', day) AS INTEGER) + 6) % 7) || ' days') END) AS activeWeeks,
+      COALESCE(MAX(meters), 0) AS recordMeters,
+      COALESCE(SUM(duration_ms), 0) AS durationMs
+    FROM daily_exploration
+  ) AS daily WHERE statistics.id = 1`;
 
 export async function saveEarnedAchievements(db: SQLiteDatabase, timestamp: number | null) {
   const stats = await db.getFirstAsync<ProgressStats>(progressQuery);

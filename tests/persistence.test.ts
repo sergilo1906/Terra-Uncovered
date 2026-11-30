@@ -83,7 +83,8 @@ jest.doMock('expo-notifications', () => ({
 const { activeTrip, beginForegroundSegment, createTrip, eraseProgress, finishTrip, getFinishedTrip,
   pauseTrip, readExplorationProgress, readJournalPage, recordFixes, resumeTrip } =
   require('../src/database/explorationRepository') as typeof import('../src/database/explorationRepository');
-const { database } = require('../src/database/database') as typeof import('../src/database/database');
+const { database, withFreshDatabase } = require('../src/database/database') as typeof import('../src/database/database');
+const { readSnapshot } = require('../src/database/transaction') as typeof import('../src/database/transaction');
 const atlas = require('../src/database/atlasRepository') as typeof import('../src/database/atlasRepository');
 const passport = require('../src/database/passport') as typeof import('../src/database/passport');
 const getStats = async (scope: ExplorationScope = 'real') => (await readExplorationProgress(scope)).stats;
@@ -586,6 +587,33 @@ test('records both countries on a journey without discovering the intervening te
   expect((await readJournalPage('real', 'FR1')).trips.map(({ id }) => id)).toEqual([trip]);
   expect((await passport.listPassport('real')).filter(({ kind }) => kind === 'region')).toHaveLength(2);
   expect((await getStats()).meters).toBe(0);
+});
+
+test('keeps progress reads in one snapshot while a separate connection commits a trip', async () => {
+  await withFreshDatabase(async (reader) => {
+    const count = async () => (await reader.getFirstAsync<{ total: number }>('SELECT COUNT(*) AS total FROM trips'))?.total;
+    await readSnapshot(reader, async () => {
+      expect(await count()).toBe(0);
+      await createTrip('foreground');
+      expect(await count()).toBe(0);
+    });
+    expect(await count()).toBe(1);
+    await expect(readSnapshot(reader, async () => {
+      await count();
+      throw new Error('test read failure');
+    })).rejects.toThrow('test read failure');
+    await expect(readSnapshot(reader, count)).resolves.toBe(1);
+  }, 'real');
+});
+
+test('preserves daily aggregate semantics when combining the statistics reads', async () => {
+  const db = await database();
+  await db.runAsync(`INSERT INTO daily_exploration (day, meters, area, duration_ms, observed) VALUES
+    ('2026-11-23', 100, 0, 1000, 1),
+    ('2026-11-24', 200, 0, 2000, 1),
+    ('2026-11-30', 300, 0, 3000, 1),
+    ('2026-12-07', 400, 0, 4000, 0)`);
+  expect(await getStats()).toMatchObject({ days: 3, activeWeeks: 2, recordMeters: 400, durationMs: 10000 });
 });
 
 test('reads committed expedition state while an older map reader still holds its previous snapshot', async () => {

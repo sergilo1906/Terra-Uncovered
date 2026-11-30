@@ -12,6 +12,7 @@ import { keepLegacyCoverage, saveCellVisits, type PendingVisit } from './cellVis
 import { DailyTotals } from './daily';
 import { database, withFreshDatabase, write } from './database';
 import { PlaceVisits } from './visits';
+import { readSnapshot } from './transaction';
 
 export const tripColumns = `id, title, started_at AS startedAt, ended_at AS endedAt, automatic,
   mode, profile, paused_at AS pausedAt, recording_since AS recordingSince, task_error_at AS taskErrorAt,
@@ -51,14 +52,14 @@ export async function insertTrip(db: SQLiteDatabase, profile: TrackingProfile, s
 }
 
 export function readExplorationProgress(scope: ExplorationScope) {
-  return withFreshDatabase(async (db) => {
+  return withFreshDatabase((connection) => readSnapshot(connection, async (db) => {
     const trip = await db.getFirstAsync<Trip>(`SELECT ${tripColumns} FROM trips WHERE ended_at IS NULL`);
     const stats = await db.getFirstAsync<ProgressStats>(progressQuery);
     if (!stats) throw new Error('Missing exploration statistics.');
     const fix = await db.getFirstAsync<Fix>(latestFixQuery);
     const badges = await db.getAllAsync<{ id: string }>('SELECT id FROM achievements');
     return { trip, stats, fix, unlockedBadges: badges.map(({ id }) => id) };
-  }, scope);
+  }), scope);
 }
 
 export async function latestRecordedFix(scope: ExplorationScope) {
