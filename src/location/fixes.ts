@@ -13,9 +13,15 @@ export function physicalFixes(locations: LocationObject[], mode: TrackingMode, r
 }
 
 export function receivedFixes(locations: LocationObject[], mode: TrackingMode, receivedAt: number): Fix[] {
-  // Els lots de fons admeten el retard normal que introdueix el sistema per estalviar bateria.
   const maxAge = mode === 'foreground' ? 15_000 : 90_000;
-  return locations.filter((location) => !!location.coords && isFreshNativeFix(location, receivedAt, maxAge))
+  const ordered = [...new Map(locations.filter((location) => !!location.coords &&
+    isFreshNativeFix(location, receivedAt, mode === 'background' ? 300_000 : maxAge))
+    .map((location) => [location.timestamp, location])).values()].sort((a, b) => a.timestamp - b.timestamp);
+  let first = ordered.findIndex((location) => isFreshNativeFix(location, receivedAt, maxAge));
+  if (first < 0) return [];
+  // Un lot natiu amb una lectura recent pot aportar precedents. Un punt antic aïllat no acredita cap recorregut.
+  if (mode === 'background') while (first > 0 && ordered[first].timestamp - ordered[first - 1].timestamp <= 27_000) first--;
+  return ordered.slice(first)
     .map(({ coords, timestamp }) => ({
       latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, timestamp,
       speed: coords.speed, altitude: coords.altitude, altitudeAccuracy: coords.altitudeAccuracy,

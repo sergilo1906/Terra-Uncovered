@@ -7,7 +7,9 @@
       "android",
       "ios"
     ],
-    "version": "1.0.0",
+    "version": "1.0.2",
+    "backgroundColor": "#241E18",
+    "updates": { "enabled": false },
     "userInterfaceStyle": "light",
     "orientation": "default",
     "icon": "./assets/atlas-icon.png",
@@ -19,7 +21,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.terrauncovered.mobile",
       "icon": "./assets/atlas-icon-ios.png",
-      "buildNumber": "1",
+      "buildNumber": "3",
       "infoPlist": {
         "UIFileSharingEnabled": false,
         "NSAppTransportSecurity": {
@@ -32,27 +34,35 @@
         "NSPrivacyAccessedAPITypes": [
           {
             "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
-            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
           },
           {
             "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
-            "NSPrivacyAccessedAPITypeReasons": ["C617.1"]
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1"
+            ]
           }
         ]
       }
     },
     "android": {
       "package": "app.terrauncovered.mobile",
+      "versionCode": 3,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
-        "android.permission.READ_MEDIA_VIDEO"
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/atlas-adaptive.png",
+        "monochromeImage": "./assets/atlas-symbols/compass.png",
         "backgroundColor": "#E8DCC2"
       }
     },
@@ -86,9 +96,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#221913",
+          "backgroundColor": "#241E18",
           "image": "./assets/atlas-adaptive.png",
-          "imageWidth": 176
+          "imageWidth": 144
         }
       ],
       [
@@ -101,10 +111,21 @@
           "isAndroidForegroundServiceEnabled": true
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/atlas-symbols/compass.png",
+          "color": "#C5A46D",
+          "defaultChannel": "expedition-discoveries",
+          "enableRemoteNotifications": false
+        }
+      ],
       "@maplibre/maplibre-react-native",
       "./plugins/withWindowsCmakePaths",
       "./plugins/withLocalDataProtection",
-      "expo-sharing"
+      "./plugins/withAndroidTestSigning",
+      "expo-sharing",
+      ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }]
     ]
   }
 }

@@ -52,6 +52,17 @@ export function makeLocalAtlasStyle(): StyleSpecification {
   };
 }
 
+// L'estil regional usa la mateixa tinta. En aquest mode només es llegeixen recursos locals.
+export function makeRegionalAtlasStyle(language: Language, archive: string): StyleSpecification {
+  const style = makeAtlasStyle(language);
+  delete style.glyphs;
+  delete style.sources.relief;
+  style.sources[vector] = { type: 'vector', url: `mbtiles://${archive.replace(/^file:\/\//, '')}`,
+    attribution: 'OpenFreeMap · © OpenMapTiles · © OpenStreetMap' };
+  style.layers = style.layers.filter((layer) => layer.type !== 'symbol' && (!('source' in layer) || layer.source !== 'relief'));
+  return style;
+}
+
 export function makeAtlasStyle(language: Language): StyleSpecification {
   return {
     version: 8,

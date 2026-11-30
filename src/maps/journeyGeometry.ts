@@ -5,7 +5,7 @@ import { MERCATOR_LIMIT, wrapLongitude } from '../utils/geo';
 
 type Position = [number, number];
 
-function splitCrossing(from: Position, to: Position): [Position, Position] | undefined {
+export function splitCrossing(from: Position, to: Position): [Position, Position] | undefined {
   if (Math.abs(to[0] - from[0]) <= 180) return undefined;
   const direction = to[0] < from[0] ? 1 : -1;
   const edge = 180 * direction;

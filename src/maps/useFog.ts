@@ -1,10 +1,9 @@
 // Carrega i reutilitza les màscares de les tessel·les que veu la càmera.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { database } from '../database/database';
-import { fogQueryPadding, readCellsForTile, readStrokePages } from '../database/fogCells';
+import { readCellsForTile, readStrokePages, strokeTouchesTile } from '../database/fogCells';
 import { strokeKey, type SavedStroke } from '../exploration/territory';
-import type { Bounds, Coordinate, ExplorationScope } from '../types/exploration';
-import { wrapLongitude } from '../utils/geo';
+import type { Bounds, ExplorationScope } from '../types/exploration';
 import { fogPlan } from '../utils/spatialTiles';
 import { collection, composeBlockFog, composePhysicalFog, type FogGeometry } from './fog';
 import { extendFogTile, type FogTile, hasFogDetail, readFogTiles } from './fogTiles';
@@ -25,15 +24,6 @@ const still: FogUpdate = { revision: 0, strokes: [] };
 
 function yieldGeometry() {
   return new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 32 }));
-}
-
-function touches(bounds: Bounds, footprints: Coordinate[]) {
-  const box = fogQueryPadding(bounds);
-  const center = (box.west + box.east) / 2;
-  return footprints.some((point) => {
-    const longitude = center + wrapLongitude(point.longitude - center);
-    return point.latitude >= box.south && point.latitude <= box.north && longitude >= box.west && longitude <= box.east;
-  });
 }
 
 export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, epoch: number, live: FogUpdate, before?: number,
@@ -60,7 +50,8 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
       const ready: FogTile[] = [];
       const faded: FogGeometry['features'] = [];
       const budget = { splits: 28 };
-      const footsteps = update.strokes.map(({ to }) => to);
+      const footsteps = update.strokes;
+      const touches = (bounds: Bounds) => footsteps.some((stroke) => strokeTouchesTile(bounds, stroke));
       const canAnimate = active.rendered >= 0 && active.rendered !== update.revision;
       const recent = new Set(canAnimate ? update.strokes.map(strokeKey) : []);
       for (const tile of tiles) {
@@ -68,14 +59,14 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
         const cached = active.entries.get(cacheKey);
         // Si la petjada nova queda lluny de la tessel·la, reutilitzem la geometria existent.
         const unchanged = cached && (cached.revision === update.revision ||
-          (cached.revision === update.revision - 1 && footsteps.length > 0 && !touches(tile.bounds, footsteps)));
+          (cached.revision === update.revision - 1 && footsteps.length > 0 && !touches(tile.bounds)));
         const incremental = cached?.revision === update.revision - 1 && footsteps.length > 0;
         let loaded: FogTile[];
         if (unchanged) loaded = cached.tiles;
         else if (incremental) {
           loaded = [];
           for (const item of cached.tiles) {
-            if (touches(item.region.bounds, footsteps)) {
+            if (touches(item.region.bounds)) {
               await yieldGeometry();
               if (stale) return;
               loaded.push(extendFogTile(item, update.strokes));

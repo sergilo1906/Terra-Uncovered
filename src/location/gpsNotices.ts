@@ -6,6 +6,7 @@ import { database, write } from '../database/database';
 import { getPreference, savePreference } from '../database/preferences';
 
 const channel = 'expedition-discoveries';
+const notificationId = 'terra-uncovered-exploration';
 const interval = 15 * 60_000;
 const preference = 'localGpsNoticesSince';
 
@@ -16,6 +17,7 @@ Notifications.setNotificationHandler({ handleNotification: async () => ({
 export async function enableGpsNotices(enabled: boolean) {
   if (!enabled) {
     await savePreference(preference, '0');
+    await Notifications.dismissNotificationAsync(notificationId).catch(() => undefined);
     return false;
   }
   if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync(channel, {
@@ -30,7 +32,9 @@ export async function enableGpsNotices(enabled: boolean) {
   return next.granted;
 }
 
-export async function gpsNoticesEnabled() { return Number(await getPreference(preference)) > 0; }
+export async function gpsNoticesEnabled() {
+  return Number(await getPreference(preference)) > 0 && (await Notifications.getPermissionsAsync()).granted;
+}
 
 export async function sendGpsNotice() {
   const since = Number(await getPreference(preference));
@@ -50,17 +54,30 @@ export async function sendGpsNotice() {
     const issue = state.error ? `issue:${state.error}:${new Date(time).toISOString().slice(0, 10)}` : null;
     const error = !!issue && !await transaction.getFirstAsync('SELECT 1 FROM gps_notices WHERE id=?', issue);
     if (!rows.length && !error) return null;
-    for (const { id } of rows) await transaction.runAsync('INSERT OR IGNORE INTO gps_notices VALUES(?)', id);
-    if (issue && error) await transaction.runAsync('INSERT OR IGNORE INTO gps_notices VALUES(?)', issue);
+    // Reservem el grup a SQLite perquè dos lots GPS no enviïn el mateix avís.
+    const ids = rows.map(({ id }) => id);
+    if (issue && error) ids.push(issue);
+    for (const id of ids) await transaction.runAsync('INSERT OR IGNORE INTO gps_notices VALUES(?)', id);
     await transaction.runAsync('UPDATE gps_runtime SET notice_at=? WHERE id=1', time);
-    return { count: rows.length, error };
+    return { count: rows.length, error, ids, previousNoticeAt: state.notice_at };
   });
   if (!events) return;
-  const language = await getPreference('language');
-  const spanish = language === 'es' || (language !== 'en' && getLocales()[0]?.languageCode === 'es');
-  const discoveries = spanish ? `Nuevos descubrimientos · ${events.count}.` : `New discoveries · ${events.count}.`;
-  const issue = spanish ? 'El seguimiento necesita atención. Revisa su estado en la app.' : 'Tracking needs attention. Check its status in the app.';
-  await Notifications.scheduleNotificationAsync({ content: { title: 'Terra Uncovered',
-    body: [events.count > 0 ? discoveries : '', events.error ? issue : ''].filter(Boolean).join(' '), sound: false },
-  trigger: Platform.OS === 'android' ? { channelId: channel } : null });
+  try {
+    if (Number(await getPreference(preference)) !== since) return;
+    const language = await getPreference('language');
+    const spanish = language === 'es' || (language !== 'en' && getLocales()[0]?.languageCode === 'es');
+    const discoveries = spanish ? `Nuevos descubrimientos · ${events.count}.` : `New discoveries · ${events.count}.`;
+    const issue = spanish ? 'El seguimiento necesita atención. Revisa su estado en la app.' : 'Tracking needs attention. Check its status in the app.';
+    // Un únic identificador manté agrupats els avisos lliurats pel sistema.
+    await Notifications.scheduleNotificationAsync({ identifier: notificationId, content: { title: 'Terra Uncovered',
+      body: [events.count > 0 ? discoveries : '', events.error ? issue : ''].filter(Boolean).join(' '), sound: false },
+    trigger: Platform.OS === 'android' ? { channelId: channel } : null });
+  } catch (failure) {
+    // Si el sistema rebutja l'avís, el següent lot pot tornar a provar els mateixos descobriments.
+    await write(async (transaction) => {
+      const result = await transaction.runAsync('UPDATE gps_runtime SET notice_at=? WHERE id=1 AND notice_at=?', events.previousNoticeAt, time);
+      if (result.changes) for (const id of events.ids) await transaction.runAsync('DELETE FROM gps_notices WHERE id=?', id);
+    });
+    throw failure;
+  }
 }

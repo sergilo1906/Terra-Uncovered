@@ -1,7 +1,11 @@
 // Comprova el contrast de lectura i els períodes que alimenten el gràfic.
 import { palette } from '../src/components/theme';
+import { experience } from '../src/i18n/experience';
+import { shareAtlasStyle } from '../src/maps/exportStyle';
+import { defaultFilters, mapPreferences } from '../src/maps/mapPreferences';
 import { periodRange } from '../src/utils/calendar';
 import { chartAreas, chartPeriods } from '../src/utils/chartPeriods';
+import { formatArea, formatDistance, formatKilometers } from '../src/utils/format';
 
 function luminance(color: string) {
   const [r, g, b] = [1, 3, 5].map((index) => Number.parseInt(color.slice(index, index + 2), 16) / 255)
@@ -12,9 +16,37 @@ function luminance(color: string) {
 test.each([
   [palette.cream, palette.coal], [palette.gold, palette.darkRaised], [palette.onDarkMuted, palette.coal],
   [palette.ink, palette.panel], [palette.muted, palette.panel], [palette.rust, palette.panel], [palette.cream, palette.rust],
+  [palette.onDarkMuted, palette.leather], [palette.olive, palette.coal], [palette.error, palette.panel],
 ])('keeps body-text contrast above 4.5:1 for %s on %s', (foreground, background) => {
   const two = [luminance(foreground), luminance(background)];
   expect((Math.max(...two) + 0.05) / (Math.min(...two) + 0.05)).toBeGreaterThanOrEqual(4.5);
+});
+
+test('offers the same four onboarding steps and navigation destinations in both languages', () => {
+  expect(Object.keys(experience.es).sort()).toEqual(Object.keys(experience.en).sort());
+  expect(experience.es.welcome).toHaveLength(4);
+  expect(experience.en.welcome).toHaveLength(4);
+  for (const key of ['map', 'discover', 'passport', 'progress'] as const) expect(experience.es[key]).not.toBe(experience.en[key]);
+});
+
+test('applies unit conversions only when formatting the stored values', () => {
+  expect(formatKilometers(1_609.344, 'en', 'imperial')).toBe('1 mi');
+  expect(formatArea(2_589_988.11, 'en', 'imperial')).toBe('1 mi²');
+  expect(formatDistance(1_200, 'es')).toBe('1,2 km');
+});
+
+test('keeps map visibility preferences separate from the default exploration mode', () => {
+  expect(mapPreferences('{invalid')).toEqual({ view: 'exploration', filters: defaultFilters });
+  expect(mapPreferences('{"view":"physical","filters":{"physical":false,"capitals":"false"}}')).toEqual({
+    view: 'physical', filters: { ...defaultFilters, physical: false },
+  });
+});
+
+test('a region postcard contains public boundaries only and uses an offline style', () => {
+  const style = shareAtlasStyle({ territory: [[[[1, 1], [2, 1], [2, 2], [1, 1]]]] });
+  expect(Object.keys(style.sources).sort()).toEqual(['ocean', 'visitedCountries', 'world']);
+  expect(JSON.stringify(style)).not.toMatch(/route|marker|glyphs|https:\/\//i);
+  expect(style.layers.some(({ id }) => id === 'stamp-ink')).toBe(true);
 });
 
 test('uses seven local days for the daily chart and groups a leap month without including March', () => {

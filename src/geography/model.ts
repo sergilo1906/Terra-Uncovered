@@ -50,6 +50,8 @@ export interface Territory extends Omit<TerritoryRow, 'detail'> {
     zones?: string[] | number;
     reference?: string | null;
     status?: string;
+    capital?: string | null;
+    type?: string;
   };
 }
 

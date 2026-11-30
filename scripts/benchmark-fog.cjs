@@ -20,14 +20,14 @@ require.extensions['.ts'] = (module, filename) => {
 };
 
 const { migrate } = require('../src/database/schema');
-const { readCellsForTile, readStrokePages } = require('../src/database/fogCells');
+const { readCellsForTile, readOverviewPoints, readStrokePages } = require('../src/database/fogCells');
 const { describeCell } = require('../src/exploration/footprint');
 const { exploreFix } = require('../src/exploration/engine');
 const { destination } = require('../src/exploration/sphere');
 const { EXPLORATION_RADIUS_METERS } = require('../src/exploration/config');
 const { composeBlockFog, composePhysicalFog, worldBounds } = require('../src/maps/fog');
 const { extendFogTile, hasFogDetail, readFogTiles } = require('../src/maps/fogTiles');
-const { fogPlan, spatialKey, tilesInBounds } = require('../src/utils/spatialTiles');
+const { childTiles, fogPlan, spatialKey, tilesInBounds } = require('../src/utils/spatialTiles');
 
 const center = { longitude: -15.43675, latitude: 28.12611 };
 const counts = [1_000, 10_000, 100_000, 1_000_000];
@@ -162,6 +162,18 @@ async function measureUpdates(strokes) {
   return { observations: elapsed.length, medianMs: percentile(elapsed, 0.50), p95Ms: percentile(elapsed, 0.95) };
 }
 
+async function measureOverview(db) {
+  const keys = fogPlan(worldBounds, 1).flatMap(childTiles).map(({ key }) => key);
+  const durations = [];
+  let places = 0;
+  for (let i = 0; i < repetitions; i++) {
+    const start = performance.now();
+    places = (await readOverviewPoints(db, keys)).length;
+    durations.push(performance.now() - start);
+  }
+  return { places, requestedTiles: keys.length, medianMs: percentile(durations, 0.5), p95Ms: percentile(durations, 0.95) };
+}
+
 function measureGps() {
   const samples = [];
   const elapsed = [];
@@ -197,13 +209,14 @@ async function main() {
     await migrate(db);
     const openMs = Number((performance.now() - opened).toFixed(2));
     const world = await measure(db, worldBounds, 1);
+    const overview = await measureOverview(db);
     const city = await measure(db, around(0.04, 0.045), 12);
     const street = await measure(db, around(0.009, 0.012), 15);
     const integrity = Object.values(sqlite.prepare('PRAGMA quick_check').get())[0];
     sqlite.close();
     if (globalThis.gc) globalThis.gc();
     results.push({
-      cells: count, sqliteBytes: fs.statSync(file).size, openMs, integrity, world, city, street,
+      cells: count, sqliteBytes: fs.statSync(file).size, openMs, integrity, world, overview, city, street,
       rssMiB: Math.round(process.memoryUsage().rss / 1024 / 1024),
     });
   }

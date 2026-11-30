@@ -16,7 +16,16 @@ ios/
 *.jks
 *.keystore
 *.apk
+*.aab
 *.ipa
+*.terra
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+credentials.json
+google-services.json
+GoogleService-Info.plist
 .geography-cache/
 __pycache__/
 .venv/

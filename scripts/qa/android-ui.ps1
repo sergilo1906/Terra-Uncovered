@@ -7,6 +7,8 @@ $AuditAvd = 'Terra_Uncovered_Audit_API_36'
 $AuditUiPath = '/sdcard/terra-audit-ui.xml'
 
 function Invoke-AuditAdb {
+    # ADB també escriu el progrés de les còpies al canal d'errors de PowerShell 5.
+    $ErrorActionPreference = 'Continue'
     & adb.exe -s $AuditSerial @args
     if ($LASTEXITCODE -ne 0) { throw "ADB ha fallat amb codi $LASTEXITCODE." }
 }
@@ -55,8 +57,13 @@ function Get-AuditLabels {
 
 function Wait-AuditLabel([string]$Pattern, [int]$Tries = 8) {
     for ($attempt = 0; $attempt -lt $Tries; $attempt++) {
-        $labels = Get-AuditLabels
-        if ($labels -match $Pattern) { return $labels }
+        try {
+            $labels = Get-AuditLabels
+            if ($labels -match $Pattern) { return $labels }
+        } catch {
+            if ($attempt -eq $Tries - 1) { throw }
+            # Un canvi de perfil o una finestra del sistema pot quedar uns segons sense arrel accessible.
+        }
         Start-Sleep -Milliseconds 500
     }
     throw "No s'ha trobat el text esperat: $Pattern"
@@ -96,11 +103,35 @@ function Audit-Gps([string]$Longitude, [string]$Latitude) {
     Invoke-AuditAdb emu geo fix $Longitude $Latitude | Out-Null
 }
 
+# La prova de rotació i pessic comparteix el mateix gest sintètic en tots els recorreguts.
+function Send-AuditMapGesture([string]$Output, [string]$Angle, [string]$Scale) {
+    $dex = Join-Path $Output 'classes.dex'
+    if (!(Test-Path -LiteralPath $dex)) {
+        $platform = Get-ChildItem (Join-Path $env:ANDROID_HOME 'platforms') -Directory |
+            Sort-Object Name -Descending | Select-Object -First 1
+        $buildTools = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Directory |
+            Sort-Object Name -Descending | Select-Object -First 1
+        & (Join-Path $env:JAVA_HOME 'bin/javac.exe') '-cp' (Join-Path $platform.FullName 'android.jar') '-d' $Output (Join-Path $PSScriptRoot 'AtlasGesture.java')
+        if ($LASTEXITCODE -ne 0) { throw 'No es pot compilar el gest de dos dits.' }
+        & (Join-Path $buildTools.FullName 'd8.bat') '--min-api' '29' '--output' $Output (Join-Path $Output 'AtlasGesture.class') | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'No es pot preparar el gest per a Android.' }
+    }
+    Invoke-AuditAdb push $dex /data/local/tmp/terra-atlas-gesture.dex | Out-Null
+    Invoke-AuditAdb shell 'CLASSPATH=/data/local/tmp/terra-atlas-gesture.dex app_process /system/bin AtlasGesture' 540 1000 $Angle $Scale
+    Start-Sleep -Milliseconds 800
+}
+
 function Save-AuditScreen([string]$Path) {
-    Invoke-AuditAdb shell screencap -p /sdcard/terra-audit.png
-    $previous = $ErrorActionPreference
-    try {
-        $ErrorActionPreference = 'Continue'
-        Invoke-AuditAdb pull /sdcard/terra-audit.png $Path 2>$null | Out-Null
-    } finally { $ErrorActionPreference = $previous }
+    # Una desconnexió breu d'ADB pot deixar la còpia a zero bytes.
+    for ($attempt = 0; $attempt -lt 3; $attempt++) {
+        try {
+            Invoke-AuditAdb shell screencap -p /sdcard/terra-audit.png
+            Invoke-AuditAdb pull /sdcard/terra-audit.png $Path 2>$null | Out-Null
+            if ((Get-Item -LiteralPath $Path).Length -eq 0) { throw 'La captura és buida.' }
+            return
+        } catch {
+            if ($attempt -eq 2) { throw }
+            Start-Sleep -Milliseconds 1500
+        }
+    }
 }

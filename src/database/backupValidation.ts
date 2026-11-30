@@ -6,7 +6,7 @@ import { currentSchemaVersion } from './schema';
 
 // El valor es desa a la capçalera SQLite. user_version continua identificant l'esquema.
 export const backupApplicationId = 0x54525241;
-const supportedBackupVersions = [6, 7, 8, 9, 10, currentSchemaVersion];
+const supportedBackupVersions = [6, 7, 8, 9, 10, 11, 12, currentSchemaVersion];
 
 export async function backupVersion(db: SQLiteDatabase) {
   const id = await db.getFirstAsync<{ application_id: number }>('PRAGMA application_id');

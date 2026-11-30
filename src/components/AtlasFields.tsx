@@ -2,19 +2,21 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { dimensions, foundation, palette, radius, space, typography } from './theme';
 
-export function AtlasChoices<T extends string>({ label, options, selected, onChange }: {
+export function AtlasChoices<T extends string>({ label, options, selected, onChange, disabled = false }: {
   label: string;
   options: readonly { value: T; label: string }[];
   selected: T;
   onChange: (value: T) => void;
+  disabled?: boolean;
 }) {
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={atlasFields.actions}>
       {options.map(({ value, label: text }) => {
         const active = selected === value;
         return (
-          <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: active }}
-            onPress={() => onChange(value)} style={({ pressed }) => [styles.choice, active && styles.selected, pressed && foundation.pressed]}>
+          <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: active, disabled }} disabled={disabled}
+            onPress={() => onChange(value)} style={({ pressed }) => [styles.choice, active && styles.selected,
+              pressed && foundation.pressed, disabled && foundation.disabled]}>
             <Text style={[styles.choiceLabel, active && styles.selectedLabel]}>{text}</Text>
           </Pressable>
         );

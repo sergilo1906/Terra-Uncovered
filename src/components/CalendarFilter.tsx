@@ -1,6 +1,6 @@
 // Comparteix els controls de calendari del diari i del mapa històric.
 import { Text, View } from 'react-native';
-import { useExploration } from '../services/ExplorationProvider';
+import { useAtlasSession } from '../services/ExplorationProvider';
 import type { StringKey } from '../i18n/strings';
 import { type Period, periodRange } from '../utils/calendar';
 import { formatPeriodRange } from '../utils/format';
@@ -17,7 +17,7 @@ export const periodLabels: [Period, StringKey][] = [
 export function CalendarFilter({ selection, change, now, label, allLabel }: {
   selection: CalendarSelection; change: (selection: CalendarSelection) => void; now: number; label: string; allLabel?: string;
 }) {
-  const { t, lang } = useExploration();
+  const { t, lang } = useAtlasSession();
   const { period, offset } = selection;
   const range = period === 'all' ? undefined : periodRange(period, now, offset);
   return <>

@@ -2,7 +2,7 @@
 import type { Position } from 'geojson';
 import { cellToLatLng, gridDisk, latLngToCell } from 'h3-js';
 import { EXPLORATION_RADIUS_METERS, FAST_GROUND_METERS, LEGACY_H3_RESOLUTION } from '../src/exploration/config';
-import { fogQueryPadding } from '../src/database/fogCells';
+import { fogQueryPadding, strokeTouchesTile } from '../src/database/fogCells';
 import { destination } from '../src/exploration/sphere';
 import { strokeKey, type SavedStroke } from '../src/exploration/territory';
 import { collection, composePhysicalFog, discoveriesInPeriod, featuresFor, type FogGeometry, initialFog, fogInRegion, worldBounds } from '../src/maps/fog';
@@ -30,6 +30,13 @@ function contains(fog: FogGeometry, longitude: number, latitude: number) {
 const center = { latitude: 28.12611, longitude: -15.43675 };
 const bounds = { west: -15.448, east: -15.42, north: 28.14, south: 28.12 };
 const first: SavedStroke = { from: null, to: center, radius: 40, tripId: 1, timestamp: 1 };
+
+test('invalidates the origin, middle and both sides of an antimeridian stroke', () => {
+  const stroke = { from: { latitude: 1, longitude: 179.999 }, to: { latitude: 1, longitude: -179.999 }, radius: 40 };
+  expect(strokeTouchesTile({ west: 179.998, east: 179.9992, south: .99, north: 1.01 }, stroke)).toBe(true);
+  expect(strokeTouchesTile({ west: -180, east: -179.99999, south: .99, north: 1.01 }, stroke)).toBe(true);
+  expect(strokeTouchesTile({ west: -150, east: -149, south: .99, north: 1.01 }, stroke)).toBe(false);
+});
 
 test('keeps the territory covered in a signal gap when rendering separate pages', async () => {
   const region = tilesInBounds({ west: center.longitude, east: center.longitude, north: center.latitude, south: center.latitude }, 12)[0];

@@ -6,6 +6,9 @@ import { readCellsForTile, readStrokePages } from '../src/database/fogCells';
 import { simulatedRoute } from '../src/development/simulationRoute';
 import { H3_RESOLUTION } from '../src/exploration/config';
 import { describeCell } from '../src/exploration/footprint';
+import { destination } from '../src/exploration/sphere';
+import { composePhysicalFog, containsTerrain } from '../src/maps/fog';
+import { extendFogTile, readFogTiles } from '../src/maps/fogTiles';
 import { explorationLevel } from '../src/services/achievements';
 import type { ExplorationScope, Fix } from '../src/types/exploration';
 import { spatialKey, tilesInBounds, type SpatialTile } from '../src/utils/spatialTiles';
@@ -28,8 +31,10 @@ jest.doMock('expo-sqlite', () => {
     return handle;
   };
   type MockArgs = import('node:sqlite').SQLInputValue[];
-  function adapter(handle: import('node:sqlite').DatabaseSync) {
+  function adapter(handle: import('node:sqlite').DatabaseSync, databasePath: string) {
     return {
+      databasePath,
+      handle,
       execAsync: async (sql: string) => handle.exec(sql),
       runAsync: async (sql: string, ...args: MockArgs) => {
         const result = handle.prepare(sql).run(...args);
@@ -41,7 +46,10 @@ jest.doMock('expo-sqlite', () => {
     };
   }
   return {
-    openDatabaseAsync: async (name: string) => adapter(open(name)),
+    openDatabaseAsync: async (name: string) => adapter(open(name), file(name)),
+    backupDatabaseAsync: async ({ sourceDatabase, destDatabase }: {
+      sourceDatabase: ReturnType<typeof adapter>; destDatabase: ReturnType<typeof adapter>;
+    }) => sqlite.backup(sourceDatabase.handle, destDatabase.databasePath),
     openFixture: open,
     writeFixture: (name: string, bytes: Uint8Array) => { names.add(name); fs.writeFileSync(file(name), bytes); },
     readFixture: (name: string) => fs.readFileSync(file(name)),
@@ -62,6 +70,14 @@ jest.doMock('../src/geography/catalog', () => ({
 }));
 jest.doMock('../src/geography/locate', () => ({
   locateTerritories: jest.fn(), invalidateGeographicLookup: () => undefined,
+}));
+jest.doMock('expo-notifications', () => ({
+  AndroidImportance: { LOW: 2 },
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(),
+  getPermissionsAsync: jest.fn(),
+  scheduleNotificationAsync: jest.fn(),
+  dismissNotificationAsync: jest.fn().mockResolvedValue(undefined),
 }));
 
 const { activeTrip, beginForegroundSegment, createTrip, eraseProgress, finishTrip, getFinishedTrip,
@@ -169,6 +185,72 @@ test('reads every fog stroke once across pages when expeditions share a tile and
   expect(pages.map(({ length }) => length)).toEqual([192, 9]);
   expect(pages.flat()).toEqual(Array.from({ length: 201 }, (_, index) => index + 1));
   expect(await storedStrokes(tile, timestamp)).toEqual([]);
+});
+
+test('loads a long stroke crossing a fog tile while skipping points outside it', async () => {
+  const { latitude, longitude } = position;
+  const tile = tilesInBounds({ north: latitude, south: latitude, east: longitude, west: longitude }, 14)[0];
+  const end = { latitude, longitude: tile.bounds.east + 0.0023 };
+  await database();
+  const sample = fixture.openFixture(names.real);
+  const insert = sample.prepare('INSERT INTO territory_strokes VALUES (?, 5000, ?, ?, 40, ?, ?, ?)');
+  insert.run(1, end.latitude, end.longitude, null, null, spatialKey(end));
+  insert.run(2, end.latitude, end.longitude, latitude, tile.bounds.east - 0.0001, spatialKey(end));
+  sample.close();
+  expect((await storedStrokes(tile)).map(({ tripId }) => tripId)).toEqual([2]);
+});
+
+test.each([[28.126, -15.436], [57.1, -7.5], [81.25, 179.999]])(
+  'keeps a 347 m ground stroke visible across tiles after reopening at %s, %s', async (latitude, longitude) => {
+    const originTile = tilesInBounds({ north: latitude, south: latitude, east: longitude, west: longitude }, 14)[0];
+    const from = { latitude, longitude: originTile.bounds.east - .00003 };
+    const to = destination(from, 347, Math.PI / 2);
+    const arriving = tilesInBounds({ north: to.latitude, south: to.latitude, east: to.longitude, west: to.longitude }, 14)[0];
+    expect(arriving.key).not.toBe(originTile.key);
+    const stroke = { from, to, tripId: 21, timestamp: 5_000, radius: 40 };
+    await database();
+    const raw = fixture.openFixture(names.real);
+    raw.prepare('INSERT INTO territory_strokes VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      stroke.tripId, stroke.timestamp, to.latitude, to.longitude, stroke.radius, from.latitude, from.longitude, spatialKey(to));
+    raw.close();
+
+    const { openDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');
+    const reopened = await openDatabaseAsync(names.real, { useNewConnection: true });
+    try {
+      const load = { legacy: async () => ({ ids: [], overflow: false }), strokes: (tile: SpatialTile) => readStrokePages(reopened, tile) };
+      const read = (tile: SpatialTile) => readFogTiles(tile, load, () => false, { splits: 0 }, new Set(), new Map());
+      const both = [...await read(originTile), ...await read(arriving)];
+      const fog = composePhysicalFog(both).fog.features.map(({ geometry }) => geometry.coordinates) as Parameters<typeof containsTerrain>[0];
+      expect(containsTerrain(fog, from.longitude, from.latitude)).toBe(false);
+      expect(containsTerrain(fog, to.longitude, to.latitude)).toBe(false);
+      expect(containsTerrain(fog, from.longitude, from.latitude + .007)).toBe(true);
+      const next = extendFogTile({ ...both[0], terrain: [], reveal: [], cost: 0 }, [stroke]);
+      expect(containsTerrain(next.terrain, from.longitude, from.latitude)).toBe(true);
+      expect(extendFogTile(next, [stroke]).reveal).toEqual([]);
+    } finally { await reopened.closeAsync(); }
+  });
+
+test('restores a real SQLite snapshot twice and rolls back if the final check fails', async () => {
+  const { openDatabaseAsync, backupDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');
+  const { restoreSnapshot } = require('../src/database/restore') as typeof import('../src/database/restore');
+  const imported = await openDatabaseAsync('phase18-import.sqlite');
+  const original = await openDatabaseAsync('phase18-current.sqlite');
+  const recovery = await openDatabaseAsync('phase18-recovery.sqlite');
+  try {
+    await imported.execAsync("CREATE TABLE history(id INTEGER PRIMARY KEY, record TEXT); INSERT INTO history VALUES (3,'imported')");
+    await original.execAsync("CREATE TABLE history(id INTEGER PRIMARY KEY, record TEXT); INSERT INTO history VALUES (1,'original')");
+    await backupDatabaseAsync({ sourceDatabase: original, destDatabase: recovery });
+    const rollback = () => backupDatabaseAsync({ sourceDatabase: recovery, destDatabase: original });
+    await expect(restoreSnapshot(imported, original, async () => { throw Error('simulated check failure'); }, rollback))
+      .rejects.toThrow('simulated check failure');
+    expect(await original.getAllAsync('SELECT * FROM history')).toEqual([{ id: 1, record: 'original' }]);
+    const verify = async () => { expect(await original.getFirstAsync('PRAGMA quick_check')).toEqual({ quick_check: 'ok' }); };
+    await restoreSnapshot(imported, original, verify, rollback);
+    await restoreSnapshot(imported, original, verify, rollback);
+    expect(await original.getAllAsync('SELECT * FROM history')).toEqual([{ id: 3, record: 'imported' }]);
+  } finally {
+    await Promise.all([imported.closeAsync(), original.closeAsync(), recovery.closeAsync()]);
+  }
 });
 
 test('isolates simulated data, and erases only the explicitly selected progress', async () => {
@@ -570,8 +652,16 @@ test('opens a v7 backup and migrates it without replacing progress or inventing 
     expect(await backupVersion(old)).toBe(7);
     await expect(validateBackup(old, sample)).resolves.toBeUndefined();
     await old.execAsync('PRAGMA query_only = OFF; PRAGMA trusted_schema = ON');
-    await migrate(old);
+    await migrate(old, 11);
     expect(await backupVersion(old)).toBe(11);
+    await migrate(old, 12);
+    expect(await backupVersion(old)).toBe(12);
+    expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'cells_overview_tile'"))
+      .toEqual({ name: 'cells_overview_tile' });
+    await migrate(old);
+    expect(await backupVersion(old)).toBe(13);
+    expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'unlock_lines_date'"))
+      .toEqual({ name: 'unlock_lines_date' });
     expect(await old.getAllAsync('SELECT trip_id, timestamp FROM route_points')).toEqual([{ trip_id: 12, timestamp: 2000 }]);
     expect(await old.getAllAsync('SELECT * FROM preferences')).toEqual([{ key: 'language', value: 'es' }]);
     expect(await old.getAllAsync('SELECT * FROM geography_visits')).toEqual([]);
@@ -672,6 +762,65 @@ test('keeps GPS progress when a territorial pack is missing and replays the same
   ]);
 });
 
+test('preserves the itinerary from Ireland to the USA while US territory evidence waits for its catalog', async () => {
+  const { replayCountry, resolveNewTerritories, pendingCatalogs } = jest.requireActual<typeof import('../src/database/territoryQueue')>('../src/database/territoryQueue');
+  const lookup = jest.requireMock('../src/geography/locate').locateTerritories;
+  const found = { ambiguousKinds: [], territories: [] };
+  const home = { id: 'country:IRL', country: 'IRL' };
+  const destination = { id: 'country:USA', country: 'USA' };
+  const trip = await createTrip('foreground');
+  const start = (await activeTrip())!.startedAt;
+  const first = { latitude: 51.898, longitude: -8.473, accuracy: 5, timestamp: start + 10 };
+  const second = { latitude: 37.775, longitude: -122.419, accuracy: 5, timestamp: start + 11 * 3_600_000 };
+  lookup.mockImplementation(async ({ longitude }: { longitude: number }) => longitude > -10
+    ? { ...found, status: 'confirmed', country: home, territories: [{ id: 'region:IRL:CORK' }] }
+    : { ...found, status: 'missing-detail', country: destination });
+  try {
+    await recordFixes([first, { ...first, latitude: 51.8982, timestamp: first.timestamp + 20_000 }], 'foreground', trip);
+    const overseas = await recordFixes([second, { ...second, latitude: 37.7752, timestamp: second.timestamp + 20_000 }], 'foreground', trip);
+    expect(overseas?.strokes[0].from).toBeNull();
+    await resolveNewTerritories({ drain: true });
+    expect(await pendingCatalogs()).toEqual([{ country: 'USA', points: 2 }]);
+    const db = await database();
+    const physical = await getStats();
+    const route = await db.getAllAsync('SELECT timestamp,segment FROM route_points ORDER BY timestamp');
+    expect(route).toHaveLength(4);
+    expect(physical.meters).toBeGreaterThan(40);
+    expect(physical.meters).toBeLessThan(50);
+    expect(await db.getAllAsync('SELECT territory_id FROM geography_visits ORDER BY territory_id')).toEqual([
+      { territory_id: 'country:IRL' }, { territory_id: 'country:USA' }, { territory_id: 'region:IRL:CORK' },
+    ]);
+    lookup.mockResolvedValue({ ...found, status: 'confirmed', country: destination, territories: [{ id: 'region:USA:CA' }] });
+    await replayCountry('USA');
+    await replayCountry('USA');
+    expect(await pendingCatalogs()).toEqual([]);
+    expect(await db.getAllAsync("SELECT first_seen_at,last_seen_at FROM geography_visits WHERE territory_id='region:USA:CA'"))
+      .toEqual([{ first_seen_at: second.timestamp, last_seen_at: second.timestamp + 20_000 }]);
+    expect(await db.getAllAsync('SELECT timestamp,segment FROM route_points ORDER BY timestamp')).toEqual(route);
+    expect(await getStats()).toEqual(physical);
+  } finally { lookup.mockReset(); }
+});
+
+test('rolls back every step of a failed legacy migration and succeeds after the obstacle is removed', async () => {
+  const { openDatabaseAsync } = jest.requireMock('expo-sqlite') as typeof import('expo-sqlite');
+  const { migrate, currentSchemaVersion } = jest.requireActual<typeof import('../src/database/schema')>('../src/database/schema');
+  const db = await openDatabaseAsync('migration-rollback.sqlite');
+  try {
+    await migrate(db, 7);
+    await db.runAsync('INSERT INTO cells(id,latitude,longitude,area,tile_key) VALUES(?,?,?,?,?)',
+      cell.id, cell.latitude, cell.longitude, cell.area, spatialKey(cell));
+    await db.execAsync('CREATE TABLE poi_evidence (id INTEGER)');
+    await expect(migrate(db)).rejects.toThrow();
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 7 });
+    expect(await db.getFirstAsync("SELECT name FROM sqlite_master WHERE name='geography_pending'")).toBeNull();
+    expect(await db.getAllAsync('SELECT id,area FROM cells')).toEqual([{ id: cell.id, area: cell.area }]);
+    await db.execAsync('DROP TABLE poi_evidence');
+    await migrate(db);
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: currentSchemaVersion });
+    expect(await db.getAllAsync('SELECT id,area FROM cells')).toEqual([{ id: cell.id, area: cell.area }]);
+  } finally { await db.closeAsync(); }
+});
+
 test('recognizes a corrupt database file without changing its contents', async () => {
   const { openDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');
   const { migrate } = require('../src/database/schema') as typeof import('../src/database/schema');
@@ -743,7 +892,11 @@ test('auto capture starts on evidence, closes after prolonged rest and resumes w
     const departure = { ...last, longitude: last.longitude + .0002, speed: 1.4, timestamp: last.timestamp + 8_000 };
     await queueGpsFixes([departure], 'background', departure.timestamp, undefined, 'simulation');
     await processGpsPage('simulation');
-    expect(await activeTrip('simulation')).toMatchObject({ automatic: 1, startedAt: last.timestamp });
+    expect(await activeTrip('simulation')).toBeNull();
+    const underway = { ...departure, longitude: departure.longitude + .0002, timestamp: departure.timestamp + 8_000 };
+    await queueGpsFixes([underway], 'background', underway.timestamp, undefined, 'simulation');
+    await processGpsPage('simulation');
+    expect(await activeTrip('simulation')).toMatchObject({ automatic: 1, startedAt: departure.timestamp });
     const before = await getStats('simulation');
     await setGpsPaused(true, 'simulation');
     expect(await queueGpsFixes([{ ...departure, timestamp: departure.timestamp + 5_000 }], 'background', departure.timestamp + 5_000,
@@ -751,6 +904,42 @@ test('auto capture starts on evidence, closes after prolonged rest and resumes w
     expect(await getStats('simulation')).toEqual(before);
     expect((await gpsSnapshot('real')).automatic).toBe(false);
   } finally { await setAutomaticCapture(false, 'simulation'); }
+});
+
+test('finishing a diary entry keeps automatic capture active and lets the queue recover first', async () => {
+  const { finishWithAutomaticCapture, gpsSnapshot, processGpsPage, queueGpsFixes, setAutomaticCapture } =
+    require('../src/database/gpsInbox') as typeof import('../src/database/gpsInbox');
+  const { readOverviewPoints, readOverviewSegments } = require('../src/database/fogCells') as typeof import('../src/database/fogCells');
+  const { spatialKey } = require('../src/utils/spatialTiles') as typeof import('../src/utils/spatialTiles');
+  const scope = 'simulation';
+  await setAutomaticCapture(true, scope);
+  const start = (await gpsSnapshot(scope)).enabled_at + 10;
+  await queueGpsFixes([{ ...position, timestamp: start }], 'background', start, undefined, scope);
+  await processGpsPage(scope);
+  const trip = (await activeTrip(scope))!;
+  const last = { ...position, timestamp: start + 5_000 };
+  await queueGpsFixes([last], 'background', last.timestamp, undefined, scope);
+  expect(await finishWithAutomaticCapture(trip.id, scope)).toBe(false);
+  await processGpsPage(scope);
+  expect(await finishWithAutomaticCapture(trip.id, scope)).toBe(true);
+  expect(await gpsSnapshot(scope)).toMatchObject({ automatic: true, paused: 0, pending: 0 });
+  const samples = [1, 2, 3].map((i) => ({ ...position, timestamp: last.timestamp + 6_000 * i, speed: 0 }));
+  await queueGpsFixes(samples, 'background', samples.at(-1)!.timestamp, undefined, scope);
+  await processGpsPage(scope);
+  expect(await activeTrip(scope)).toBeNull();
+  const db = await database(scope);
+  const prefix = spatialKey(position).slice(0, 3);
+  expect(await readOverviewPoints(db, [prefix])).toHaveLength(1);
+  expect(await readOverviewPoints(db, [prefix], start)).toEqual([]);
+  expect(await readOverviewPoints(db, [prefix], undefined, start + 10)).toEqual([]);
+  const walking = [1, 2, 3].map((i) => ({ ...position, longitude: position.longitude + .0002 * i,
+    timestamp: samples.at(-1)!.timestamp + 8_000 * i, speed: 1.6 }));
+  await queueGpsFixes(walking.reverse(), 'background', walking[0].timestamp, undefined, scope);
+  await processGpsPage(scope);
+  expect(await activeTrip(scope)).toMatchObject({ automatic: 1 });
+  expect((await readOverviewSegments(db, [prefix])).length).toBeGreaterThan(0);
+  expect(await readOverviewSegments(db, [prefix], start)).toEqual([]);
+  expect(await queueGpsFixes(walking, 'background', walking[0].timestamp, undefined, scope)).toBe(false);
 });
 
 test('automatically records a simulated half-hour walk without loading the historical samples', async () => {
@@ -860,4 +1049,42 @@ test('preserves data on a real SQLite full-disk failure and refuses a future sch
     await expect(migrate(db)).rejects.toMatchObject({ failure: 'databaseNewer' });
     expect(await db.getAllAsync('SELECT text FROM saved')).toEqual([{ text: 'original' }]);
   } finally { await db.closeAsync(); }
+});
+
+test('groups local discovery notifications, retries a failed delivery and respects the system permission', async () => {
+  const notices = jest.requireActual<typeof import('../src/location/gpsNotices')>('../src/location/gpsNotices');
+  const native = jest.requireMock('expo-notifications') as {
+    getPermissionsAsync: jest.Mock;
+    scheduleNotificationAsync: jest.Mock;
+    dismissNotificationAsync: jest.Mock;
+  };
+  const db = await database();
+  await db.execAsync(`
+    INSERT OR REPLACE INTO preferences VALUES ('localGpsNoticesSince','1'),('language','en');
+    INSERT INTO poi_visits VALUES ('poi:QA:capital','Capital','Capital','capital',2,2,0,1,'[]',1),
+      ('poi:QA:landmark','Landmark','Lugar','monument',2,2,0,1,'[]',1);
+    INSERT INTO poi_events VALUES ('poi:QA:capital',2,0),('poi:QA:landmark',2,0);
+    INSERT INTO unlock_awards VALUES ('region:QA:A','region','Region','Region',2,'traveler',1,1,'{}',0),
+      ('zone:QA:A','zone','Zone','Zona',2,'explorer',1,1,'{}',0),
+      ('country:QA','country','Country','País',2,'all-zones',1,1,'{}',0);
+  `);
+  native.getPermissionsAsync.mockResolvedValue({ granted: false });
+  expect(await notices.gpsNoticesEnabled()).toBe(false);
+  await notices.sendGpsNotice();
+  expect(native.scheduleNotificationAsync).not.toHaveBeenCalled();
+
+  native.getPermissionsAsync.mockResolvedValue({ granted: true });
+  native.scheduleNotificationAsync.mockRejectedValueOnce(new Error('Temporary notification failure'));
+  await expect(notices.sendGpsNotice()).rejects.toThrow('Temporary notification failure');
+  expect(await db.getAllAsync('SELECT id FROM gps_notices')).toEqual([]);
+  native.scheduleNotificationAsync.mockClear().mockResolvedValue('terra-uncovered-exploration');
+  await Promise.all([notices.sendGpsNotice(), notices.sendGpsNotice()]);
+  expect(native.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+  expect(native.scheduleNotificationAsync).toHaveBeenCalledWith(expect.objectContaining({
+    identifier: 'terra-uncovered-exploration', content: { title: 'Terra Uncovered', body: 'New discoveries · 5.', sound: false },
+  }));
+  expect(await db.getFirstAsync('SELECT count(*) AS count FROM gps_notices')).toEqual({ count: 5 });
+  await notices.enableGpsNotices(false);
+  expect(native.dismissNotificationAsync).toHaveBeenCalledWith('terra-uncovered-exploration');
+  expect(await notices.gpsNoticesEnabled()).toBe(false);
 });

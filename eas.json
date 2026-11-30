@@ -2,11 +2,20 @@
   "cli": { "appVersionSource": "local" },
   "build": {
     "development": { "developmentClient": true, "distribution": "internal" },
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
-    "production": { "distribution": "store", "android": { "buildType": "app-bundle" } },
+    "preview": {
+      "distribution": "internal",
+      "env": { "TERRA_STANDALONE": "1", "TERRA_BETA": "1" },
+      "android": { "buildType": "apk" }
+    },
+    "production": {
+      "extends": "preview",
+      "distribution": "store",
+      "env": { "TERRA_STANDALONE": "1", "TERRA_BETA": "0" },
+      "android": { "buildType": "app-bundle" }
+    },
     "android-apk": { "extends": "preview", "android": { "buildType": "apk" } },
     "ios-device": { "extends": "preview" },
-    "ios-simulator": { "distribution": "internal", "ios": { "simulator": true } }
+    "ios-simulator": { "extends": "preview", "ios": { "simulator": true } }
   },
   "submit": {
     "production": {}

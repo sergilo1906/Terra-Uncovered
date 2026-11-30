@@ -47,8 +47,8 @@ test('keeps only country outlines and local sources in the private postcard', ()
   const places = placesAt({ latitude: 40.401972, longitude: -3.685297 }, true);
   expect(places).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'region' })]));
   const country = places.find(({ kind }) => kind === 'country')!;
-  const style = shareAtlasStyle({ countries: places });
-  expect(style).toEqual(shareAtlasStyle({ countries: [country] }));
+  const style = shareAtlasStyle({ territory: [], legacyCountries: places });
+  expect(style).toEqual(shareAtlasStyle({ territory: [], legacyCountries: [country] }));
   expect(Object.keys(style.sources)).toEqual(['world', 'ocean', 'visitedCountries']);
   expect(style.glyphs).toBeUndefined();
   expect(style.layers.some(({ type }) => type === 'symbol')).toBe(false);

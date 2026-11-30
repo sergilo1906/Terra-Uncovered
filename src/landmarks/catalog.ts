@@ -104,6 +104,31 @@ export async function getLandmark(id: string, country?: string) {
   return (country ? await readPublicCatalog(country, query, 'landmarks') : null) ?? readPublicCatalog('world', query, 'landmarks');
 }
 
+export function searchLandmarks(term: string, code = 'world') {
+  const word = `%${term.trim().replace(/[\\%_]/g, '')}%`;
+  return readPublicCatalog(code, (db) => db.getAllAsync<LandmarkRow>(`SELECT * FROM places
+    WHERE en LIKE ? OR es LIKE ? OR name LIKE ?
+    ORDER BY CASE WHEN dwell>0 THEN 0 ELSE 1 END,score DESC,id LIMIT 16`, word, word, word), 'landmarks');
+}
+
+export function nationalCapitals() {
+  return readPublicCatalog('world', (db) => db.getAllAsync<LandmarkRow>(`SELECT p.* FROM places p
+    WHERE p.icon='capital' AND EXISTS(SELECT 1 FROM json_each(p.detail,'$.roles') role
+      WHERE role.key='country:'||p.country AND json_extract(role.value,'$.type')='national')
+    ORDER BY p.country,p.en,p.id`), 'landmarks');
+}
+
+export function visitableCastles(code: string) {
+  return readPublicCatalog(code, (db) => db.getAllAsync<LandmarkRow>(`SELECT * FROM places
+    WHERE country=? AND icon='castle' AND dwell>0 AND access IN ('public','exterior') ORDER BY score DESC,id`, code), 'landmarks');
+}
+
+export async function landmarkObjectives(place: LandmarkRow) {
+  const query = (db: SQLiteDatabase) => db.getAllAsync<{ territory: string }>(`SELECT territory FROM targets
+    WHERE place=? AND eligible=1 ORDER BY CASE WHEN territory LIKE 'country:%' THEN 1 ELSE 0 END,territory LIMIT 12`, place.id);
+  return await readPublicCatalog(place.country, query, 'landmarks') ?? await readPublicCatalog('world', query, 'landmarks') ?? [];
+}
+
 export async function territoryLandmarks(code: string, territory: string) {
   const query = async (db: SQLiteDatabase) => {
     const rule = await db.getFirstAsync<{ minimum: number; subdivisions: number; available: number }>(

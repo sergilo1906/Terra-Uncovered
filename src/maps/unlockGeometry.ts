@@ -199,7 +199,7 @@ export async function atlasFrontiers(center: Coordinate, zoom: number, codes: Re
 }
 
 // La suma usa la superfície de cada cel·la. L'assignació prop d'una frontera és aproximada.
-async function territoryOutline(id: string) {
+export async function territoryOutline(id: string) {
   const [kind, country] = id.split(':');
   const code = kind === 'country' || kind === 'zone' ? 'world' : country;
   const [preview] = await readPreviews(code, [id]) ?? [];

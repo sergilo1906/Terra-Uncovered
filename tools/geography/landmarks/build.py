@@ -161,7 +161,9 @@ def build(args):
     country_rows = {item["id"].split(":")[-1]: item for item in geography["countries"]}
     iso = source_codes(files["country-info"], country_rows)
     generator = ("build.py", "data.py", "export.py", "selection.py")
-    signature = fingerprint(sources, rules, read_config(CURATED),
+    reviewed = read_config(CURATED)
+    previous = read_config(args.output / "manifest.json") if args.update else None
+    signature = fingerprint(sources, rules, reviewed,
                             [sha256(Path(__file__).with_name(name)) for name in generator])
     args.output.mkdir(parents=True, exist_ok=True)
     candidates, extraction = extract_candidates(files["geonames"], iso, signature, args.cache, rules)
@@ -201,6 +203,12 @@ def build(args):
                     rejected += 1
                     continue
                 place.relations = (local.at(place.point) if local else set()) | {national}
+                # Conservem la clau i el punt de GeoNames. La revisió només acredita l'entorn públic.
+                if place.id.startswith("poi:GN"):
+                    review = reviewed.get(place.id.removeprefix("poi:"))
+                    if review and review["country"] == code:
+                        place.access, place.radius = review["access"], review["radius"]
+                        place.sources.append({"key": "review", "url": review["review"]})
                 if args.territory and args.territory not in place.relations:
                     continue
                 valid.append(place)
@@ -213,6 +221,17 @@ def build(args):
         metadata[code] = manifest_entry(path)
         paths.append(path)
         print(f'{code}: {summary.get("sites",0)} llocs, {summary.get("nationalCapitals",0)} capitals, {time.perf_counter() - stage:.2f} s', flush=True)
+    if previous:
+        # Els altres països conserven exactament els fitxers que ja es poden descarregar.
+        for code in sorted(previous["packs"].keys() - metadata.keys()):
+            path = args.output / f"{code}.db"
+            entry = previous["packs"][code]
+            if manifest_entry(path) != entry:
+                raise ValueError(f"El paquet existent ha canviat: {code}")
+            metadata[code] = entry
+            results[code] = previous["countries"][code]
+            paths.append(path)
+        paths.sort()
     save_world(args.output / "world.db", rules["version"], signature, paths)
     summary = Counter()
     for values in results.values():
@@ -246,11 +265,14 @@ def main():
     parser.add_argument("--mobile", type=Path)
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--countries", nargs="+", metavar="ISO")
+    parser.add_argument("--update", action="store_true", help="Regenera només els països indicats dins una còpia del catàleg complet.")
     parser.add_argument("--territory", help="Clau estable de la ciutat, regió o zona que vols exportar.")
     args = parser.parse_args()
     if args.territory:
         args.countries = [args.territory.split(":")[1]]
-    if args.mobile and (args.countries or args.territory):
+    if args.update and (not args.countries or args.territory):
+        parser.error("--update requereix --countries i un manifest previ.")
+    if args.mobile and (args.countries or args.territory) and not args.update:
         parser.error("Els recursos de l'aplicació requereixen un catàleg mundial.")
     if args.command == "download":
         for key, entry in read_config(SOURCES).items():

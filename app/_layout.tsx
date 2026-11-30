@@ -1,6 +1,7 @@
 // Obre l'aplicació quan la base de dades està preparada i protegeix les pestanyes fins a la benvinguda.
 import { getLocales } from 'expo-localization';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FieldFeedback } from '../src/components/FieldFeedback';
@@ -8,19 +9,28 @@ import { palette, space, typography } from '../src/components/theme';
 import { useReducedMotion } from '../src/components/useReducedMotion';
 import { Action, Startup } from '../src/components/ui';
 import { translations } from '../src/i18n/strings';
-import { ExplorationProvider, useExploration } from '../src/services/ExplorationProvider';
+import { ExplorationProvider, useAtlasSession } from '../src/services/ExplorationProvider';
+
+// Conservem el fons natiu fins que React pot mostrar la pantalla d'inici, encara que SQLite trigui.
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+let splashVisible = true;
+function showAtlas() {
+  if (!splashVisible) return;
+  splashVisible = false;
+  SplashScreen.hide();
+}
 
 // La pantalla de recuperació no mostra l'excepció ni dades que puguin sortir als registres.
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   const t = translations[getLocales()[0]?.languageCode === 'es' ? 'es' : 'en'];
-  return <View style={styles.recovery}>
+  return <View style={styles.recovery} onLayout={showAtlas}>
     <Text accessibilityRole="alert" style={typography.bodyLight}>{t.unexpectedError}</Text>
     <Action label={t.retry} onPress={() => { void retry(); }} />
   </View>;
 }
 
 function Routes() {
-  const { ready, welcomed } = useExploration();
+  const { ready, welcomed } = useAtlasSession();
   const reduced = useReducedMotion();
   return ready
     ? <FieldFeedback><Stack screenOptions={{ headerShown: false, animation: reduced ? 'none' : 'fade', contentStyle: { backgroundColor: palette.coal } }}>
@@ -28,7 +38,9 @@ function Routes() {
       <Stack.Protected guard={welcomed}>
         <Stack.Screen name="(field)" />
         <Stack.Screen name="settings" />
-        <Stack.Screen name="passport" />
+        <Stack.Screen name="journal" />
+        <Stack.Screen name="achievements" />
+        <Stack.Screen name="stats" />
         <Stack.Screen name="history" />
         <Stack.Screen name="places" />
         <Stack.Screen name="territories" />
@@ -43,7 +55,7 @@ function Routes() {
 
 export default function RootLayout() {
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={styles.root} onLayout={showAtlas}>
       <ExplorationProvider>
         <StatusBar barStyle="light-content" />
         <Routes />
@@ -53,5 +65,6 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: palette.coal },
   recovery: { flex: 1, justifyContent: 'center', gap: space.lg, padding: space.xl, backgroundColor: palette.coal },
 });

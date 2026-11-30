@@ -8,7 +8,7 @@ import { clearMapCache, mapCacheBytes, mapCacheLimit } from '../maps/mapCache';
 import { useExploration } from '../services/ExplorationProvider';
 import { formatNumber } from '../utils/format';
 
-export function MapCacheSettings() {
+export function MapCacheSettings({ onCleared }: { onCleared?: () => void }) {
   const { t, lang } = useExploration();
   const [bytes, setBytes] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -16,10 +16,13 @@ export function MapCacheSettings() {
   const refresh = useCallback(async (clear = false) => {
     setBusy(true);
     setFailed(false);
-    try { setBytes(await (clear ? clearMapCache() : mapCacheBytes())); }
+    try {
+      setBytes(await (clear ? clearMapCache() : mapCacheBytes()));
+      if (clear) onCleared?.();
+    }
     catch { setFailed(true); }
     finally { setBusy(false); }
-  }, []);
+  }, [onCleared]);
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
   return <Panel>
     <Text style={typography.eyebrow}>{t.mapCache}</Text>

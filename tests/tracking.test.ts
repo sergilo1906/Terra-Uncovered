@@ -50,6 +50,18 @@ test('discards a high-altitude flight while keeping a similarly fast ground samp
   expect(physicalFixes(locations, 'background', now).map(({ altitude }) => altitude)).toEqual([320]);
 });
 
+test('orders delayed native batches, ignores duplicates and rejects orphaned old readings', () => {
+  const now = 500_000;
+  const fix = (age: number) => ({ timestamp: now - age,
+    coords: { latitude: 28, longitude: -15, accuracy: 6 } } as Location.LocationObject);
+  const fixes = [fix(80_000), fix(120_000), fix(140_000), fix(100_000), fix(100_000), fix(280_000)];
+  expect(physicalFixes(fixes, 'background', now).map(({ timestamp }) => now - timestamp)).toEqual([140_000, 120_000, 100_000, 80_000]);
+  expect(physicalFixes([fix(120_000)], 'background', now)).toEqual([]);
+  for (const power of ['high', 'balanced', 'saving'] as const) {
+    expect(nativeCadence('background', power, 'resting').timeInterval).toBeLessThan(27_000);
+  }
+});
+
 beforeEach(() => {
   jest.resetAllMocks();
   jest.mocked(saveGpsIssue).mockResolvedValue({ changes: 1, lastInsertRowId: 0 });
@@ -177,6 +189,8 @@ test('tracking diagnostics distinguish a recent fix from a pending or stale nati
     last_received: 1000, error: null, accuracy: 5, idle_since: null, paused: 0, pending: 0,
     motion: { mode: 'normal' }, profile: 'background', power: 'balanced', automatic: true };
   expect(trackingState(snapshot, true, false, 2_000)).toBe('recent');
+  expect(trackingState({ ...snapshot, idle_since: 1_500 }, true, false, 2_000)).toBe('idle');
+  expect(trackingState({ ...snapshot, motion: { mode: 'resting' } }, true, false, 2_000)).toBe('low');
   expect(trackingState(snapshot, true, false, 80_000)).toBe('stopped');
   expect(trackingState({ ...snapshot, pending: 12 }, true, false, 80_000)).toBe('pending');
   expect(trackingState({ ...snapshot, error: 'backgroundDenied' }, true, false, 2_000)).toBe('permission');

@@ -73,7 +73,12 @@ export function observeMotion(state: MotionState, fix: Sample): MotionState {
 }
 
 export function nativeCadence(profile: TrackingProfile, power: GpsPower, motion: Motion) {
-  if (motion === 'resting') return { distanceInterval: 0, timeInterval: power === 'high' ? 5_000 : 8_000 };
+  // El ritme sol·licitat queda sota el límit admès entre dues mostres de permanència (27 s).
+  if (motion === 'resting') {
+    const interval = power === 'high' ? 12_000 : power === 'saving' ? 20_000 : 16_000;
+    return { distanceInterval: 0, timeInterval: interval,
+      ...(profile === 'foreground' ? {} : { deferredUpdatesDistance: 0, deferredUpdatesInterval: interval }) };
+  }
   if (motion === 'fast') return power === 'saving' ? { distanceInterval: 8, timeInterval: 1_700 } : fastCadence;
   if (power === 'high') return { distanceInterval: 0, timeInterval: 1_500 };
   if (power === 'saving') return { distanceInterval: 0, timeInterval: 4_500, deferredUpdatesDistance: 0, deferredUpdatesInterval: 10_000 };

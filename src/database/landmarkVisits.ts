@@ -5,6 +5,7 @@ import { locateTerritories } from '../geography/locate';
 import { type LandmarkRow, landmarkEvidence, landmarkInfo } from '../landmarks/catalog';
 import { placeSampling } from '../landmarks/rules';
 import { canConfirmVisit, nextCandidate, type VisitCandidate } from '../landmarks/visit';
+import { canRecordBeta, recordBetaBatch } from '../services/betaMetrics';
 import type { ExplorationScope, Fix } from '../types/exploration';
 import { createCatalogQueue } from './catalogQueue';
 import { database, write } from './database';
@@ -58,6 +59,7 @@ async function saveSample(db: SQLiteDatabase, point: Sample, result: Observed, c
   point.trip, point.timestamp - placeSampling.toleratedGapMs, ...ids);
   const previous = new Map(queried.map((row) => [row.place, row]));
   let changed = false;
+  let firstLandmarks = 0;
   for (const id of new Set([...ids, ...previous.keys()])) {
     const area = result.nearby.get(id);
     const before = previous.get(id);
@@ -69,6 +71,7 @@ async function saveSample(db: SQLiteDatabase, point: Sample, result: Observed, c
       const visit = await previousVisit(db, id);
       if (canConfirmVisit(candidate, area.place.dwell, visit?.last_at)) {
         await confirm(db, area.place, candidate, visit);
+        if (!visit && area.place.category !== 'city') firstLandmarks++;
         candidate.counted = 1;
         changed = true;
       }
@@ -88,7 +91,7 @@ async function saveSample(db: SQLiteDatabase, point: Sample, result: Observed, c
       EXISTS (SELECT 1 FROM trips WHERE id=? AND ended_at IS NOT NULL) AND
       NOT EXISTS (SELECT 1 FROM poi_evidence WHERE trip_id=?)`, point.trip, point.trip, point.trip);
   }
-  return changed;
+  return { changed, firstLandmarks };
 }
 
 async function resolveBatch(country?: string, scope: ExplorationScope = 'real') {
@@ -107,12 +110,20 @@ async function resolveBatch(country?: string, scope: ExplorationScope = 'real') 
     resolved.push({ point, observed, owner });
   }
   if (resolved.length) {
-    const changed = await write(async (db) => {
+    const measure = scope === 'real' && canRecordBeta();
+    const { changed, discoveries } = await write(async (db) => {
       let changed = false;
-      for (const { point, observed, owner } of resolved) changed = (await saveSample(db, point, observed, owner) ?? false) || changed;
-      return changed;
+      const discoveries: { at: number; count: number }[] = [];
+      for (const { point, observed, owner } of resolved) {
+        const saved = await saveSample(db, point, observed, owner);
+        if (!saved) continue;
+        changed ||= saved.changed;
+        if (measure && saved.firstLandmarks) discoveries.push({ at: point.timestamp, count: saved.firstLandmarks });
+      }
+      return { changed, discoveries };
     }, scope);
     if (changed) for (const listener of listeners) listener();
+    if (discoveries.length) await recordBetaBatch(discoveries.map(({ at, count }) => ({ at, counts: { landmarks: count } })));
   }
   return resolved.length === batchSize;
 }
@@ -120,8 +131,8 @@ async function resolveBatch(country?: string, scope: ExplorationScope = 'real') 
 export const resolveLandmarkSamples = createCatalogQueue(resolveBatch);
 export const resolveSimulatedLandmarkSamples = createCatalogQueue((country) => resolveBatch(country, 'simulation'));
 
-export function replayLandmarkCountry(code: string) {
-  return resolveLandmarkSamples({ country: code, drain: true });
+export function replayLandmarkCountry(code: string, drain = true) {
+  return resolveLandmarkSamples({ country: code, drain });
 }
 
 export async function pendingLandmarkCatalogs() {

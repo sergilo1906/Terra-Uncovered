@@ -1,158 +1,297 @@
-// Prepara còpies xifrades i comprova les importacions en un directori temporal aïllat.
+// Prepara una còpia xifrada i restaura el progrés només després de validar-lo en SQLite.
+import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { getDocumentAsync } from 'expo-document-picker';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
-import { backupDatabaseAsync, openDatabaseAsync } from 'expo-sqlite';
+import { backupDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { Platform } from 'react-native';
 import { backupApplicationId, backupVersion, validateBackup } from '../database/backupValidation';
 import { database, queueDatabaseUse } from '../database/database';
-import { LocalDataError } from '../database/failures';
+import { LocalDataError, localDataFailure } from '../database/failures';
 import { currentSchemaVersion, migrate } from '../database/schema';
+import { restoreSnapshot } from '../database/restore';
 import { decryptBackup, encryptedHeaderBytes, encryptedPayloadSize, encryptedSize, encryptBackup, hasEncryptedHeader,
   maximumBackupBytes, newRecoveryKey } from './backupCipher';
 
-const staging = new Directory(Paths.cache, 'terra-uncovered-export');
-const restoreFolder = 'terra-uncovered-restore';
-const sqliteHeader = 'SQLite format 3\0';
+const temporary = new Directory(Paths.cache, 'terra-backup-work');
+const recovery = new Directory(Paths.document, 'terra-recovery');
 const reserveBytes = 16 * 1024 * 1024;
+const sqliteHeader = 'SQLite format 3\0';
+let backupInUse = false;
 export type RequestBackupKey = (key?: string) => Promise<string | null>;
+export type BackupSummary = { version: number; cells: number; trips: number; markers: number; photos: number; awards: number; area: number };
 
 export function removeTemporaryBackups() {
-  if (staging.exists) staging.delete();
-  const restore = new Directory(Paths.cache, restoreFolder);
-  if (restore.exists) restore.delete();
-  for (const entry of Paths.cache.list()) {
-    if (entry instanceof Directory && (entry.name === 'DocumentPicker' || /^terra-restore-\d{13}$/.test(entry.name))) entry.delete();
+  if (backupInUse) return;
+  for (const name of ['terra-backup-work', 'terra-uncovered-export', 'terra-uncovered-restore']) {
+    const directory = new Directory(Paths.cache, name);
+    if (directory.exists) directory.delete();
   }
 }
 
-function requireFreeSpace(bytes: number) {
-  const available = Paths.availableDiskSpace;
-  if (available < bytes + reserveBytes) throw new LocalDataError('storageFull');
+export function temporaryBackupBytes() {
+  return ['terra-backup-work', 'terra-uncovered-export', 'terra-uncovered-restore'].reduce((total, name) => {
+    const folder = new Directory(Paths.cache, name);
+    return total + (folder.exists ? folder.size ?? 0 : 0);
+  }, 0);
+}
+
+export function localRecoveryFiles() {
+  return recovery.exists ? recovery.list().filter((entry): entry is File =>
+    entry instanceof File && /^before-[a-f0-9-]{36}\.sqlite$/.test(entry.name)) : [];
+}
+
+export function eraseRecoveryFiles() {
+  if (!backupInUse) for (const file of localRecoveryFiles()) file.delete();
+}
+
+export function requireBackupSpace(bytes: number) {
+  if (Paths.availableDiskSpace < bytes + reserveBytes) throw new LocalDataError('storageFull');
+}
+
+export function sqliteFiles(db: Pick<SQLiteDatabase, 'databasePath'>) {
+  const file = new File(db.databasePath.startsWith('file:') ? db.databasePath : `file://${db.databasePath}`);
+  return [file, ...['-wal', '-shm', '-journal'].map((suffix) => new File(file.parentDirectory, file.name + suffix))];
+}
+
+export function sqliteDiskBytes(db: Pick<SQLiteDatabase, 'databasePath'>) {
+  return sqliteFiles(db).reduce((sum, file) => sum + (file.exists ? file.size : 0), 0);
+}
+
+function withBackupFolder<T>(operation: (folder: Directory) => Promise<T>) {
+  if (backupInUse) throw Error('Another backup operation is active.');
+  backupInUse = true;
+  const folder = new Directory(temporary, randomUUID());
+  return Promise.resolve().then(() => {
+    folder.create({ intermediates: true });
+    return operation(folder);
+  }).finally(() => {
+    try { if (folder.exists) folder.delete(); } catch { /* El cau es pot netejar després. */ }
+    backupInUse = false;
+  });
 }
 
 function isSQLiteHeader(header: Uint8Array) {
   return header.length >= sqliteHeader.length && [...sqliteHeader].every((char, index) => header[index] === char.charCodeAt(0));
 }
 
-export async function exportLocalBackup(title: string, requestKey: RequestBackupKey) {
-  const recoveryKey = await newRecoveryKey();
-  if (!(await requestKey(recoveryKey))) return false;
-  const folder = Platform.OS === 'android' ? await pickAndroidFolder() : null;
-  if (Platform.OS === 'android' && !folder) return false;
-  if (Platform.OS !== 'android' && !(await isAvailableAsync())) throw new Error('File export is unavailable.');
+async function assertIntegrity(db: SQLiteDatabase) {
+  if ((await db.getFirstAsync<{ quick_check: string }>('PRAGMA quick_check(1)'))?.quick_check !== 'ok' ||
+    await db.getFirstAsync('PRAGMA foreign_key_check')) throw new LocalDataError('databaseCorrupt');
+}
 
-  const sourceDatabase = await database();
-  const source = new File(sourceDatabase.databasePath.startsWith('file:') ? sourceDatabase.databasePath : `file://${sourceDatabase.databasePath}`);
-  const liveSize = source.size + new File(source.parentDirectory, `${source.name}-wal`).size;
-  if (liveSize > maximumBackupBytes) throw new Error('Backup is too large.');
-  requireFreeSpace(liveSize * 2);
-  if (staging.exists) staging.delete();
-  staging.create();
+async function snapshotDatabase(sourceDatabase: SQLiteDatabase, folder: Directory, name: string, portable: boolean) {
+  const destDatabase = await openDatabaseAsync(name, { useNewConnection: true }, folder.uri);
   try {
-    const snapshot = new File(staging, 'snapshot.sqlite');
-    const destDatabase = await openDatabaseAsync(snapshot.name, { useNewConnection: true }, staging.uri);
-    try {
-      await backupDatabaseAsync({ sourceDatabase, destDatabase });
-      await destDatabase.execAsync(`PRAGMA application_id = ${backupApplicationId}`);
-      await destDatabase.execAsync('PRAGMA journal_mode = DELETE');
-    } finally {
-      await destDatabase.closeAsync();
-    }
+    await backupDatabaseAsync({ sourceDatabase, destDatabase });
+    await destDatabase.execAsync('PRAGMA journal_mode=DELETE');
+    if (portable) await destDatabase.execAsync(`PRAGMA application_id=${backupApplicationId}`);
+    await assertIntegrity(destDatabase);
+  } finally { await destDatabase.closeAsync(); }
+  return new File(folder, name);
+}
 
-    requireFreeSpace(encryptedSize(snapshot.size));
-    const encrypted = new File(staging, `Terra-Uncovered-${new Date().toISOString().replace(/[:.]/g, '-')}.terra`);
-    encrypted.create();
-    const input = snapshot.open();
-    try {
-      const output = encrypted.open();
-      try { await encryptBackup(input, output, snapshot.size, recoveryKey); }
-      finally { output.close(); }
-    } finally { input.close(); }
-    snapshot.delete();
-    if (folder) await encrypted.copy(folder);
-    else await shareAsync(encrypted.uri, { mimeType: 'application/octet-stream', dialogTitle: title, UTI: 'public.data' });
-    return !!folder;
-  } finally {
-    try { if (staging.exists) staging.delete(); } catch { /* Es tornarà a provar en el següent inici. */ }
+async function prepareEncryptedBackup(folder: Directory, recoveryKey: string, time: number) {
+  const db = await database();
+  const { bytes } = (await db.getFirstAsync<{ bytes: number }>(
+    'SELECT (SELECT page_count FROM pragma_page_count()) * (SELECT page_size FROM pragma_page_size()) AS bytes'))!;
+  requireBackupSpace(encryptedSize(bytes) + bytes);
+  const snapshot = await queueDatabaseUse((source) => snapshotDatabase(source, folder, 'snapshot.sqlite', true));
+  requireBackupSpace(encryptedSize(snapshot.size));
+  const name = `Terra-Uncovered-${new Date(time).toISOString().replace(/[:.]/g, '-')}.terra`;
+  const encrypted = new File(folder, name);
+  encrypted.create();
+  const input = snapshot.open();
+  try {
+    const output = encrypted.open();
+    try { await encryptBackup(input, output, snapshot.size, recoveryKey); }
+    finally { output.close(); }
+  } finally { input.close(); }
+  if (encrypted.size !== encryptedSize(snapshot.size)) throw Error('Encrypted file is incomplete.');
+  snapshot.delete();
+  return encrypted;
+}
+
+export async function exportLocalBackup(title: string, requestKey: RequestBackupKey) {
+  return withBackupFolder(async (folder) => {
+    const key = await newRecoveryKey();
+    if (!(await requestKey(key))) return;
+    const destination = Platform.OS === 'android' ? await pickAndroidFolder() : undefined;
+    if (destination === null) return;
+    const time = Date.now();
+    const encrypted = await prepareEncryptedBackup(folder, key, time);
+    await deliverBackup(encrypted, title, destination ?? undefined);
+    return { time, verifiedDestination: destination !== undefined };
+  });
+}
+
+export function writeScheduledBackup(destination: Directory, key: string, time: number) {
+  return withBackupFolder(async (folder) => {
+    const encrypted = await prepareEncryptedBackup(folder, key, time);
+    destination.create({ idempotent: true, intermediates: true });
+    const stored = new File(destination, `automatic-${time}.terra`);
+    // La còpia anterior queda disponible fins que la nova ha acabat.
+    await encrypted.move(stored);
+    return stored;
+  });
+}
+
+export async function exportScheduledFile(file: File, title: string) {
+  return withBackupFolder(async () => {
+    const destination = Platform.OS === 'android' ? await pickAndroidFolder() : undefined;
+    if (destination === null) return false;
+    await deliverBackup(file, title, destination ?? undefined);
+    return true;
+  });
+}
+
+async function deliverBackup(file: File, title: string, destination?: Directory) {
+  if (destination) await file.copy(destination);
+  else {
+    if (!(await isAvailableAsync())) throw Error('File export is unavailable.');
+    await shareAsync(file.uri, { mimeType: 'application/octet-stream', dialogTitle: title, UTI: 'public.data' });
   }
 }
 
-export async function importLocalBackup(confirm: () => Promise<boolean>, requestKey: RequestBackupKey) {
-  // A Android el selector conserva el permís temporal del proveïdor, sense fer una còpia il·limitada.
-  const picked = await getDocumentAsync({ type: '*/*', multiple: false, copyToCacheDirectory: false });
-  if (picked.canceled) return false;
-  const asset = picked.assets[0];
-  if (!asset || !/^(file|content):\/\//.test(asset.uri)) throw new Error('Unsupported backup location.');
-  const file = new File(asset.uri);
-  const fileSize = file.size || asset.size || 0;
-  if (fileSize < 16 || fileSize > encryptedSize(maximumBackupBytes)) throw new Error('Unsupported backup size.');
-  requireFreeSpace(fileSize * 2);
-  const stage = new Directory(Paths.cache, restoreFolder);
-  if (stage.exists) stage.delete();
-  stage.create();
+export async function backupSummary(db: SQLiteDatabase, version: number): Promise<BackupSummary> {
+  const data = await db.getFirstAsync<Omit<BackupSummary, 'version'>>(`SELECT
+    (SELECT COUNT(*) FROM cells) AS cells,(SELECT COUNT(*) FROM trips) AS trips,
+    (SELECT COUNT(*) FROM markers) AS markers,(SELECT COUNT(*) FROM trip_photos) AS photos,
+    (SELECT COUNT(*) FROM unlock_awards) AS awards,(SELECT COALESCE(SUM(area),0) FROM cells) AS area`);
+  if (!data) throw Error('Missing backup summary.');
+  return { version, ...data };
+}
+
+// El selector d'Android pot donar un URI d'un proveïdor. Llegim en ordre i aturem la còpia si en canvia la mida.
+async function stagePickedBackup(file: File, selected: File, expected: number) {
   try {
-    const selected = new File(stage, 'selected.bin');
-    // La còpia conserva compatibilitat amb proveïdors Android que només admeten lectura seqüencial.
-    await file.copy(selected);
-    if (selected.size !== fileSize) throw new Error('Backup length changed during import.');
-    const staged = new File(stage, 'source.sqlite');
-    const handle = selected.open();
+    if (file.uri.startsWith('file://')) {
+      await file.copy(selected);
+    } else {
+      selected.create();
+      const output = selected.open();
+      try {
+        const reader = file.readableStream().getReader();
+        try {
+          let received = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            received += value.length;
+            if (received > expected) throw new LocalDataError('backupFormatError');
+            await output.writeBytes(value);
+          }
+        } finally { await reader.cancel().catch(() => undefined); }
+      } finally { output.close(); }
+    }
+    if (selected.size !== expected) throw new LocalDataError('backupFormatError');
+  } catch (failure) {
+    const reason = localDataFailure(failure);
+    throw new LocalDataError(reason === 'storageFull' || reason === 'backupFormatError' ? reason : 'backupFileError');
+  }
+}
+
+export async function importLocalBackup(confirm: (summary: BackupSummary) => Promise<boolean>, requestKey: RequestBackupKey,
+  beforeReplace: () => Promise<void>) {
+  return withBackupFolder(async (folder) => {
+    const picked = await getDocumentAsync({ type: '*/*', multiple: false, copyToCacheDirectory: false })
+      .catch(() => { throw new LocalDataError('backupFileError'); });
+    if (picked.canceled) return false;
+    const asset = picked.assets[0];
+    if (!asset || !/^(file|content):\/\//.test(asset.uri)) throw new LocalDataError('backupFileError');
+    const file = new File(asset.uri);
+    const fileSize = asset.size ?? (asset.uri.startsWith('file://') ? file.size : 0);
+    if (!Number.isSafeInteger(fileSize) || fileSize < 16 || fileSize > encryptedSize(maximumBackupBytes)) {
+      throw new LocalDataError('backupFormatError');
+    }
+    requireBackupSpace(fileSize * 2);
+    const selected = new File(folder, 'selected.bin');
+    await stagePickedBackup(file, selected, fileSize);
+    const staged = new File(folder, 'source.sqlite');
+    const input = selected.open();
     try {
-      const header = await handle.readBytes(encryptedHeaderBytes);
+      const header = await input.readBytes(encryptedHeaderBytes);
       if (hasEncryptedHeader(header)) {
-        encryptedPayloadSize(header, fileSize);
+        try { encryptedPayloadSize(header, fileSize); }
+        catch { throw new LocalDataError('backupFormatError'); }
         const key = await requestKey();
         if (!key) return false;
         staged.create();
-        handle.offset = 0;
+        input.offset = 0;
         const output = staged.open();
-        try { await decryptBackup(handle, output, fileSize, key); }
+        try { await decryptBackup(input, output, fileSize, key); }
         finally { output.close(); }
-      } else if (!isSQLiteHeader(header) || fileSize > maximumBackupBytes) {
-        throw new Error('Invalid SQLite header.');
-      }
-    } finally { handle.close(); }
+      } else if (!isSQLiteHeader(header) || fileSize > maximumBackupBytes) throw new LocalDataError('backupFormatError');
+    } finally { input.close(); }
     if (!staged.exists) await selected.move(staged);
     else selected.delete();
-    const source = await openDatabaseAsync(staged.name, { useNewConnection: true }, stage.uri);
+
+    return restoreValidatedFile(folder, staged, confirm, beforeReplace);
+  });
+}
+
+export function restoreLocalRecovery(file: File, confirm: (summary: BackupSummary) => Promise<boolean>, beforeReplace: () => Promise<void>) {
+  if (!localRecoveryFiles().some((entry) => entry.uri === file.uri)) throw Error('Unknown recovery file.');
+  return withBackupFolder(async (folder) => {
+    requireBackupSpace(file.size * 2);
+    const staged = new File(folder, 'source.sqlite');
+    await file.copy(staged);
+    const restored = await restoreValidatedFile(folder, staged, confirm, beforeReplace);
+    if (restored && file.exists) file.delete();
+    return restored;
+  });
+}
+
+async function restoreValidatedFile(folder: Directory, staged: File, confirm: (summary: BackupSummary) => Promise<boolean>,
+  beforeReplace: () => Promise<void>) {
+  const source = await openDatabaseAsync(staged.name, { useNewConnection: true }, folder.uri);
+  try {
+    await source.execAsync('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
+    const version = await backupVersion(source);
+    const reference = await openDatabaseAsync('schema.sqlite', { useNewConnection: true }, folder.uri);
     try {
-      // Primer validem la còpia aïllada i en mode lectura. La base del telèfon encara és intacta.
-      await source.execAsync('PRAGMA trusted_schema = OFF; PRAGMA query_only = ON');
-      const version = await backupVersion(source);
-      const reference = await openDatabaseAsync('schema.sqlite', { useNewConnection: true }, stage.uri);
+      await migrate(reference, version);
+      await validateBackup(source, reference);
+    } finally { await reference.closeAsync(); }
+    await source.execAsync('PRAGMA query_only=OFF; PRAGMA trusted_schema=ON');
+    if (version < currentSchemaVersion) await migrate(source);
+    await source.runAsync(`UPDATE trips SET paused_at=COALESCE(paused_at,?),task_error_at=NULL,
+      anchor_lat=NULL,anchor_lng=NULL,anchor_accuracy=NULL,footprint='[]' WHERE ended_at IS NULL`, Date.now());
+    await source.execAsync(`UPDATE gps_runtime SET paused=1,error=NULL WHERE id=1;
+      DELETE FROM preferences WHERE key='localGpsNoticesSince'; PRAGMA application_id=0`);
+    await assertIntegrity(source);
+    const details = await backupSummary(source, version);
+    const live = await database();
+    requireBackupSpace(sqliteDiskBytes(live) + staged.size * 2);
+    if (!(await confirm(details))) return false;
+    await beforeReplace();
+    await queueDatabaseUse(async (dest) => {
+      if (await dest.getFirstAsync('SELECT 1 FROM trips WHERE ended_at IS NULL')) throw Error('An expedition is still open.');
+      requireBackupSpace(sqliteDiskBytes(dest) + staged.size * 2);
+      recovery.create({ idempotent: true, intermediates: true });
+      const name = `before-${randomUUID()}.sqlite`;
+      const previous = await snapshotDatabase(dest, recovery, name, true);
+      let canRemove = false;
       try {
-        await migrate(reference, version);
-        await validateBackup(source, reference);
-      } finally { await reference.closeAsync(); }
-      if (!(await confirm())) return false;
-      await source.execAsync('PRAGMA query_only = OFF; PRAGMA trusted_schema = ON');
-      if (version < currentSchemaVersion) await migrate(source);
-      // Una sessió oberta arriba pausada i inicia un tram nou si l'usuari la reprèn.
-      await source.runAsync(`UPDATE trips SET paused_at = COALESCE(paused_at, ?), task_error_at = NULL,
-        anchor_lat = NULL, anchor_lng = NULL, anchor_accuracy = NULL, footprint = '[]' WHERE ended_at IS NULL`, Date.now());
-      // El dispositiu nou necessita una reactivació explícita del seguiment automàtic.
-      await source.execAsync(`UPDATE gps_runtime SET paused=1,error=NULL WHERE id=1;
-        DELETE FROM preferences WHERE key='localGpsNoticesSince'`);
-      await source.execAsync('PRAGMA application_id = 0');
-      // La substitució entra a la mateixa cua que les escriptures del GPS.
-      await queueDatabaseUse(async (destDatabase) => {
-        const trip = await destDatabase.getFirstAsync('SELECT 1 FROM trips WHERE ended_at IS NULL');
-        if (trip) throw new Error('An expedition is still open.');
-        await backupDatabaseAsync({ sourceDatabase: source, destDatabase });
-      });
-      return true;
-    } finally { await source.closeAsync(); }
-  } finally {
-    // Un problema de neteja del cau no canvia el resultat de la còpia ja confirmada.
-    try { if (stage.exists) stage.delete(); } catch { /* El sistema pot recuperar el cau. */ }
-  }
+        await restoreSnapshot(source, dest, () => assertIntegrity(dest), async () => {
+          const rollback = await openDatabaseAsync(previous.name, { useNewConnection: true }, recovery.uri);
+          try {
+            await rollback.execAsync('PRAGMA application_id=0');
+            await backupDatabaseAsync({ sourceDatabase: rollback, destDatabase: dest });
+            await assertIntegrity(dest);
+          } finally { await rollback.closeAsync(); }
+          canRemove = true;
+        });
+        canRemove = true;
+      } finally { if (canRemove && previous.exists) previous.delete(); }
+    });
+    return true;
+  } finally { await source.closeAsync(); }
 }
 
 async function pickAndroidFolder() {
-  try {
-    return await Directory.pickDirectoryAsync();
-  } catch (error) {
+  try { return await Directory.pickDirectoryAsync(); }
+  catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'ERR_PICKER_CANCELLED') return null;
     throw error;
   }

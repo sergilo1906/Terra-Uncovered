@@ -2,7 +2,6 @@
 import { GeoJSONSource, type GeoJSONSourceRef, Layer, Marker } from '@maplibre/maplibre-react-native';
 import { useRouter } from 'expo-router';
 import type { FeatureCollection, Point } from 'geojson';
-import type { MultiPolygon } from 'polygon-clipping';
 import { useCallback, useMemo, useRef } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { landmarkVisits } from '../database/landmarkVisits';
@@ -10,27 +9,24 @@ import { locateTerritories } from '../geography/locate';
 import { type LandmarkRow, visibleLandmarks } from '../landmarks/catalog';
 import { landmarkIcons } from '../landmarks/icons';
 import { useLandmarkRevision } from '../landmarks/useLandmarkRevision';
-import { useExploration } from '../services/ExplorationProvider';
+import { useAtlasSession } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import type { Bounds } from '../types/exploration';
 import { distanceMeters, wrapLongitude } from '../utils/geo';
 import { atlas } from './atlasPalette';
-import type { PlacesFilter } from './AtlasOptions';
-import { containsTerrain, type FogGeometry } from './fog';
+import type { AtlasFilters } from './mapPreferences';
 
 type Viewport = { bounds: Bounds; center: [number, number]; zoom: number };
 export const landmarkImages = Object.fromEntries(Object.entries(landmarkIcons).map(([key, image]) => [`field-${key}`, image]));
 
-export function LandmarkLayer({ view, onCluster, filter, fog, reward }: {
+export function LandmarkLayer({ view, onCluster, filters }: {
   view: Viewport;
   onCluster: (center: [number, number], zoom: number) => void;
-  filter: PlacesFilter;
-  fog: FogGeometry;
-  reward?: MultiPolygon;
+  filters: AtlasFilters;
 }) {
   const router = useRouter();
   const source = useRef<GeoJSONSourceRef>(null);
-  const { appActive, scope, fogEpoch, lang } = useExploration();
+  const { appActive, scope, fogEpoch, lang } = useAtlasSession();
   const revision = useLandmarkRevision();
   const load = useCallback(async () => {
     if (!appActive || view.zoom < 4.5) return;
@@ -44,9 +40,10 @@ export function LandmarkLayer({ view, onCluster, filter, fog, reward }: {
   }, [appActive, view, scope]);
   const { data } = useAtlasQuery(`${scope}:${fogEpoch}`, load, revision);
   const points = useMemo(() => {
-    const cover = fog.features.map(({ geometry }) => geometry.coordinates) as MultiPolygon;
-    const places = (data?.places ?? []).filter(({ id, lon, lat }) => filter === 'pending' || data?.visits.has(id) ||
-      (reward?.length && containsTerrain(reward, lon, lat)) || !containsTerrain(cover, lon, lat));
+    const places = (data?.places ?? []).filter((place) => {
+      if (place.icon === 'capital') return filters.capitals;
+      return data?.visits.has(place.id) ? filters.confirmedPlaces : filters.pendingPlaces && place.dwell > 0;
+    });
     const source: FeatureCollection<Point> = { type: 'FeatureCollection', features: places.map((place) => ({
       type: 'Feature', geometry: { type: 'Point', coordinates: [place.lon, place.lat] },
       properties: { id: place.id, country: place.country, visited: !!data?.visits.has(place.id),
@@ -59,8 +56,8 @@ export function LandmarkLayer({ view, onCluster, filter, fog, reward }: {
       place, meters: distanceMeters(center, { latitude: place.lat, longitude: place.lon }),
     })).sort((a, b) => a.meters - b.meters).slice(0, 16).map(({ place }) => place);
     return { source, badges };
-  }, [data, filter, fog, reward, view.center, view.zoom]);
-  if (!points.source.features.length || view.zoom < 4.5 || filter === 'hidden') return null;
+  }, [data, filters, view.center, view.zoom]);
+  if (!points.source.features.length || view.zoom < 4.5) return null;
 
   function openPlace(placeId: string, country: string) {
     router.push({ pathname: '/places', params: { placeId, country } });
@@ -105,5 +102,5 @@ export function LandmarkLayer({ view, onCluster, filter, fog, reward }: {
 }
 
 const styles = StyleSheet.create({
-  marker: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  marker: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
 });

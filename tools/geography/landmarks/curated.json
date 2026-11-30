@@ -111,8 +111,9 @@
     "es": "La Seu Vella de Lleida",
     "icon": "cathedral",
     "category": "architecture",
-    "access": "reference",
-    "review": "https://www.wikidata.org/wiki/Q2204013"
+    "access": "exterior",
+    "radius": 75,
+    "review": "https://360.lleidaturisme.cat/ca/experiencies/%40%40activity/seu-vella-i-centre-historic"
   },
   "Q549557": {
     "country": "ESP",
@@ -153,11 +154,52 @@
   },
   "Q5047861": {
     "country": "ESP",
-    "en": "Casa Nav?s",
-    "es": "Casa Nav?s",
+    "en": "Casa Navàs",
+    "es": "Casa Navàs",
     "icon": "monument",
     "category": "architecture",
-    "access": "reference",
+    "access": "exterior",
+    "radius": 50,
     "review": "https://casanavas.cat/ca/"
+  },
+  "GN11749598": {
+    "country": "IRL", "access": "exterior", "radius": 50,
+    "review": "https://galwaycitymuseum.ie/plan-your-visit/"
+  },
+  "GN11837939": {
+    "country": "IRL", "access": "exterior", "radius": 45,
+    "review": "https://www.sligococo.ie/cdp/11.%20Record%20of%20Protected%20Structures%202024-2030%20%28unchanged%20since%202017%29.pdf"
+  },
+  "GN12511218": {
+    "country": "IRL", "access": "exterior", "radius": 55,
+    "review": "https://heritageireland.ie/visit/places-to-visit/donegal-castle/"
+  },
+  "GN10291505": {
+    "country": "ESP", "access": "exterior", "radius": 50,
+    "review": "https://www.museosdetenerife.org/mha-museo-de-historia-y-antropologia/museo/casa-lercaro/"
+  },
+  "GN10280826": {
+    "country": "ESP", "access": "exterior", "radius": 65,
+    "review": "https://ejercito.defensa.gob.es/eu/unidades/Madrid/ihycm/Museos/canarias.html"
+  },
+  "GN10280827": {
+    "country": "ESP", "access": "exterior", "radius": 55,
+    "review": "https://www.museosdetenerife.org/muna-museo-de-naturaleza-y-arqueologia/visitas/"
+  },
+  "GN10297171": {
+    "country": "ESP", "access": "exterior", "radius": 55,
+    "review": "https://cabildo.grancanaria.com/documents/887594/3656372/Normativa%2Bvisita.pdf/451d6a58-4b27-9ef7-6165-4a967c26ade1?t=1728374880751"
+  },
+  "GN10295280": {
+    "country": "ESP", "access": "public", "radius": 65,
+    "review": "https://cactlanzarote.com/centro/casa-museo-del-campesino/"
+  },
+  "GN11777312": {
+    "country": "IRL", "access": "exterior", "radius": 60,
+    "review": "https://heritageireland.ie/places-to-visit/athenry-castle/"
+  },
+  "GN11822656": {
+    "country": "IRL", "access": "exterior", "radius": 65,
+    "review": "https://corkcitygaol.com/visit-us/"
   }
 }

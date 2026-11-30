@@ -1,8 +1,14 @@
 # Optimización técnica
 
-El radio de descubrimiento es de 40 m y las celdas nuevas se contabilizan únicamente si quedan enteras dentro de la huella. El filtro de precisión y el máximo de 150 m para interpolar una posición siguen vigentes en los tres perfiles de captura. Las interrupciones dejan tramos separados.
+El radio de descubrimiento es de 40 m y las celdas nuevas se contabilizan únicamente si quedan enteras dentro de la huella. El límite ordinario para unir dos posiciones es de 150 m. El motor admite hasta 350 m con evidencia de desplazamiento terrestre rápido y continuo. Las interrupciones dejan tramos separados.
 
-## Perfiles de ubicación
+## Cadencia y perfiles actuales
+
+El perfil define si la captura admite segundo plano. Los niveles de energía Alta, Equilibrada y Ahorro ajustan las peticiones nativas. En reposo acreditado solicitan 12, 16 y 20 s respectivamente, por debajo de los 27 s admitidos entre dos muestras de permanencia. El filtro de distancia permite las muestras en reposo necesarias para acreditar visitas. Los perfiles de segundo plano también solicitan entregas diferidas en reposo. El cambio de configuración adaptativa se aplica mientras la app está visible. Si queda en segundo plano conserva la última configuración nativa acordada. Estas cifras son peticiones al sistema, y el consumo de batería requiere mediciones en un teléfono. [Auditoría y mediciones actuales](FASE_16_5_AUDITORIA_CORRECTIVA.md)
+
+El índice `cells_overview_tile` de SQLite 12 permite mostrar un resumen geográfico sin leer las celdas de todo el historial. Las máscaras detalladas se siguen calculando por teselas visibles, con caché y actualización incremental.
+
+## Perfiles de ubicación de la primera fase de optimización
 
 | Perfil | Distancia e intervalo solicitados | Cobertura |
 | --- | --- | --- |

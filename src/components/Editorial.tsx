@@ -1,0 +1,91 @@
+// Les files, els encapçalaments i els segells comparteixen la tinta i les mesures de l'atles.
+import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { FieldIcon, type FieldIconName } from './FieldIcon';
+import { dimensions, foundation, palette, radius, space, typography } from './theme';
+import { Action } from './ui';
+
+export function SectionHeading({ title, detail }: { title: string; detail?: string }) {
+  return <View style={styles.heading}>
+    <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
+    {detail && <Text style={typography.bodyLight}>{detail}</Text>}
+  </View>;
+}
+
+export function EntryRow({ title, detail, end, icon, onPress, dark = false }: {
+  title: string; detail?: string; end?: string; icon?: ReactNode; onPress?: () => void; dark?: boolean;
+}) {
+  const body = <>
+    {icon}
+    <View style={styles.rowCopy}>
+      <Text style={[typography.label, dark && styles.onDark]}>{title}</Text>
+      {detail && <Text style={dark ? typography.bodyLight : typography.small}>{detail}</Text>}
+    </View>
+    {end && <Text style={[styles.rowEnd, dark && styles.onDark]}>{end}</Text>}
+    {onPress && <Text accessible={false} style={[styles.chevron, dark && styles.onDark]}>›</Text>}
+  </>;
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={[title, detail, end].filter(Boolean).join('. ')}
+    onPress={onPress} style={({ pressed }) => [styles.row, dark && styles.darkRow, pressed && foundation.pressed]}>{body}</Pressable>
+    : <View style={[styles.row, dark && styles.darkRow]}>{body}</View>;
+}
+
+export function Ledger({ items, dark = false }: { items: { label: string; value: string }[]; dark?: boolean }) {
+  const { width, fontScale } = useWindowDimensions();
+  // En una pantalla estreta amb lletra gran, el valor i la unitat poden quedar junts en una sola columna.
+  const singleColumn = width / fontScale < 245;
+  return <View style={styles.ledger}>{items.map(({ label, value }) => <View key={label}
+    style={[styles.ledgerLine, singleColumn && styles.ledgerWide, dark && styles.darkRow]}>
+    <Text style={[styles.ledgerValue, dark && styles.onDark]}>{value}</Text>
+    <Text style={dark ? typography.bodyLight : typography.small}>{label}</Text>
+  </View>)}</View>;
+}
+
+export type StampTone = 'presence' | 'country' | 'region' | 'capital' | 'landmark';
+const stampMarks: Record<StampTone, { icon: FieldIconName; ink: string }> = {
+  presence: { icon: 'pin', ink: palette.muted },
+  country: { icon: 'globe', ink: palette.rust },
+  region: { icon: 'territory', ink: palette.moss },
+  capital: { icon: 'sun', ink: '#6A4A23' },
+  landmark: { icon: 'badge', ink: '#594835' },
+};
+
+export function AtlasStamp({ tone, size = 46 }: { tone: StampTone; size?: number }) {
+  const { ink, icon } = stampMarks[tone];
+  return <View accessible={false} importantForAccessibility="no-hide-descendants"
+    style={[styles.stamp, { width: size, height: size, borderColor: ink, borderRadius: tone === 'country' ? size / 2 : radius.field }]}>
+    <View style={[styles.stampInner, { borderColor: ink, borderRadius: tone === 'country' ? size / 2 : radius.small }]}>
+      <FieldIcon name={icon} size={Math.floor(size * 0.46)} color={ink} />
+    </View>
+  </View>;
+}
+
+export function ReadState({ loading, failed, retry, dark = true }: { loading: string; failed?: string; retry?: { label: string; onPress: () => void }; dark?: boolean }) {
+  if (failed) return <View style={styles.state}>
+    <Text accessibilityRole="alert" style={dark ? typography.bodyLight : typography.body}>{failed}</Text>
+    {retry && <Action {...retry} secondary compact />}
+  </View>;
+  return <View style={styles.state} accessible accessibilityLabel={loading} accessibilityState={{ busy: true }}>
+    <ActivityIndicator size="small" color={dark ? palette.gold : palette.rust} />
+    <Text style={dark ? typography.bodyLight : typography.body}>{loading}</Text>
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  heading: { gap: space.xs, marginBottom: space.xs },
+  sectionTitle: { ...typography.title, color: palette.cream },
+  row: { minHeight: dimensions.touch, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: palette.border },
+  darkRow: { borderColor: palette.darkBorder },
+  rowCopy: { flex: 1, gap: 3 },
+  onDark: { color: palette.cream },
+  rowEnd: { ...typography.small, maxWidth: '38%', fontVariant: ['tabular-nums'] },
+  chevron: { color: palette.muted, fontSize: 23, lineHeight: 25 },
+  ledger: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg },
+  ledgerLine: { flexGrow: 1, flexBasis: '43%', borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border,
+    gap: space.xs, paddingVertical: space.sm },
+  ledgerWide: { flexBasis: '100%' },
+  ledgerValue: { ...typography.title, fontVariant: ['tabular-nums'] },
+  stamp: { padding: 3, borderWidth: 1 },
+  stampInner: { flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
+  state: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.md, minHeight: dimensions.touch },
+});

@@ -36,11 +36,11 @@ El perfil `preview` genera una compilación interna independiente para instalar 
 ## Primer viaje
 
 1. Abre el atlas desde la bienvenida. Los controles de la derecha permiten ampliar, centrar, volver al norte, abrir marcadores y usar la pantalla completa. También puedes desplazar, pellizcar o girar con dos dedos.
-2. Abre **Perfil y ajustes** desde el icono de la cabecera para elegir el modo de GPS. Pulsa **Iniciar expedición** para pedir ubicación precisa. Los modos con la pantalla bloqueada también requieren permiso permanente.
+2. Abre **Ajustes → Seguimiento** desde el icono de la cabecera para elegir el modo de GPS. Pulsa **Iniciar expedición** para pedir ubicación precisa. La captura con la pantalla bloqueada también requiere permiso en segundo plano.
 3. Toca el resumen de expedición para ampliar el panel. Allí aparecen la precisión del GPS, las estadísticas y el control para pausar o reanudar la captura. Puedes finalizar desde la vista plegada. Cuando el viaje está pausado puedes cambiar el modo de GPS.
-4. Abre **Estadísticas** para consultar superficie, distancia y días. Elige un período y toca una columna del gráfico para leer su valor. En esa pantalla también están los países, ciudades y objetivos. **Logros** permite filtrar los sellos por categoría y estado.
+4. Abre **Progreso** para consultar superficie, distancia nueva y distancia registrada. Elige un período y toca una columna del gráfico para leer su valor. Desde esa pestaña puedes entrar al diario, a los logros y al mapa histórico. **Pasaporte** reúne las visitas y los desbloqueos. **Explorar** permite buscar lugares, territorios y marcadores.
 5. En **Diario**, toca una expedición para abrir su mapa y editar las notas o el título. Para guardar un lugar, mantén pulsado el mapa o usa la bandera para marcar el centro y elige una categoría.
-6. Exporta una copia desde **Perfil y ajustes**. En Android usa el selector de carpetas. En iOS guarda el archivo desde el panel de compartir. **Importar progreso** permite restaurar esa copia y sustituir los datos del teléfono tras confirmar. Borrar progreso elimina las rutas y descubrimientos y conserva los marcadores, objetivos y preferencias. Borrar todos los datos personales vuelve a la bienvenida y limpia los registros propios. Las copias que guardaste fuera permanecen disponibles.
+6. En **Ajustes → Copias de seguridad**, exporta el `.terra` y guarda la clave por separado. En Android usa el selector de carpetas. En iOS guarda el archivo desde el panel de compartir. **Importar progreso** valida la copia, muestra el resumen y sustituye los datos del teléfono tras confirmar. **Ajustes → Datos y almacenamiento** permite liberar caché sin borrar el progreso. Desde **Privacidad y datos** puedes borrar las rutas y descubrimientos o todos los datos personales. Las copias que guardaste fuera permanecen disponibles. [Funcionamiento y pruebas](FASE_18_OFFLINE_Y_PERSISTENCIA.md)
 
 ## Comprobación final con teléfono
 

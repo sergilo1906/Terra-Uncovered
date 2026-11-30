@@ -1,104 +1,180 @@
-// Mostra els segells, la primera visita i la superfície confirmada de cada territori.
+// El passaport distingeix l'arribada, el desbloqueig i els llocs visitats. Cada segell prové d'un registre desat.
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
 import { AtlasChoices } from '../components/AtlasFields';
-import { FieldIcon } from '../components/FieldIcon';
-import { foundation, palette, space, typography } from '../components/theme';
-import { Action, EmptyState, Page, Panel } from '../components/ui';
-import { getPlaceCoverage, listPassport, listPlaceVisits, type PassportStamp } from '../database/passport';
+import { AtlasStamp, EntryRow, Ledger, ReadState, SectionHeading, type StampTone } from '../components/Editorial';
+import { foundation, palette, radius, serif, space, typography } from '../components/theme';
+import { Action, EmptyState, FieldMark, Page, Panel } from '../components/ui';
+import { countStamps, passportLedger, type DiscoveryStamp, type StampKind } from '../database/discoveryLedger';
+import { getPlaceCoverage, listPlaceVisits } from '../database/passport';
+import { experience } from '../i18n/experience';
 import { fieldTrips } from '../i18n/passport';
-import { useExploration } from '../services/ExplorationProvider';
+import { useLandmarkRevision } from '../landmarks/useLandmarkRevision';
+import { continentName } from '../services/discoverAtlas';
+import { useAtlasSession } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
-import type { PlaceKind } from '../types/exploration';
+import { useUnlockRevision } from '../unlock/useUnlockRevision';
 import { formatArea, formatDate, formatNumber } from '../utils/format';
+import { PassportCollections, type Collection } from './PassportCollections';
 
-const stampIcons = { country: 'globe', region: 'map', city: 'pin' } as const;
+type StampLabel = 'entered' | 'regionVisit' | 'cityVisit' | 'unlocked' | 'zoneWon' | 'regionWon' | 'capitalVisited' | 'landmarkVisited';
+const stampLayout: Record<StampKind, { tone: StampTone; label: StampLabel }> = {
+  countryVisit: { tone: 'presence', label: 'entered' },
+  regionVisit: { tone: 'presence', label: 'regionVisit' },
+  cityVisit: { tone: 'presence', label: 'cityVisit' },
+  countryAward: { tone: 'country', label: 'unlocked' },
+  zoneAward: { tone: 'region', label: 'zoneWon' },
+  regionAward: { tone: 'region', label: 'regionWon' },
+  capital: { tone: 'capital', label: 'capitalVisited' },
+  landmark: { tone: 'landmark', label: 'landmarkVisited' },
+};
+
+type Sort = 'date' | 'continent' | 'country' | 'kind';
+const orders: Sort[] = ['date', 'continent', 'country', 'kind'];
+const empty: DiscoveryStamp[] = [];
 
 export function PassportScreen() {
   const router = useRouter();
-  const { lang, t, scope, fogEpoch, stats } = useExploration();
-  const words = fieldTrips[lang];
-  const [kind, setKind] = useState<PlaceKind>('country');
-  const [selected, select] = useState<PassportStamp>();
+  const { lang, t, scope, fogEpoch, appActive } = useAtlasSession();
+  const words = experience[lang];
+  const [tab, setTab] = useState<'stamps' | 'collections'>('stamps');
+  const [sort, setSort] = useState<Sort>('date');
+  const [selected, select] = useState<DiscoveryStamp>();
+  const [collection, selectCollection] = useState<Collection>();
+  const unlockRevision = useUnlockRevision(scope, true);
+  const landmarkRevision = useLandmarkRevision();
+  const load = useCallback(() => passportLedger(scope), [scope]);
+  const query = useAtlasQuery(`${scope}:${fogEpoch}:${appActive}`, load, `${unlockRevision}:${landmarkRevision}`);
+  const refresh = query.refresh;
+  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
   useFocusEffect(useCallback(() => {
-    if (!selected) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => { select(undefined); return true; });
+    if (!selected && !collection) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      select(undefined);
+      selectCollection(undefined);
+      return true;
+    });
     return () => back.remove();
-  }, [selected]));
-  const load = useCallback(() => listPassport(scope), [scope]);
-  const { data, failed, refresh } = useAtlasQuery(`${scope}:${fogEpoch}`, load, `${stats.countries}:${stats.regions}:${stats.cities}`);
-  return (
-    <Page title={selected ? (lang === 'es' ? selected.nameEs : selected.nameEn) : words.passport}
-      standalone profile={false} scroll={!!selected} back={selected ? () => select(undefined) : () => router.back()}>
-      {selected ? <StampDetails key={`${scope}:${fogEpoch}:${selected.kind}:${selected.id}`} stamp={selected} /> :
-        <FlatList data={data?.filter((item) => item.kind === kind)} keyExtractor={(item) => item.id}
-          contentContainerStyle={[foundation.column, foundation.pageContent]}
-          ListHeaderComponent={<Panel><AtlasChoices selected={kind} onChange={setKind} label={words.passport} options={[
-            { value: 'country', label: `${words.countriesTab} · ${stats.countries}` },
-            { value: 'region', label: `${words.regionsTab} · ${stats.regions}` },
-            { value: 'city', label: `${words.citiesTab} · ${stats.cities}` },
-          ]} />{kind === 'city' && <Text style={typography.small}>{t.cityCoverage}</Text>}</Panel>}
-          ListEmptyComponent={<EmptyState icon="globe" message={failed ? t.databaseError : data ? words.noStamps : t.loadingRecords}
-            action={failed ? { label: t.retry, onPress: refresh } : undefined} />}
-          renderItem={({ item }) => <Pressable accessibilityRole="button" onPress={() => select(item)}
-            style={({ pressed }) => pressed && foundation.pressed}>
-            <Panel style={styles.inscription}>
-              <View style={styles.stamp}><FieldIcon name={stampIcons[item.kind]} color={palette.rust} size={25} /></View>
-              <View style={styles.details}><Text style={typography.subheading}>{lang === 'es' ? item.nameEs : item.nameEn}</Text>
-                <Text style={typography.small}>{formatDate(item.first, lang)}</Text></View>
-            </Panel>
-          </Pressable>} />}
-    </Page>
-  );
+  }, [collection, selected]));
+
+  const stamps = query.data ?? empty;
+  const date = (time: number) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(time);
+  const { first, last } = useMemo(() => stamps.reduce(({ first, last }, stamp) =>
+    ({ first: Math.min(first, stamp.when), last: Math.max(last, stamp.when) }), { first: Infinity, last: -Infinity }), [stamps]);
+  const counts = useMemo(() => countStamps(stamps), [stamps]);
+  const rows = useMemo(() => {
+    function value(stamp: DiscoveryStamp) {
+      if (sort === 'kind') return words[stampLayout[stamp.kind].label];
+      if (sort === 'continent') return continentName(stamp.continent, lang) || '–';
+      if (sort === 'country') return (lang === 'es' ? stamp.countryEs : stamp.countryEn) ?? '–';
+      return '';
+    }
+    return [...stamps].sort((a, b) => value(a).localeCompare(value(b), lang) || b.when - a.when || a.key.localeCompare(b.key));
+  }, [stamps, sort, words, lang]);
+
+  function open(stamp: DiscoveryStamp) {
+    if (stamp.legacy) select(stamp);
+    else if (stamp.territory) router.push({ pathname: '/territories', params: { id: stamp.territory } });
+    else if (stamp.place) router.push({ pathname: '/places', params: { placeId: stamp.place, country: stamp.country } });
+  }
+
+  if (selected?.legacy) return <Page title={selected[lang]} profile={false} back={() => select(undefined)}>
+    <StampDetails stamp={selected} />
+  </Page>;
+  if (collection) return <Page title={words[collection]} profile={false} back={() => selectCollection(undefined)}>
+    <PassportCollections stamps={stamps} kind={collection} select={selectCollection} />
+  </Page>;
+
+  const header = <>
+    <View style={styles.cover}>
+      <FieldMark size={45} />
+      <Text style={styles.coverTitle}>{words.passport}</Text>
+      {Number.isFinite(first) && <Text style={typography.bodyLight}>{words.fromYear} {new Date(first).getFullYear()}</Text>}
+      <View style={styles.coverRule} />
+      <Ledger dark items={[
+        { label: words.countries, value: formatNumber(counts.countryVisit, lang) },
+        { label: words.countriesWon, value: formatNumber(counts.countryAward, lang) },
+        { label: words.zones, value: formatNumber(counts.zoneAward, lang) },
+        { label: words.capitalVisited, value: formatNumber(counts.capital, lang) },
+        { label: words.landmarkVisited, value: formatNumber(counts.landmark, lang) },
+        { label: words.regions, value: formatNumber(counts.regionAward, lang) },
+      ]} />
+      {Number.isFinite(first) && <Text style={typography.metadata}>{words.discoveredAt} · {date(first)}</Text>}
+      {Number.isFinite(last) && <Text style={typography.metadata}>{words.lastFound} · {date(last)}</Text>}
+    </View>
+    <Text style={typography.bodyLight}>{words.mapUnits}</Text>
+    <AtlasChoices label={words.passport} selected={tab} onChange={setTab}
+      options={[{ value: 'stamps', label: words.stamps }, { value: 'collections', label: words.collections }]} />
+    {tab === 'collections' && <PassportCollections stamps={stamps} select={selectCollection} />}
+    {tab === 'stamps' && rows.length > 0 && <>
+      <SectionHeading title={words.stampHistory} />
+      <AtlasChoices label={words.sort} selected={sort} onChange={setSort}
+        options={orders.map((value) => ({ value, label: words[value] }))} />
+    </>}
+  </>;
+  return <Page scroll={false}>
+    <FlatList data={tab === 'stamps' ? rows : empty} keyExtractor={(stamp) => stamp.key} keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[foundation.column, foundation.pageContent]} ListHeaderComponent={<View style={styles.sections}>{header}</View>}
+      ListEmptyComponent={tab === 'collections' ? undefined : query.data ? <EmptyState icon="globe" title={words.passportEmpty}
+        message={words.passportEmptyBody} action={{ label: words.openMap, onPress: () => router.navigate('/explore') }} /> :
+        <ReadState loading={t.loadingRecords} failed={query.failed ? t.databaseError : undefined} retry={{ label: t.retry, onPress: refresh }} />}
+      renderItem={({ item }) => {
+        const { tone, label } = stampLayout[item.kind];
+        const place = item.kind === 'countryVisit' || item.kind === 'countryAward' ? undefined : lang === 'en' ? item.countryEn : item.countryEs;
+        const detail = [words[label], place, sort === 'continent' ? continentName(item.continent, lang) : '', date(item.when)].filter(Boolean).join(' · ');
+        return <View style={styles.stampPage}><EntryRow title={item[lang]} detail={detail}
+          icon={<AtlasStamp tone={tone} />} onPress={() => open(item)} /></View>;
+      }} />
+  </Page>;
 }
 
-function StampDetails({ stamp }: { stamp: PassportStamp }) {
-  const { lang, t, scope, fix, stats } = useExploration();
-  const words = fieldTrips[lang];
+function StampDetails({ stamp }: { stamp: DiscoveryStamp }) {
+  const { lang, t, scope, units } = useAtlasSession();
+  const router = useRouter();
+  const tripLabels = fieldTrips[lang];
+  const words = experience[lang];
   const [limit, setLimit] = useState(24);
-  const [coverage, setCoverage] = useState<{ area: number; percent?: number }>();
-  const [failedArea, setFailedArea] = useState(false);
-  const area = stats.area;
-  const load = useCallback(() => listPlaceVisits(scope, stamp, limit), [scope, stamp, limit]);
-  const visits = useAtlasQuery(stamp.id, load, fix?.timestamp);
-  useEffect(() => {
-    let active = true;
-    void getPlaceCoverage(scope, stamp, () => active).then((value) => {
-      if (active) { setCoverage(value); setFailedArea(!value); }
-    }).catch(() => { if (active) setFailedArea(true); });
-    return () => { active = false; };
-  }, [scope, stamp, area]);
+  const entry = stamp.legacy!;
+  const loadVisits = useCallback(() => listPlaceVisits(scope, entry, limit), [scope, entry, limit]);
+  const visits = useAtlasQuery(stamp.key, loadVisits);
+  const loadArea = useCallback((current: () => boolean) => getPlaceCoverage(scope, entry, current).then((value) => value ?? null), [scope, entry]);
+  const area = useAtlasQuery(stamp.key, loadArea);
+  const coverage = area.data;
   const percent = coverage?.percent;
-  const formattedPercent = percent === undefined ? null : percent > 0 && percent < 0.01
-    ? `< ${formatNumber(0.01, lang, 2)} %` : `≈ ${formatNumber(percent, lang, 2)} %`;
+  const estimate = percent === undefined ? '' : percent > 0 && percent < .01
+    ? `< ${formatNumber(.01, lang, 2)} %` : `≈ ${formatNumber(percent, lang, 2)} %`;
   return <>
     <Panel>
-      <View style={styles.stamp}><FieldIcon name={stampIcons[stamp.kind]} color={palette.rust} size={25} /></View>
-      <Text style={typography.eyebrow}>{words.firstVisit}</Text>
-      <Text style={typography.subheading}>{formatDate(stamp.first, lang)}</Text>
-      <Text style={typography.eyebrow}>{t.area}</Text>
-      <Text accessibilityLiveRegion="polite" style={typography.subheading}>{coverage
-        ? [formatArea(coverage.area, lang), formattedPercent].filter(Boolean).join(' · ') : failedArea ? '—' : t.loadingRecords}</Text>
-      {coverage && <Text style={typography.small}>{words.coverageNote}</Text>}
+      <AtlasStamp tone="presence" size={58} />
+      <Text style={typography.eyebrow}>{words.discoveredAt}</Text>
+      <Text style={typography.subheading}>{formatDate(stamp.when, lang)}</Text>
+      <Text style={typography.eyebrow}>{words.physical}</Text>
+      {coverage ? <Text style={typography.subheading}>{[formatArea(coverage.area, lang, units), estimate].filter(Boolean).join(' · ')}</Text>
+        : coverage === null ? <Text style={typography.small}>{words.measuredMissing}</Text>
+          : <ReadState dark={false} loading={t.loadingRecords} failed={area.failed ? words.measuredMissing : undefined}
+            retry={{ label: t.retry, onPress: area.refresh }} />}
+      {coverage && <Text style={typography.small}>{tripLabels.coverageNote}</Text>}
+      {!!stamp.territory && <Action compact secondary icon="globe" label={words.territories}
+        onPress={() => router.push({ pathname: '/territories', params: { id: stamp.territory } })} />}
     </Panel>
+    <SectionHeading title={words.visitArchive} />
     <Panel>
-      <Text accessibilityRole="header" style={typography.title}>{words.visitHistory}</Text>
-      {visits.data?.map((visit) => <Text key={`${visit.tripId}:${visit.day}`} style={typography.body}>
-        {formatDate(visit.first, lang)}
-        {Math.floor(visit.last / 60_000) > Math.floor(visit.first / 60_000)
-          ? ` – ${new Intl.DateTimeFormat(lang, { timeStyle: 'short' }).format(visit.last)}` : ''}
-      </Text>)}
-      {visits.data?.length === limit && <Action label={words.moreVisits} compact secondary onPress={() => setLimit((value) => value + 24)} />}
-      {!visits.data?.length && <Text style={typography.body}>{visits.failed ? t.databaseError : visits.data ? words.noVisits : t.loadingRecords}</Text>}
-      {visits.failed && <Action label={t.retry} compact secondary onPress={visits.refresh} />}
+      {visits.data?.map((row) => <EntryRow key={`${row.tripId}:${row.day}`} title={formatDate(row.first, lang)}
+        end={Math.floor(row.last / 60_000) > Math.floor(row.first / 60_000) ? new Intl.DateTimeFormat(lang, { timeStyle: 'short' }).format(row.last) : undefined} />)}
+      {visits.data?.length === limit && <Action label={tripLabels.moreVisits} compact secondary onPress={() => setLimit((value) => value + 24)} />}
+      {visits.data && !visits.data.length && <Text style={typography.body}>{tripLabels.noVisits}</Text>}
+      {!visits.data && <ReadState dark={false} loading={t.loadingRecords} failed={visits.failed ? t.databaseError : undefined}
+        retry={{ label: t.retry, onPress: visits.refresh }} />}
     </Panel>
   </>;
 }
 
 const styles = StyleSheet.create({
-  inscription: { flexDirection: 'row', alignItems: 'center' },
-  details: { flex: 1, gap: space.xs },
-  stamp: { alignSelf: 'flex-start', width: 50, height: 50, borderRadius: 25, borderWidth: 2,
-    borderColor: palette.rust, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  cover: { backgroundColor: palette.leather, borderRadius: radius.panel, paddingHorizontal: space.xl, paddingVertical: space.xl,
+    borderColor: palette.darkBorder, borderWidth: 1, alignItems: 'stretch', gap: space.sm },
+  coverTitle: { color: palette.cream, fontFamily: serif, fontSize: 38, lineHeight: 44, fontWeight: '600' },
+  coverRule: { ...foundation.darkRule, marginVertical: space.sm },
+  sections: { gap: space.md },
+  stampPage: { backgroundColor: palette.panel, paddingHorizontal: space.md, borderRadius: radius.small },
 });

@@ -4,10 +4,12 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import type { Language } from '../i18n/strings';
 import type { Period } from '../utils/calendar';
 import type { ChartBin } from '../utils/chartPeriods';
-import { formatArea } from '../utils/format';
+import { formatArea, type Units } from '../utils/format';
 import { dimensions, foundation, palette, radius, space, typography } from './theme';
 
-export function AreaChart({ bins, areas, lang, period }: { bins: ChartBin[]; areas: number[]; lang: Language; period: Period }) {
+export function AreaChart({ bins, areas, lang, period, units = 'metric' }: {
+  bins: ChartBin[]; areas: number[]; lang: Language; period: Period; units?: Units;
+}) {
   const [selection, setSelection] = useState<number>();
   const [width, setWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
@@ -23,15 +25,15 @@ export function AreaChart({ bins, areas, lang, period }: { bins: ChartBin[]; are
     <View style={styles.chart} onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
       {current && <View style={styles.selection} accessibilityLiveRegion="polite">
         <Text style={typography.body}>{rangeLabel(current)}</Text>
-        <Text style={typography.label}>{formatArea(areas[selected], lang)}</Text>
+        <Text style={typography.label}>{formatArea(areas[selected], lang, units)}</Text>
       </View>}
-      {maximum > 0 && <Text style={styles.axis}>{formatArea(maximum, lang)}</Text>}
+      {maximum > 0 && <Text style={styles.axis}>{formatArea(maximum, lang, units)}</Text>}
       <ScrollView horizontal showsHorizontalScrollIndicator={column * bins.length > width + 1}>
         {bins.map((bin, index) => {
           const active = selected === index;
           const area = areas[index];
           return <Pressable key={bin.from} accessibilityRole="button" accessibilityState={{ selected: active }}
-            accessibilityLabel={`${rangeLabel(bin)} · ${formatArea(area, lang)}`} onPress={() => setSelection(index)}
+            accessibilityLabel={`${rangeLabel(bin)} · ${formatArea(area, lang, units)}`} onPress={() => setSelection(index)}
             style={({ pressed }) => [styles.column, { width: column }, pressed && foundation.pressed]}>
             <View style={styles.plot}>
               <View style={[styles.bar, active && styles.barActive, { height: maximum ? Math.max(2, 80 * area / maximum) : 2 }]} />

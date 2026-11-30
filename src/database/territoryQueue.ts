@@ -52,9 +52,9 @@ async function resolveBatch(country?: string, scope: ExplorationScope = 'real') 
 export const resolveNewTerritories = createCatalogQueue(resolveBatch);
 export const resolveSimulatedTerritories = createCatalogQueue((country) => resolveBatch(country, 'simulation'));
 
-export function replayCountry(code: string) {
+export function replayCountry(code: string, drain = true) {
   invalidateGeographicLookup();
-  return resolveNewTerritories({ country: code, drain: true });
+  return resolveNewTerritories({ country: code, drain });
 }
 
 export async function pendingCatalogs() {

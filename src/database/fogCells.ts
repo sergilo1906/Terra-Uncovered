@@ -1,8 +1,8 @@
 // Llegeix només les cel·les que poden obrir la boira d'una tessel·la del mapa.
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { EXPLORATION_RADIUS_METERS, FAST_GROUND_METERS, MAX_INTERPOLATED_METERS } from '../exploration/config';
-import type { SavedStroke } from '../exploration/territory';
-import type { Bounds } from '../types/exploration';
+import type { SavedStroke, TerritoryStroke } from '../exploration/territory';
+import type { Bounds, Coordinate } from '../types/exploration';
 import { EARTH_RADIUS_METERS, wrapLongitude } from '../utils/geo';
 import { padForCellOverlap, type SpatialTile, tilesInBounds } from '../utils/spatialTiles';
 
@@ -29,10 +29,42 @@ export async function readCellsForTile(
 }
 
 export function fogQueryPadding(bounds: Bounds) {
-  // Indexem el final del tram: també cal trobar les petjades de tren de fins a 350 m.
+  // El centre indexat és el final. El marge inclou el radi i el tram interpolat anterior.
   const maxStroke = Math.max(MAX_INTERPOLATED_METERS, FAST_GROUND_METERS);
   const margin = (Math.max(80, EXPLORATION_RADIUS_METERS) + maxStroke + 4) / EARTH_RADIUS_METERS * 180 / Math.PI;
   return padForCellOverlap(bounds, margin);
+}
+
+export function strokeTouchesTile(bounds: Bounds, stroke: TerritoryStroke) {
+  const margin = (stroke.radius + 4) * 180 / (Math.PI * EARTH_RADIUS_METERS);
+  const box = padForCellOverlap(bounds, margin);
+  const start = stroke.from ?? stroke.to;
+  if (Math.max(start.latitude, stroke.to.latitude) < box.south || Math.min(start.latitude, stroke.to.latitude) > box.north) return false;
+  const end = start.longitude + wrapLongitude(stroke.to.longitude - start.longitude);
+  return [-360, 0, 360].some((shift) => Math.max(start.longitude, end) + shift >= box.west &&
+    Math.min(start.longitude, end) + shift <= box.east);
+}
+
+// Un representant real per clau, amb una cerca acotada a l'índex. No llegim tots els punts del país.
+export async function readOverviewPoints(db: Pick<SQLiteDatabase, 'getAllAsync'>, keys: string[], before?: number, since?: number) {
+  return db.getAllAsync<Coordinate>(`SELECT c.latitude,c.longitude FROM json_each(?) AS tile JOIN cells c ON c.rowid=(
+    SELECT rowid FROM cells INDEXED BY cells_overview_tile WHERE tile_key>=tile.value AND tile_key<tile.value||'4'
+    ${before === undefined ? '' : ' AND first_discovered_at<?'}
+    ${since === undefined ? '' : ' AND first_discovered_at>=?'} ORDER BY tile_key LIMIT 1)`, JSON.stringify(keys),
+  ...(before === undefined ? [] : [before]), ...(since === undefined ? [] : [since]));
+}
+
+// El mapa regional mostra una mostra de trams confirmats. Mai uneix punts de tessel·les veïnes.
+export async function readOverviewSegments(db: Pick<SQLiteDatabase, 'getAllAsync'>, keys: string[], before?: number) {
+  const rows = await db.getAllAsync<{ segments: string }>(`SELECT (
+    SELECT json_group_array(json_array(x,y,longitude,latitude)) FROM (
+      SELECT origin_lng AS x,origin_lat AS y,longitude,latitude FROM territory_strokes
+      WHERE fog_key>=tile.value AND fog_key<tile.value||'4' AND origin_lat IS NOT NULL
+      ${before === undefined ? '' : ' AND timestamp<?'}
+      ORDER BY fog_key,timestamp,trip_id LIMIT 6)
+    ) AS segments FROM json_each(?) AS tile`,
+  ...(before === undefined ? [] : [before]), JSON.stringify(keys));
+  return rows.flatMap(({ segments }) => JSON.parse(segments) as [number, number, number, number][]);
 }
 
 type StrokeCursor = { fogKey: string; timestamp: number; tripId: number };
@@ -47,12 +79,13 @@ async function readStrokePage(db: Pick<SQLiteDatabase, 'getAllAsync'>, tile: Spa
     ${cursor ? 'AND (fog_key, timestamp, trip_id) > (?, ?, ?)' : ''}
     ORDER BY fog_key, timestamp, trip_id LIMIT ?`, ...args, ...(before === undefined ? [] : [before]),
   ...(cursor ? [cursor.fogKey, cursor.timestamp, cursor.tripId] : []), limit);
-  const strokes: SavedStroke[] = rows.map(({ tripId, timestamp, latitude, longitude, fromLat, fromLng, radius }) => ({
+  const candidates: SavedStroke[] = rows.map(({ tripId, timestamp, latitude, longitude, fromLat, fromLng, radius }) => ({
     tripId, timestamp, radius, to: { latitude, longitude },
     from: fromLat === null ? null : { latitude: fromLat, longitude: fromLng },
   }));
   const next = rows.length === limit ? rows[rows.length - 1] : undefined;
-  return { strokes, next };
+  // El marge SQL localitza trams llargs. Els punts llunyans no entren al càlcul de polígons.
+  return { strokes: candidates.filter((stroke) => strokeTouchesTile(tile.bounds, stroke)), next };
 }
 
 // L'índex dona un cursor estable encara que dues expedicions tinguin la mateixa hora.

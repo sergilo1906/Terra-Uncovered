@@ -48,20 +48,7 @@ function Tap-Visible([string]$Label) {
 }
 
 function Send-Gesture([string]$Angle, [string]$Scale) {
-    $dex = Join-Path $Output 'classes.dex'
-    if (-not (Test-Path $dex)) {
-        $platform = Get-ChildItem (Join-Path $env:ANDROID_HOME 'platforms') -Directory |
-            Sort-Object Name -Descending | Select-Object -First 1
-        $buildTools = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Directory |
-            Sort-Object Name -Descending | Select-Object -First 1
-        & (Join-Path $env:JAVA_HOME 'bin/javac.exe') '-cp' (Join-Path $platform.FullName 'android.jar') '-d' $Output (Join-Path $PSScriptRoot 'AtlasGesture.java')
-        if ($LASTEXITCODE -ne 0) { throw 'No es pot compilar el gest de dos dits.' }
-        & (Join-Path $buildTools.FullName 'd8.bat') '--min-api' '29' '--output' $Output (Join-Path $Output 'AtlasGesture.class') | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw 'No es pot preparar el gest per a Android.' }
-        Invoke-AuditAdb push $dex /data/local/tmp/terra-atlas-gesture.dex | Out-Null
-    }
-    Invoke-AuditAdb shell 'CLASSPATH=/data/local/tmp/terra-atlas-gesture.dex app_process /system/bin AtlasGesture' 540 1000 $Angle $Scale
-    Start-Sleep -Milliseconds 800
+    Send-AuditMapGesture $Output $Angle $Scale
 }
 
 function Reopen-Atlas {

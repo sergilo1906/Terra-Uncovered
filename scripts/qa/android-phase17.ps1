@@ -1,0 +1,412 @@
+# Captures i recorreguts sobre dades sintètiques. Al final restaurem el perfil de laboratori.
+param(
+    [Parameter(Mandatory)][string]$Apk,
+    [Parameter(Mandatory)][string]$Fixtures,
+    [Parameter(Mandatory)][string]$Output,
+    [string]$ReferenceApk,
+    [string]$Serial = 'emulator-5558',
+    [string[]]$Only = @(),
+    [switch]$ScreensOnly
+)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'android-ui.ps1') -AuditSerial $Serial -Standalone
+$AuditAvd = 'Terra_Uncovered_Visual_20261127'
+$AuditUiPath = '/data/local/tmp/terra-phase17-ui.xml'
+Confirm-AuditDevice
+$lab = Invoke-AuditAdb shell pm list users | Select-String 'UserInfo\{(\d+):TerraPhase16QA:'
+if (!$lab) { throw 'Cal un perfil secundari TerraPhase16QA.' }
+$user = [int]$lab.Matches[0].Groups[1].Value
+if ($user -le 0) { throw 'El perfil principal queda fora de la prova.' }
+$previousUser = (Invoke-AuditAdb shell am get-current-user) -join ''
+$rooted = ((Invoke-AuditAdb shell id -u) -join '') -eq '0'
+$wifi = (Invoke-AuditAdb shell settings get global wifi_on) -join ''
+$data = (Invoke-AuditAdb shell settings get global mobile_data) -join ''
+$airplane = (Invoke-AuditAdb shell settings get global airplane_mode_on) -join ''
+$font = (Invoke-AuditAdb shell settings --user $user get system font_scale) -join ''
+$homeDir = "/data/user/$user/$AuditPackage"
+$db = "$homeDir/files/SQLite/terra-uncovered.db"
+$saved = "/data/local/tmp/terra-ui-phase17-db-$user.db"
+$incoming = "/data/local/tmp/terra-ui-phase17-fixture-$user.db"
+$name = "$AuditPackage/.MainActivity"
+$results = @()
+$replaced = $false
+$changedNetwork = $false
+$changedFont = $false
+$changedSize = $false
+$changedPermissions = $false
+$downloaded = $null
+$exported = $null
+$finalInstalled = $false
+New-Item -ItemType Directory -Force -Path $Output | Out-Null
+
+function Sql([string]$statement) { (Invoke-AuditAdb shell "sqlite3 -separator , -cmd '.timeout 4000' $db '$statement'") -join '' }
+function Counts {
+    Sql "SELECT (SELECT count(*) FROM cells),(SELECT count(*) FROM trips),(SELECT count(*) FROM territory_strokes),(SELECT count(*) FROM unlock_awards),(SELECT count(*) FROM poi_visits);"
+}
+function Location-Permissions {
+    $permissions = @(Invoke-AuditAdb shell dumpsys package $AuditPackage)
+    for ($i = 0; $i -lt $permissions.Count; $i++) {
+        if ($permissions[$i] -match "^\s+User ${user}: ceDataInode=") {
+            return $permissions[$i..($i+23)] | Where-Object { $_ -match 'ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION:' }
+        }
+    }
+    throw 'No es troba l’estat original dels permisos.'
+}
+function Prepare-LocationPermissions {
+    if ($changedPermissions) { return }
+    $locationPermissions = @(Location-Permissions)
+    if ($locationPermissions.Count -ne 3 -or ($locationPermissions -match 'granted=true|USER_SET|USER_FIXED')) {
+        throw 'Aquesta prova de permisos necessita el perfil secundari sense permisos assignats.'
+    }
+    $script:changedPermissions = $true
+}
+function Set-Fixture([string]$file) {
+    $source = (Resolve-Path -LiteralPath (Join-Path $Fixtures $file)).Path
+    Invoke-AuditAdb shell am force-stop --user $user $AuditPackage
+    Invoke-AuditAdb push $source $incoming | Out-Null
+    Invoke-AuditAdb shell "rm -f ${db}-wal ${db}-shm && cp $incoming $db && chown $owner $db && chmod 600 $db && restorecon $db"
+    $script:replaced = $true
+}
+function Open-Route([string]$route = '') {
+    if ($route) {
+        Invoke-AuditAdb shell "am start --user $user -W -a android.intent.action.VIEW -d 'terra-uncovered://$route' -n '$name'"
+    } else { Invoke-AuditAdb shell am start --user $user -W -n $name }
+}
+function Measure-ColdStart {
+    for ($run = 1; $run -le 3; $run++) {
+        Set-Fixture '05-cork-local.db'
+        "INSERT OR REPLACE INTO preferences VALUES ('localAtlasOnly','true');" | & adb.exe -s $Serial shell "sqlite3 $db"
+        if ($LASTEXITCODE) { throw 'No es pot preparar l’atles local per mesurar l’arrencada.' }
+        $launch = (Open-Route 'explore') -join "`n"
+        if ($launch -notmatch 'LaunchState: COLD' -or $launch -notmatch 'TotalTime: (\d+)') { throw 'Falta el temps d’arrencada en fred.' }
+        $elapsed = [int]$Matches[1]
+        Start-Sleep -Seconds 5
+        $processLine = Invoke-AuditAdb shell 'ps -A -o USER,PID,NAME' | Select-String "^u${user}_a\d+\s+(\d+)\s+$([regex]::Escape($AuditPackage))$"
+        if (!$processLine) { throw 'No es troba el procés del perfil de prova.' }
+        $processId = $processLine.Matches[0].Groups[1].Value
+        $memory = Invoke-AuditAdb shell cat "/proc/$processId/status" | Select-String '^VmRSS:\s+(\d+) kB'
+        if (!$memory) { throw 'No es pot llegir la memòria del procés.' }
+        [pscustomobject]@{ run = $run; activityMs = $elapsed; rssKiB = [int]$memory.Matches[0].Groups[1].Value }
+    }
+}
+function Capture([string]$label, [string]$file) {
+    Wait-AuditLabel $label 8 | Out-Null
+    Start-Sleep -Milliseconds 500
+    Save-AuditScreen (Join-Path $Output "$file.png")
+}
+function Visit([string]$route, [string]$label, [string]$file) {
+    Open-Route $route | Out-Null
+    Capture $label $file
+}
+function Tap([string]$label, [switch]$Scroll) {
+    for ($attempt = 0; $attempt -lt 6; $attempt++) {
+        $node = (Get-AuditUi).SelectNodes('//*[@clickable="true"]') | Where-Object {
+            $_.GetAttribute('text') -match $label -or $_.GetAttribute('content-desc') -match $label -or
+                @($_.SelectNodes('.//*[@text!=""]') | Where-Object { $_.GetAttribute('text') -match $label }).Count -gt 0
+        } | Select-Object -First 1
+        if ($node) { Invoke-AuditNode $node; return }
+        if ($Scroll) { Audit-Swipe 530 1880 530 870 295 }
+        else { Start-Sleep -Milliseconds 350 }
+    }
+    throw "Control no localitzat $label"
+}
+function Check([string]$case, [scriptblock]$action) {
+    if ($Only.Count -and $case -notin $Only) { return }
+    try { & $action; $script:results += [pscustomobject]@{ case = $case; passed = $true }; Write-Host "OK  $case" }
+    catch {
+        $script:results += [pscustomobject]@{ case = $case; passed = $false; error = $_.Exception.Message }
+        Write-Host "FAIL  $case $($_.Exception.Message)"
+        try { Save-AuditScreen (Join-Path $Output ('failed-' + ($case -replace '\W+', '-') + '.png')) } catch { }
+    }
+}
+
+try {
+    if (!$rooted) { Invoke-AuditAdb root | Out-Null; Invoke-AuditAdb wait-for-device }
+    Invoke-AuditAdb shell am start-user -w $user | Out-Null
+    Invoke-AuditAdb shell am switch-user $user | Out-Null
+    Start-Sleep -Seconds 4
+    Invoke-AuditAdb shell input keyevent 224
+    Invoke-AuditAdb shell wm dismiss-keyguard
+    Invoke-AuditAdb shell am force-stop --user $user $AuditPackage
+    $owner = (Invoke-AuditAdb shell "stat -c '%u:%g' $homeDir") -join ''
+    if ($owner -notmatch '^\d+:\d+$') { throw 'El directori de prova no pertany al perfil esperat.' }
+    Invoke-AuditAdb shell "sqlite3 $db '.backup $saved'"
+    if ($ReferenceApk) {
+        Check 'Cold startup on the reference build' {
+            Invoke-AuditAdb install -r --user $user (Resolve-Path -LiteralPath $ReferenceApk).Path | Out-Null
+            $script:referenceTimes = @(Measure-ColdStart)
+        }
+    }
+    Invoke-AuditAdb install -r --user $user (Resolve-Path -LiteralPath $Apk).Path | Out-Null
+    $finalInstalled = $true
+    if ($ReferenceApk) {
+        Check 'Cold startup on the current build' {
+            $currentTimes = @(Measure-ColdStart)
+            @{ before = $referenceTimes; after = $currentTimes } | ConvertTo-Json -Depth 4 |
+                Set-Content -Encoding utf8 (Join-Path $Output 'performance.json')
+        }
+    }
+
+    if (!$ScreensOnly) {
+        Check 'Onboarding and contextual permissions' {
+            Prepare-LocationPermissions
+            Set-Fixture '17-welcome.db'
+            Open-Route | Out-Null
+            Capture 'The world awaits' '01-bienvenida'
+            Tap '^Continue$'
+            Wait-AuditLabel 'Every journey leaves a trace' | Out-Null
+            Tap '^Continue$'
+            Wait-AuditLabel 'Find places' | Out-Null
+            Tap '^Continue$'
+            Capture 'Explore automatically' '02-onboarding-gps'
+            Tap '^Allow automatic exploration$'
+            Capture 'Allow background tracking|Precise location reveals' '03-permisos'
+            Tap '^Continue$'
+            Capture "While using the app|Only this time" '03b-permiso-del-sistema'
+            $deny = (Get-AuditUi).SelectSingleNode('//*[contains(@resource-id,"permission_deny_button")]')
+            Invoke-AuditNode $deny
+            Capture 'Allow precise location in system settings' '03c-permiso-denegado'
+            Assert-Audit (-not ((Location-Permissions) -match 'granted=true')) 'Android manté els permisos de localització denegats.'
+            Tap '^Open the map$' -Scroll
+            Capture 'Exploration map' '04-mapa-desconocido'
+            Assert-Audit ((Counts) -eq '0,0,0,0,0') 'Obrir sense permisos no crea progrés.'
+            Assert-Audit ((Sql 'SELECT value FROM preferences WHERE key=char(97,117,116,111,109,97,116,105,99,69,120,112,108,111,114,97,116,105,111,110);') -eq 'false') 'El GPS automàtic segueix desactivat.'
+        }
+    }
+    Set-Fixture '00-world-unknown.db'
+    Check 'Empty passport' { Visit 'passport' 'Your story is still unwritten|Passport' '05-pasaporte-vacio' }
+    Set-Fixture '05-cork-local.db'
+    $before = Counts
+    $launch = Open-Route 'explore'
+    $launch | Set-Content -Encoding utf8 (Join-Path $Output 'cold-start.txt')
+    Check 'Map and restored progress' { Capture 'Exploration map' '06-mapa-parcial' }
+    Check 'Explore tab and local search' {
+        Tap '^Explore(?:, tab)?(?:, [0-9].*)?$'
+        Capture 'Near you|Search the atlas' '07-explorar'
+        Tap '^Search the atlas$'
+        Invoke-AuditAdb shell input text 'Cork'
+        Invoke-AuditAdb shell input keyevent 4
+        Capture 'Counts toward an objective|Information only|^Territories\s*$' '08-busqueda-cork'
+    }
+    Check 'Territory objectives' { Visit 'territories?id=group%3AIRL%3ACORK' 'Cork' '09-ficha-territorio' }
+    Check 'Country geometry and zones' { Visit 'territories?id=country%3AIRL' 'Ireland' '10-ficha-pais' }
+    Check 'Landmark record' { Visit 'places?placeId=poi%3AQ3054294&country=IRL' 'English Market' '11-lugar' }
+    Check 'Filled passport and collections' {
+        Visit 'passport' 'Passport' '12-pasaporte'
+        Tap '^Collections$' -Scroll
+        Tap '^Irish castles' -Scroll
+        Capture 'verifiable objectives|first confirmed visit' '13-colecciones'
+    }
+    Check 'Progress dashboard and period filter' {
+        Visit 'progress' 'Ground explored' '14-progreso'
+        Tap '^Week$' -Scroll
+        Capture 'First visits and unlocks in this period|Statistics' '15-estadisticas'
+    }
+    Check 'Expedition notebook and a journal entry' {
+        Visit 'journal' 'Journal' '16-diario'
+        Tap 'Exploration trip|Automatic expedition|Cork' -Scroll
+        Capture 'Journey map|Expedition map|Rename|Notes' '17-expedicion'
+    }
+    Check 'Finished expedition' { Visit 'summary/1' 'Expedition complete' '18-resumen-expedicion' }
+    Check 'Achievements collection' { Visit 'achievements' 'Achievements' '19-logros' }
+    Check 'History opens read-only' {
+        Open-Route 'progress' | Out-Null
+        Tap '^Map history' -Scroll
+        Capture 'Historical map' '20a-carga-historica'
+        Tap '^Historical map$'
+        Tap '^My first month$'
+        Tap '^Close$' -Scroll
+        Capture 'My first month.*|Compare with today' '20-historial'
+        Tap '^Compare with today$'
+        Capture 'Return to the selected date' '20b-comparacion-historica'
+        Assert-Audit ((Counts) -eq $before) 'La vista històrica conserva tot el progrés.'
+    }
+    Check 'Settings groups' { Visit 'settings' 'Privacy and data' '21-ajustes' }
+    Check 'Privacy controls' { Visit 'settings?section=privacy' 'Encrypted|Import local backup|Personal data|Export' '22-privacidad' }
+    Check 'GPS diagnostics' {
+        Visit 'settings?gps=1' 'Automatic exploration' '23-seguimiento'
+        for ($i=0; $i -lt 2; $i++) { Audit-Swipe 530 1880 530 950 310 }
+        Capture 'Tracking status|Last valid location|Background location task|diagnostics' '24-diagnostico-gps'
+    }
+    Check 'Catalogs and installed storage' { Visit 'settings?section=catalogs&country=JPN' 'Wi-Fi only|Catalogs and downloads' '25-catalogos' }
+    Check 'Missing place recovery' { Visit 'places?placeId=missing' 'Details for this place' '26-estado-error' }
+    if (!$ScreensOnly) {
+        Check 'Map controls and legend' {
+            Open-Route 'explore' | Out-Null
+            Wait-AuditLabel 'Map scale' | Out-Null
+            $initial = Get-AuditLabels | Where-Object { $_ -match 'Map scale' } | Select-Object -First 1
+            Tap '^Zoom in$'
+            $zoomed = Get-AuditLabels | Where-Object { $_ -match 'Map scale' } | Select-Object -First 1
+            Assert-Audit ($zoomed -and $zoomed -ne $initial) 'El zoom canvia l’escala visible.'
+            Tap '^Zoom out$'
+            Send-AuditMapGesture $Output '58' '1.60'
+            Capture 'Return to north\D+[1-9]\d*' '32a-rotacion-mapa'
+            Tap '^Return to north'
+            Wait-AuditLabel 'Return to north\D+0' | Out-Null
+            Tap '^Views and filters'
+            Capture 'Physically explored|Uncharted' '32-leyenda'
+            Tap '^GPS tracks$'
+            Tap '^Full screen$' -Scroll
+            Capture 'Exit full screen' '33-pantalla-completa'
+            Tap '^Exit full screen$'
+            Wait-AuditLabel 'Views and filters' | Out-Null
+            Assert-Audit ((Counts) -eq $before) 'La càmera i els filtres no modifiquen el progrés.'
+        }
+        Check 'Offline atlas preserves exploration' {
+            $script:changedNetwork = $true
+            Invoke-AuditAdb shell cmd connectivity airplane-mode enable | Out-Null
+            Invoke-AuditAdb shell svc wifi disable
+            Invoke-AuditAdb shell svc data disable
+            Visit 'explore' 'Offline.*World overview' '27-sin-conexion'
+            Assert-Audit ((Counts) -eq $before) 'Canviar la connexió no elimina dades.'
+            if ($airplane -ne '1') { Invoke-AuditAdb shell cmd connectivity airplane-mode disable | Out-Null }
+            Invoke-AuditAdb shell svc wifi $(if ($wifi -eq '1') { 'enable' } else { 'disable' })
+            Invoke-AuditAdb shell svc data $(if ($data -eq '1') { 'enable' } else { 'disable' })
+        }
+        Check 'Large type on a small screen' {
+            $script:changedFont = $true
+            Invoke-AuditAdb shell settings --user $user put system font_scale 1.6
+            if (!((Invoke-AuditAdb shell wm size) -match 'Override size')) {
+                $script:changedSize = $true
+                Invoke-AuditAdb shell wm size 720x1280
+            }
+            Visit 'settings' 'Privacy and data|Settings' '28-tipografia-ampliada'
+            Visit 'progress' 'Progress|Ground explored' '29-progreso-pantalla-pequena'
+            if ($changedSize) { Invoke-AuditAdb shell wm size reset; $script:changedSize = $false }
+            if ($font -eq 'null') { Invoke-AuditAdb shell settings --user $user delete system font_scale | Out-Null }
+            else { Invoke-AuditAdb shell settings --user $user put system font_scale $font }
+            $script:changedFont = $false
+        }
+        Check 'Current position and certified places without recording' {
+            Prepare-LocationPermissions
+            Audit-Gps '-8.474' '51.898'
+            Open-Route 'explore' | Out-Null
+            Tap '^Center on my location$'
+            Wait-AuditLabel 'While using the app' | Out-Null
+            $allow = (Get-AuditUi).SelectSingleNode('//*[contains(@resource-id,"permission_allow_foreground_only_button")]')
+            Invoke-AuditNode $allow
+            foreach ($longitude in '-8.4741', '-8.4742', '-8.4743') {
+                Audit-Gps $longitude '51.8981'
+                Start-Sleep -Seconds 2
+            }
+            Assert-Audit ((Location-Permissions) -match 'ACCESS_FINE_LOCATION: granted=true') 'Android concedeix ubicació precisa durant l’ús.'
+            Capture 'Your GPS location' '34-ubicacion-actual'
+            Open-Route 'discover' | Out-Null
+            Tap '^Your GPS location$'
+            foreach ($longitude in '-8.4743', '-8.4742', '-8.4741') {
+                Audit-Gps $longitude '51.8982'
+                Start-Sleep -Seconds 2
+            }
+            Capture 'in a straight line' '35-lugares-cercanos'
+            Assert-Audit ((Counts) -eq $before) 'Consultar el GPS i els llocs propers no desa cap descoberta.'
+        }
+        Check 'Catalog download after confirmation' {
+            $manifest = Get-Content -Raw -Encoding utf8 -LiteralPath "$PSScriptRoot/../../assets/geography/manifest.json" | ConvertFrom-Json
+            $pack = $manifest.packs.JPN
+            $file = "$homeDir/files/terra-geography/JPN-$($manifest.version)-$($pack.sha256.Substring(0,16)).db"
+            if ((Invoke-AuditAdb shell "test -f '$file' && echo present || echo absent") -contains 'present') {
+                throw 'El catàleg japonès ja estava instal·lat al perfil de prova.'
+            }
+            $script:downloaded = $file
+            Open-Route 'settings?section=catalogs&country=JPN' | Out-Null
+            Tap '^Download catalog$' -Scroll
+            Capture 'This public file' '36-confirmar-catalogo'
+            Tap '^Continue$'
+            Capture 'Detailed data is available|Japan · Installed' '37-catalogo-instalado'
+            $checksum = (Invoke-AuditAdb shell "sha256sum '$file'") -join ''
+            Assert-Audit ($checksum -like "$($pack.sha256)*") 'El fitxer instal·lat té el SHA-256 del manifest.'
+        }
+        Check 'Private postcard opens native sharing' {
+            Open-Route 'explore' | Out-Null
+            Tap '^Expand expedition panel'
+            Tap '^Share map image$' -Scroll
+            Capture 'Territories only|Area in detail' '38-opciones-postal'
+            Tap '^Territories only\.'
+            Wait-AuditLabel 'Sharing image|Quick Share|Bluetooth' 16 | Out-Null
+            Save-AuditScreen (Join-Path $Output '39-postal-nativa.png')
+            $file = (Invoke-AuditAdb shell "ls -1t '$homeDir/cache/terra-share'/Terra-Uncovered-*-atlas.png | head -1") -join ''
+            if ($file -notmatch ('^' + [regex]::Escape($homeDir) + '/cache/terra-share/Terra-Uncovered-\d+-atlas\.png$')) {
+                throw 'No es troba la postal temporal esperada.'
+            }
+            $script:exported = $file
+            $header = ((Invoke-AuditAdb shell "od -An -tx1 -N8 '$file'") -join '').Trim()
+            Assert-Audit ($header -eq '89 50 4e 47 0d 0a 1a 0a') 'La compartició nativa rep un fitxer PNG.'
+            Invoke-AuditAdb pull $file (Join-Path $Output '39b-postal-mundial.png') | Out-Null
+            Invoke-AuditAdb shell input keyevent 4
+            Assert-Audit ((Counts) -eq $before) 'La postal no afegeix visites ni descobriments.'
+        }
+        Check 'Landscape safe layout' {
+            $previousAuto = (Invoke-AuditAdb shell settings --user $user get system accelerometer_rotation) -join ''
+            $previousRotation = (Invoke-AuditAdb shell settings --user $user get system user_rotation) -join ''
+            try {
+                Invoke-AuditAdb shell settings --user $user put system accelerometer_rotation 0
+                Invoke-AuditAdb shell settings --user $user put system user_rotation 1
+                Start-Sleep -Seconds 2
+                Visit 'explore' 'Map scale' '44-mapa-apaisado'
+                Add-Type -AssemblyName System.Drawing
+                $display = [Drawing.Image]::FromFile((Join-Path $Output '44-mapa-apaisado.png'))
+                try { Assert-Audit ($display.Width -gt $display.Height) 'El mapa respon a canvis d’orientació en Android.' }
+                finally { $display.Dispose() }
+            } finally {
+                if ($previousRotation -eq 'null') { Invoke-AuditAdb shell settings --user $user delete system user_rotation | Out-Null }
+                else { Invoke-AuditAdb shell settings --user $user put system user_rotation $previousRotation }
+                if ($previousAuto -eq 'null') { Invoke-AuditAdb shell settings --user $user delete system accelerometer_rotation | Out-Null }
+                else { Invoke-AuditAdb shell settings --user $user put system accelerometer_rotation $previousAuto }
+            }
+        }
+        Check 'Spanish UI and imperial units' {
+            Open-Route 'settings?section=preferences' | Out-Null
+            Tap '^Espa.+ol$'
+            Wait-AuditLabel 'Preferencias|Unidades' | Out-Null
+            Tap '^Imperiales$' -Scroll
+            Visit 'progress' '\d\s*(mi|ft)\b' '45-progreso-castellano'
+            Wait-AuditLabel 'Progreso|Terreno recorrido' | Out-Null
+        }
+    }
+    Check 'Native upgrade preserves the old progress' {
+        Assert-Audit (((Sql 'PRAGMA user_version;') -eq '13') -and ((Counts) -eq $before)) 'Els recomptes originals coincideixen després de la migració.'
+        Assert-Audit ((Sql 'PRAGMA quick_check;') -eq 'ok') 'SQLite conserva la integritat.'
+    }
+    if (Test-Path -LiteralPath (Join-Path $Fixtures '17-return.db')) {
+        Check 'Return brief uses stored discoveries' {
+            Set-Fixture '17-return.db'
+            Visit 'explore' 'Since you last opened the atlas' '40-resumen-al-volver'
+            Tap '^See discoveries$'
+            Wait-AuditLabel 'Ground explored|Statistics' | Out-Null
+            Assert-Audit ((Counts) -eq $before) 'Consultar el resum no torna a concedir el progrés.'
+        }
+    }
+    Set-Fixture '07-ireland.db'
+    Check 'Unlocked country plate' { Visit 'territories?id=country%3AIRL' 'Unlocked through objectives' '30-pais-desbloqueado' }
+    Check 'Unlocked region plate' { Visit 'territories?id=zone%3AIRL%3AMUNSTER' 'Unlocked through objectives' '31-region-desbloqueada' }
+    Invoke-AuditAdb shell dumpsys meminfo $AuditPackage | Set-Content -Encoding utf8 (Join-Path $Output 'meminfo.txt')
+} finally {
+    if ($changedSize) { Invoke-AuditAdb shell wm size reset }
+    if ($changedFont) {
+        if ($font -eq 'null') { Invoke-AuditAdb shell settings --user $user delete system font_scale | Out-Null }
+        else { Invoke-AuditAdb shell settings --user $user put system font_scale $font }
+    }
+    if ($changedNetwork) {
+        if ($airplane -ne '1') { Invoke-AuditAdb shell cmd connectivity airplane-mode disable | Out-Null }
+        Invoke-AuditAdb shell svc wifi $(if ($wifi -eq '1') { 'enable' } else { 'disable' })
+        Invoke-AuditAdb shell svc data $(if ($data -eq '1') { 'enable' } else { 'disable' })
+    }
+    Invoke-AuditAdb shell am force-stop --user $user $AuditPackage
+    if ($ReferenceApk -and !$finalInstalled) {
+        Invoke-AuditAdb install -r --user $user (Resolve-Path -LiteralPath $Apk).Path | Out-Null
+    }
+    if ($changedPermissions) {
+        foreach ($permission in 'ACCESS_BACKGROUND_LOCATION', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION') {
+            Invoke-AuditAdb shell pm revoke --user $user $AuditPackage "android.permission.$permission"
+            Invoke-AuditAdb shell pm clear-permission-flags --user $user $AuditPackage "android.permission.$permission" user-set user-fixed
+        }
+    }
+    if ($downloaded) { Invoke-AuditAdb shell "rm -f '$downloaded'" }
+    if ($exported) { Invoke-AuditAdb shell "rm -f '$exported'" }
+    if ($replaced) { Invoke-AuditAdb shell "rm -f ${db}-wal ${db}-shm && cp $saved $db && chown $owner $db && chmod 600 $db && restorecon $db" }
+    Invoke-AuditAdb shell "rm -f $saved $incoming $AuditUiPath"
+    Invoke-AuditAdb shell am switch-user $previousUser | Out-Null
+    if (!$rooted) { Invoke-AuditAdb unroot | Out-Null; Invoke-AuditAdb wait-for-device }
+    $results | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $Output 'result.json')
+}
+if (!$results.Count -or ($results | Where-Object { !$_.passed })) { exit 1 }

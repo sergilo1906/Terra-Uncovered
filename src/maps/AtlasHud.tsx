@@ -2,13 +2,12 @@
 import { type PropsWithChildren, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { FieldIcon } from '../components/FieldIcon';
 import { dimensions, foundation, palette, radius, serif, shadow, space, typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { useReducedMotion } from '../components/useReducedMotion';
 import type { Language, translations } from '../i18n/strings';
-import { useExploration } from '../services/ExplorationProvider';
-import { formatDistance, formatNumber } from '../utils/format';
+import { useAtlasSession } from '../services/ExplorationProvider';
+import { formatDistance, formatNumber, type Units } from '../utils/format';
 import { atlas, atlasCompass, atlasTarget } from './atlasPalette';
 import { atlasCredits } from './atlasStyle';
 import { atlasScale, maxZoom, minZoom } from './viewport';
@@ -47,7 +46,7 @@ function Tool({ label, onPress, children, disabled, compass = false, compact = f
   );
 }
 
-export function AtlasControls({ t, bearing, zoom, fullscreen, locating, compact, onNorth, onZoom, onLocate, onFullscreen, onMarkers }: {
+export function AtlasControls({ t, bearing, zoom, fullscreen, locating, compact, onNorth, onZoom, onLocate, onFullscreen }: {
   t: Copy;
   bearing: number;
   zoom: number;
@@ -58,7 +57,6 @@ export function AtlasControls({ t, bearing, zoom, fullscreen, locating, compact,
   onZoom: (step: number) => void;
   onLocate?: () => void;
   onFullscreen: () => void;
-  onMarkers?: () => void;
 }) {
   const degrees = Math.round((bearing + 360) % 360) % 360;
   const group = [styles.group, compact && styles.compactGroup];
@@ -96,19 +94,15 @@ export function AtlasControls({ t, bearing, zoom, fullscreen, locating, compact,
           {locating ? <ActivityIndicator color={palette.gold} /> : <Image accessible={false} source={atlasTarget} style={styles.toolIcon} />}
         </Tool>
       </View>}
-      <View style={group}>{fullscreenControl}</View>
-      {onMarkers && <View style={group}>
-        <Tool label={t.markers} onPress={onMarkers} compact={compact}>
-          <FieldIcon name="pin" size={22} color={palette.gold} />
-        </Tool>
-      </View>}
     </View>
   );
 }
 
-export function AtlasScale({ latitude, zoom, lang, label }: { latitude: number; zoom: number; lang: Language; label: string }) {
+export function AtlasScale({ latitude, zoom, lang, label, units = 'metric' }: {
+  latitude: number; zoom: number; lang: Language; label: string; units?: Units;
+}) {
   const { meters, width } = atlasScale(latitude, zoom);
-  const value = meters < 1 ? `${formatNumber(meters, lang, 2)} m` : formatDistance(meters, lang);
+  const value = meters < 1 && units === 'metric' ? `${formatNumber(meters, lang, 2)} m` : formatDistance(meters, lang, units);
   return (
     <View accessible accessibilityLabel={`${label} · ${value}`} style={styles.scale}>
       <Text testID="atlas-scale" style={styles.scaleText}>{value}</Text>
@@ -121,7 +115,7 @@ export function AtlasScale({ latitude, zoom, lang, label }: { latitude: number; 
 }
 
 export function AtlasAttribution() {
-  const { t } = useExploration();
+  const { t } = useAtlasSession();
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
   return (
@@ -154,7 +148,7 @@ const styles = StyleSheet.create({
   // Els controls compactes es mantenen junts i poden saltar de línia si l'àrea segura és estreta.
   compactControls: {
     flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 0,
-    alignSelf: 'flex-end', width: '100%', maxWidth: 299,
+    alignSelf: 'flex-end', maxWidth: 210, marginLeft: 'auto',
     backgroundColor: palette.coal, borderRadius: radius.field, borderWidth: 1, borderColor: palette.darkBorder,
   },
   group: {

@@ -61,6 +61,10 @@ export function readExplorationProgress(scope: ExplorationScope) {
   }, scope);
 }
 
+export async function latestRecordedFix(scope: ExplorationScope) {
+  return (await database(scope)).getFirstAsync<Fix>(latestFixQuery);
+}
+
 export type JournalCursor = Pick<Trip, 'id' | 'startedAt'>;
 const journalPageSize = 24;
 

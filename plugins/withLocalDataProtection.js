@@ -1,22 +1,28 @@
 // Exclou les dades GPS de les còpies automàtiques del sistema i restringeix el transport.
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { AndroidConfig, withAndroidManifest, withAppDelegate, withDangerousMod } = require('expo/config-plugins');
+const { AndroidConfig, withAndroidManifest, withAppDelegate, withDangerousMod, withInfoPlist } = require('expo/config-plugins');
 
 const localFiles = `    // Terra Uncovered: SQLite privat, disponible després del primer desbloqueig.
     do {
       let manager = FileManager.default
-      var directory = try manager.url(for: .documentDirectory, in: .userDomainMask,
-        appropriateFor: nil, create: true).appendingPathComponent("SQLite", isDirectory: true)
-      try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-      var values = URLResourceValues()
-      values.isExcludedFromBackup = true
-      try directory.setResourceValues(values)
+      let documents = try manager.url(for: .documentDirectory, in: .userDomainMask,
+        appropriateFor: nil, create: true)
       let protection: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
-      try manager.setAttributes(protection, ofItemAtPath: directory.path)
-      for file in try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-        where file.lastPathComponent.hasPrefix("terra-uncovered") {
-        try manager.setAttributes(protection, ofItemAtPath: file.path)
+      for name in ["SQLite", "terra-recovery", "terra-backups", "terra-maps", "terra-geography"] {
+        var directory = documents.appendingPathComponent(name, isDirectory: true)
+        do {
+          try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+          var values = URLResourceValues()
+          values.isExcludedFromBackup = true
+          try directory.setResourceValues(values)
+          try manager.setAttributes(protection, ofItemAtPath: directory.path)
+          for file in try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+            try manager.setAttributes(protection, ofItemAtPath: file.path)
+          }
+        } catch {
+          // El directori pot no estar disponible abans del primer desbloqueig.
+        }
       }
     } catch {
       // Si el sistema no pot aplicar la protecció, conservem els fitxers originals.
@@ -31,6 +37,13 @@ function protectSQLiteOnIOS(source) {
 }
 
 module.exports = (config) => {
+  config = withInfoPlist(config, (mod) => {
+    // El consumidor d'Expo Location utilitza el mode location. Els catàlegs i les còpies es processen en obrir l'app.
+    if (Array.isArray(mod.modResults.UIBackgroundModes)) {
+      mod.modResults.UIBackgroundModes = mod.modResults.UIBackgroundModes.filter((mode) => mode !== 'fetch');
+    }
+    return mod;
+  });
   config = withAppDelegate(config, (mod) => {
     if (mod.modResults.language !== 'swift') throw new Error('Cal el delegat Swift de la plantilla Expo.');
     mod.modResults.contents = protectSQLiteOnIOS(mod.modResults.contents);
@@ -40,6 +53,13 @@ module.exports = (config) => {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(mod.modResults);
     application.$['android:usesCleartextTraffic'] = 'false';
     application.$['android:dataExtractionRules'] = '@xml/terra_data_extraction';
+    // Els avisos es programen al telèfon. Desactivem la inicialització del servei de missatgeria remota.
+    AndroidConfig.Manifest.addMetaDataItemToMainApplication(application, 'firebase_messaging_auto_init_enabled', 'false');
+    AndroidConfig.Manifest.addMetaDataItemToMainApplication(application, 'firebase_analytics_collection_enabled', 'false');
+    if (process.env.TERRA_STANDALONE === '1') {
+      // En un projecte natiu ja generat pot quedar l'enllaç del llançador de desenvolupament.
+      mod.modResults = AndroidConfig.Scheme.removeScheme(`exp+${config.slug}`, mod.modResults);
+    }
     return mod;
   });
   return withDangerousMod(config, ['android', async (mod) => {

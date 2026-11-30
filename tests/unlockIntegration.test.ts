@@ -55,16 +55,23 @@ const { migrate } = require('../src/database/schema') as typeof import('../src/d
 const { activeTrip, createTrip, eraseProgress, finishTrip, recordFixes, readExplorationProgress } =
   require('../src/database/explorationRepository') as typeof import('../src/database/explorationRepository');
 const { resolveSimulatedLandmarkSamples } = require('../src/database/landmarkVisits') as typeof import('../src/database/landmarkVisits');
+const { resolveSimulatedTerritories } = require('../src/database/territoryQueue') as typeof import('../src/database/territoryQueue');
 const { database, write } = require('../src/database/database') as typeof import('../src/database/database');
 const { processUnlocks, territorialProgress, recentAwards } = require('../src/database/unlocks') as typeof import('../src/database/unlocks');
 const { totalNewDistance, captureNewDistance, attributeNewDistance } = require('../src/database/unlockDistance') as typeof import('../src/database/unlockDistance');
 const { getLandmark, landmarkInfo, visibleLandmarks } = require('../src/landmarks/catalog') as typeof import('../src/landmarks/catalog');
 const { invalidateGeographicLookup, locateTerritories } = require('../src/geography/locate') as typeof import('../src/geography/locate');
 const { loadRewardGeometry, revealTerritories } = require('../src/maps/unlockGeometry') as typeof import('../src/maps/unlockGeometry');
-const { composePhysicalFog, containsTerrain, initialFog } = require('../src/maps/fog') as typeof import('../src/maps/fog');
+const { composePhysicalFog, containsTerrain, initialFog, worldBounds } = require('../src/maps/fog') as typeof import('../src/maps/fog');
 const { discoveredTerrain } = require('../src/maps/territoryGeometry') as typeof import('../src/maps/territoryGeometry');
 const { interpolateOnSphere } = require('../src/exploration/sphere') as typeof import('../src/exploration/sphere');
 const { distanceMeters } = require('../src/utils/geo') as typeof import('../src/utils/geo');
+const { searchAtlas } = require('../src/services/discoverAtlas') as typeof import('../src/services/discoverAtlas');
+const { passportLedger, countStamps, discoveriesAfter, progressInPeriod, expeditionDiscoveries, postcardCountries } =
+  require('../src/database/discoveryLedger') as typeof import('../src/database/discoveryLedger');
+const { countryPreview } = require('../src/geography/catalog') as typeof import('../src/geography/catalog');
+const { estimateRevealedArea } = require('../src/maps/revealedArea') as typeof import('../src/maps/revealedArea');
+const { getFinishedTrip } = require('../src/database/explorationRepository') as typeof import('../src/database/explorationRepository');
 
 const km = 1_000_000;
 const time = 1_790_000_000_000;
@@ -129,6 +136,67 @@ async function recordRoute(trip: number, a: Coordinate, b: Coordinate, start: nu
   await recordFixes(positions, 'foreground', trip, 'simulation', true);
   return start + steps * 5_000;
 }
+
+test('global search finds geometry, public references and personal markers without creating visits', async () => {
+  await write((db) => db.runAsync("INSERT INTO markers(name,category,latitude,longitude,created_at) VALUES('Cork outing','favorite',?,?,?)",
+    cork.latitude, cork.longitude, time), 'simulation');
+  const result = await searchAtlas('Cork', 'simulation');
+  expect(result.territories.some(({ country, en }) => country === 'IRL' && en.includes('Cork'))).toBe(true);
+  expect(result.places.some(({ country, category }) => country === 'IRL' && category === 'city')).toBe(true);
+  expect(result.markers.map(({ name }) => name)).toEqual(['Cork outing']);
+  expect((await searchAtlas('Japan', 'simulation')).needsDetail).toBe(true);
+  expect(await passportLedger('simulation')).toEqual([]);
+});
+
+test('passport deduplicates country presence and separates awards, capitals and landmarks', async () => {
+  await write(async (db) => {
+    await db.runAsync("INSERT INTO visited_places VALUES ('country','IRL','Ireland','Irlanda',?)", time);
+    await db.runAsync("INSERT INTO geography_visits VALUES ('country:IRL',?,?,1)", time + 1000, time + 2000);
+    await db.runAsync("INSERT INTO geography_visits VALUES ('country:JPN',?,?,1)", time + 2000, time + 3000);
+    await db.runAsync(`INSERT INTO unlock_awards(territory,kind,name_en,name_es,unlocked_at,method,rules_version,catalog_version,requirements)
+      VALUES('country:ESP','country','Spain','España',?,'all-zones',1,1,'{}')`, time + 3000);
+  }, 'simulation');
+  await seedVisits('IRL', ['place:IRL:Q1761', 'poi:Q3054294'], time + 4000);
+  const stamps = await passportLedger('simulation');
+  expect(countStamps(stamps)).toMatchObject({ countryVisit: 2, countryAward: 1, capital: 1, landmark: 1 });
+  expect(countStamps(stamps, { from: time + 2500, to: time + 3500 })).toMatchObject({ countryVisit: 0, countryAward: 1 });
+  expect(stamps.find(({ territory }) => territory === 'country:IRL')).toMatchObject({ kind: 'countryVisit', when: time });
+  expect(stamps.find(({ kind }) => kind === 'capital')).toMatchObject({ country: 'IRL', continent: 'Europe' });
+  expect(postcardCountries(stamps).ids.sort()).toEqual(['country:ESP', 'country:IRL', 'country:JPN']);
+  const postcard = postcardCountries(stamps, time + 3000, time + 1000);
+  expect(postcard).toEqual({ ids: ['country:JPN'], legacy: [] });
+  expect((await loadRewardGeometry(postcard.ids, worldBounds, 2)).length).toBeGreaterThan(0);
+});
+
+test('period, expedition and return summary read the same separately verified new distance', async () => {
+  const scope = 'simulation';
+  const trip = await tripAt();
+  const end = await recordRoute(trip, cork, { latitude: 51.9001, longitude: -8.475 }, time + 1);
+  await finishTrip(trip, scope);
+  const closed = (await getFinishedTrip(trip, scope))!;
+  expect((await expeditionDiscoveries(scope, { ...closed, endedAt: closed.endedAt! })).newMeters).toBeUndefined();
+  while (await captureNewDistance(scope)) { /* Acabem de reduir els trams desats abans de comparar xifres. */ }
+  const findings = await expeditionDiscoveries(scope, { ...closed, endedAt: closed.endedAt! });
+  const after = await discoveriesAfter(scope, time, end + 1);
+  expect(findings.newMeters).toBeGreaterThan(150);
+  expect(after.newMeters).toBe(findings.newMeters);
+  expect(after.area).toBeGreaterThan(0);
+  const totals = await progressInPeriod(scope, new Date(time - 86_400_000), new Date(time + 86_400_000));
+  expect(totals.newMeters).toBe(findings.newMeters);
+  expect(totals.meters).toBeCloseTo(closed.meters, 2);
+  expect(await discoveriesAfter(scope, end + 10_000, end + 20_000)).toEqual({ area: 0, newMeters: 0, awards: 0, places: 0 });
+});
+
+test('draws the real Irish country outline and never double-counts a zone inside an awarded country', async () => {
+  const atlas = await countryPreview('IRL');
+  expect(atlas?.filter(({ entry }) => entry.kind === 'zone')).toHaveLength(4);
+  expect(atlas?.find(({ entry }) => entry.kind === 'country')?.geometry.type).toBe('MultiPolygon');
+  const plain = await estimateRevealedArea(['country:IRL'], () => true);
+  const withZone = await estimateRevealedArea(['country:IRL', 'zone:IRL:MUNSTER'], () => true);
+  expect(plain).toBeGreaterThan(50_000 * 1_000_000);
+  expect(withZone).toBe(plain);
+  expect(await estimateRevealedArea(['region:XXX:missing'], () => true)).toBeUndefined();
+});
 
 test('Cork dwell, distinct local objectives and three Irish zones unlock Ireland without circular credit', async () => {
   await photoFixture('00-world-unknown', [2, 22, 0.6]);
@@ -254,6 +322,49 @@ test('queries reward contours without changing persisted statistics or the geogr
   expect((await readExplorationProgress('simulation')).stats).toEqual(before);
   expect(await recentAwards('simulation')).toHaveLength(0);
 });
+
+test.each(['group:IRL:CORK', 'region:ESP:CT'])('unlocks %s from three classified GPS stays', async (id) => {
+  const country = id.split(':')[1];
+  const progress = (await territorialProgress(id, 'simulation'))!;
+  const first = progress.targets[0];
+  const second = country === 'ESP' ? progress.targets.find(({ subdivision }) => subdivision && subdivision !== first.subdivision)! : progress.targets[1];
+  const third = progress.targets.find((place) => place.id !== first.id && place.id !== second.id)!;
+  for (const [index, place] of [first, second, third].entries()) {
+    const when = time + index * 3_600_000;
+    const trip = await tripAt(when);
+    const fixes = Array.from({ length: Math.ceil(place.dwell / 15_000) + 2 }, (_, sample) => ({
+      latitude: place.lat, longitude: place.lon, timestamp: when + 1 + sample * 15_000, accuracy: 4, speed: 0,
+    }));
+    await recordFixes(fixes, 'foreground', trip, 'simulation', true);
+    await resolveSimulatedLandmarkSamples({ drain: true });
+    await finishTrip(trip, 'simulation');
+    await processUnlocks('simulation', true);
+  }
+  expect((await territorialProgress(id, 'simulation'))?.saved?.method).toBe('adventurer');
+  expect((await readExplorationProgress('simulation')).stats.meters).toBe(0);
+}, 120_000);
+
+test('retains pending observations for a confirmed country with neither detailed package', async () => {
+  installed.delete('USA');
+  try {
+    const trip = await tripAt();
+    const point = { latitude: 40.7813, longitude: -73.9654, timestamp: time + 1, accuracy: 5 };
+    await recordFixes([point], 'foreground', trip, 'simulation', true);
+    await resolveSimulatedTerritories({ drain: true });
+    await resolveSimulatedLandmarkSamples({ drain: true });
+    await finishTrip(trip, 'simulation');
+    const db = await database('simulation');
+    expect(await db.getFirstAsync("SELECT country FROM geography_pending WHERE country='USA'")).toMatchObject({ country: 'USA' });
+    expect(await db.getFirstAsync("SELECT country FROM poi_evidence WHERE country='USA'")).toMatchObject({ country: 'USA' });
+    await photoFixture('16-5-usa', [-73.9654, 40.7813, 8.5]);
+    installed.add('USA');
+    invalidateGeographicLookup();
+    await resolveSimulatedTerritories({ country: 'USA', drain: true });
+    await resolveSimulatedLandmarkSamples({ country: 'USA', drain: true });
+    expect(await db.getFirstAsync("SELECT country FROM geography_pending WHERE country='USA'")).toBeNull();
+    expect(await db.getFirstAsync("SELECT country FROM poi_evidence WHERE country='USA'")).toBeNull();
+  } finally { installed.add('USA'); invalidateGeographicLookup(); }
+}, 120_000);
 
 if (node.env.TERRA_ATLAS_BENCHMARK) test('measures the reward mask and catalog lookups on dense public datasets', async () => {
   const geo = new sqlite.DatabaseSync(path.resolve('assets/geography/world.db'), { readOnly: true });

@@ -28,6 +28,7 @@ export function useTerritoryFog(base: FogGeometry, bounds: Bounds, zoom: number,
   const last = useRef<{ key: string; ids: string[] }>(undefined);
   const [event, announce] = useState<AwardEvent>();
   useEffect(() => {
+    if (!active) { last.current = undefined; return; }
     if (!awards || historical) return;
     const previous = last.current;
     last.current = { key, ids };
@@ -35,7 +36,7 @@ export function useTerritoryFog(base: FogGeometry, bounds: Bounds, zoom: number,
     const known = new Set(previous.ids);
     const added = awards.filter(({ territory }) => !known.has(territory));
     if (added.length) announce({ key, awards: added, previous: previous.ids });
-  }, [awards, historical, key, ids]);
+  }, [awards, historical, key, ids, active]);
   useEffect(() => {
     if (!event) return;
     const timer = setTimeout(() => announce(undefined), 5500);
@@ -78,7 +79,7 @@ export function useTerritoryFog(base: FogGeometry, bounds: Bounds, zoom: number,
   return {
     ...(open ? snapshot.view : { fog: base, tint: undefined }),
     area: enabled ? area : undefined, awarded, failed,
-    event: event?.key === key ? event : undefined,
-    celebration: event && celebration?.event === event ? celebration.area : undefined,
+    event: active && event?.key === key ? event : undefined,
+    celebration: active && event && celebration?.event === event ? celebration.area : undefined,
   };
 }

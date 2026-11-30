@@ -1,191 +1,266 @@
-// Agrupa l'idioma, el perfil de GPS i els controls de privadesa i còpia.
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { useFieldFeedback } from '../components/FieldFeedback';
-import { FieldIcon } from '../components/FieldIcon';
-import { dimensions, foundation, palette, radius, space, typography } from '../components/theme';
-import { Action, openLocationSettings, Page, Panel } from '../components/ui';
+// Les preferències es divideixen en blocs perquè cada acció es pugui trobar sense conèixer el motor.
+import Constants from 'expo-constants';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, BackHandler, Linking, StyleSheet, Switch, Text, View } from 'react-native';
 import { AtlasChoices } from '../components/AtlasFields';
+import { EntryRow } from '../components/Editorial';
+import { useFieldFeedback } from '../components/FieldFeedback';
+import { FieldIcon, type FieldIconName } from '../components/FieldIcon';
+import { dimensions, palette, space, typography } from '../components/theme';
+import { Action, openLocationSettings, Page, Panel } from '../components/ui';
+import { getPreference, savePreference } from '../database/preferences';
 import type { SimulationScenario } from '../development/simulationRoute';
-import type { LanguagePreference, StringKey } from '../i18n/strings';
+import { experience } from '../i18n/experience';
 import { gpsWords } from '../i18n/gps';
+import { landmarkWords } from '../i18n/landmarks';
+import { offlineWords } from '../i18n/offline';
+import type { LanguagePreference, StringKey } from '../i18n/strings';
 import { unlockWords } from '../i18n/unlocks';
-import { explorationLevel } from '../services/achievements';
-import { useExploration } from '../services/ExplorationProvider';
+import { atlasCredits } from '../maps/atlasStyle';
+import { useAtlasSession, useExploration } from '../services/ExplorationProvider';
+import { useAtlasQuery } from '../services/useAtlasQuery';
 import type { GpsPower } from '../types/exploration';
-import { formatArea } from '../utils/format';
-import { MapCacheSettings } from './MapCacheSettings';
+import { BackupSettings } from './BackupSettings';
+import { BetaDiagnostics } from './BetaDiagnostics';
+import { betaMetricsAvailable } from '../services/betaMetrics';
 import { GeographySettings } from './GeographySettings';
-import { useBackupKeyDialog } from './BackupKeyDialog';
+import { OfflineMapSettings } from './OfflineMapSettings';
+import { StorageSettings } from './StorageSettings';
 import { TrackingDiagnostics } from './TrackingDiagnostics';
 
-const languages: [LanguagePreference, StringKey][] = [
-  ['system', 'deviceLanguage'], ['es', 'spanish'], ['en', 'english'],
-];
+const languages: [LanguagePreference, StringKey][] = [['system', 'deviceLanguage'], ['es', 'spanish'], ['en', 'english']];
 const profiles: GpsPower[] = ['balanced', 'high', 'saving'];
+const sections = ['exploration', 'map', 'offlineMaps', 'catalogs', 'backups', 'storage', 'privacy', 'preferences', 'information'] as const;
+const personalSections = ['offlineMaps', 'catalogs', 'backups', 'storage'];
+type Section = typeof sections[number];
+const icons: Record<Section, FieldIconName> = {
+  exploration: 'gps', map: 'map', catalogs: 'globe', offlineMaps: 'map', backups: 'shield', storage: 'journal',
+  privacy: 'shield', preferences: 'profile', information: 'journal',
+};
 
-export function SettingsScreen() {
-  const { t, lang, stats, preference, changeLanguage, profile, power, changePower, changeBackground, trip, trackingPaused, busy, scope, changeSimulation, pauseTrip, resumeTrip,
-    resetProgress, exportBackup, importBackup, erasePersonalData, scenario, changeScenario, localAtlasOnly, changeLocalAtlas,
-    automatic, changeAutomatic } = useExploration();
-  const { requestKey, keyDialog } = useBackupKeyDialog();
-  const simulated = scope === 'simulation';
-  const router = useRouter();
-  const { gps: openGps } = useLocalSearchParams<{ gps?: string }>();
-  const feedback = useFieldFeedback();
-  const rank = explorationLevel(stats.area);
-  const resetLabel = simulated ? t.resetSimulation : t.resetProgress;
-  const gps = gpsWords[lang];
-  const labels = __DEV__ && simulated && !trip
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- El selector només existeix en desenvolupament.
-    ? (require('../development/simulationRoute') as typeof import('../development/simulationRoute')).scenarioLabels : null;
-  const GpsSimulator = __DEV__ && simulated && (!trip || !!trip.automatic)
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- Els controls artificials no formen part de l'app final.
-    ? (require('../development/GpsSimulationControls') as typeof import('../development/GpsSimulationControls')).GpsSimulationControls : null;
-  return (
-    <Page title={t.profileSettings} profile={false} standalone back={() => { if (router.canGoBack()) router.back(); else router.replace('/explore'); }}>
-      {keyDialog}
-      <View style={styles.profile}>
-        <View style={styles.profileMedal}><FieldIcon name="profile" size={27} color={palette.gold} /></View>
-        <View style={styles.profileCopy}>
-          <Text style={typography.metadata}>{t.explorerProfile}</Text>
-          <Text style={styles.rankName}>{rank.current[lang]}</Text>
-          <Text style={typography.bodyLight}>{formatArea(stats.area, lang)} · {t.area}</Text>
-        </View>
-      </View>
-      <Panel>
-        <Text style={typography.eyebrow}>{t.language}</Text>
-        {languages.map(([value, label]) => {
-          const selected = preference === value;
-          return (
-            <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected, disabled: busy }}
-              disabled={busy} onPress={() => { void changeLanguage(value); }}
-              style={({ pressed }) => [styles.option, selected && styles.selected, pressed && foundation.pressed]}>
-              <Text style={styles.optionText}>{t[label]}</Text>
-              {selected && <FieldIcon name="check" size={17} color={palette.rust} />}
-            </Pressable>
-          );
-        })}
-      </Panel>
-      {!simulated && <Panel>
-        <Text style={typography.eyebrow}>{t.location}</Text>
-        {profiles.map((value) => {
-          const selected = power === value;
-          const disabled = busy;
-          return (
-            <Pressable key={value} accessibilityRole="radio" accessibilityLabel={gps[value]}
-              accessibilityState={{ selected, disabled }} disabled={disabled} onPress={() => { void changePower(value); }}
-              style={({ pressed }) => [styles.option, selected && styles.selected, pressed && foundation.pressed]}>
-              <View style={styles.profileCopy}>
-                <Text style={styles.optionText}>{gps[value]}</Text>
-                {selected && <Text style={typography.body}>{gps[`${value}Help`]}</Text>}
-              </View>
-              {selected && <FieldIcon name="check" size={17} color={palette.rust} />}
-            </Pressable>
-          );
-        })}
-        {trip && !trackingPaused && <Text style={typography.body}>{t.changeAfterTrip}</Text>}
-        <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>{gps.background}</Text>
-          <Switch accessibilityLabel={gps.background} disabled={busy || (!!trip && !trackingPaused)} value={profile !== 'foreground'}
-            onValueChange={(value) => { void changeBackground(value); }} />
-        </View>
-        {profile !== 'foreground' && <Text style={typography.body}>{t.trackingLimits}</Text>}
-        <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>{unlockWords[lang].automatic}</Text>
-          <Switch accessibilityLabel={unlockWords[lang].automatic} disabled={busy} value={automatic}
-            onValueChange={(value) => { void changeAutomatic(value); }} />
-        </View>
-        <Text style={typography.small}>{unlockWords[lang].automaticHelp}</Text>
-        <Text style={typography.small}>{t.pauseModeDetail}</Text>
-        {(trip || automatic) && <Action compact secondary disabled={busy} label={trackingPaused ? t.resume : t.pause}
-          onPress={trackingPaused ? resumeTrip : pauseTrip} />}
-        <Action label={t.locationPermissions} compact secondary onPress={() => openLocationSettings(false)} />
-        <TrackingDiagnostics initiallyOpen={openGps === '1'} />
-      </Panel>}
-      {!simulated && <GeographySettings />}
-      {__DEV__ && <Panel>
-        <Action label={lang === 'es' ? 'Diagnóstico territorial' : 'Territory diagnostics'} secondary
-          onPress={() => router.push('/geography-diagnostics')} />
-      </Panel>}
-      <Panel>
-        <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>{t.haptics}</Text>
-          <Switch accessibilityLabel={t.haptics} value={feedback.enabled} disabled={feedback.busy}
-            onValueChange={feedback.change} trackColor={{ false: palette.border, true: palette.moss }} thumbColor={palette.cream} style={styles.switch} />
-        </View>
-        <Text style={typography.body}>{t.hapticsDetail}</Text>
-        {feedback.failed && <Text accessibilityRole="alert" style={typography.body}>{t.databaseError}</Text>}
-      </Panel>
-      {__DEV__ && (
-        <Panel>
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>{t.simulation}</Text>
-            <Switch accessibilityLabel={t.simulation} value={simulated} disabled={busy || !!trip} style={styles.switch}
-              onValueChange={(value) => { void changeSimulation(value); }}
-              trackColor={{ false: palette.border, true: palette.moss }} thumbColor={palette.ink} />
-          </View>
-          <Text style={typography.body}>{t.simulationDetail}</Text>
-          {labels && <AtlasChoices label={t.simScenario} selected={scenario} onChange={changeScenario}
-            options={(Object.keys(labels) as SimulationScenario[]).map((value) => ({ value, label: t[labels[value]] }))} />}
-        </Panel>
-      )}
-      {GpsSimulator && <GpsSimulator />}
-      <Panel>
-        <Text style={typography.eyebrow}>{t.data}</Text>
-        <Text style={typography.body}>{t.privacy}</Text>
-        <Text style={typography.body}>{t.mapData}</Text>
-        <Text style={typography.body}>{t.mapPrivacy}</Text>
-        <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>{t.localAtlasOnly}</Text>
-          <Switch accessibilityLabel={t.localAtlasOnly} value={localAtlasOnly} disabled={busy}
-            onValueChange={(enabled) => { void changeLocalAtlas(enabled); }} style={styles.switch} />
-        </View>
-        <Text style={typography.body}>{t.localAtlasDetail}</Text>
-        <Pressable accessibilityRole="link" onPress={() => {
-          void Linking.openURL('https://openfreemap.org/quick_start/#attribution').catch(() => Alert.alert(t.mapUnavailable));
-        }}>
-          <Text style={styles.link}>{t.mapLicenses}</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={typography.eyebrow}>{t.storedPersonalData}</Text>
-        <Text style={typography.body}>{t.storedDataDetail}</Text>
-        {!simulated && <>
-          <Action label={t.exportBackup} secondary disabled={busy} onPress={() => { void exportBackup(requestKey); }} />
-          <Text style={typography.body}>{t.backupDetail}</Text>
-          <Action label={t.importBackup} secondary disabled={busy || !!trip} onPress={() => { void importBackup(requestKey); }} />
-          {!!trip && <Text style={typography.small}>{t.finishBeforeImport}</Text>}
-          <Action label={t.erasePersonalData} secondary disabled={busy} onPress={() => {
-            Alert.alert(t.erasePersonalData, t.erasePersonalConfirm, [
-              { text: t.cancel, style: 'cancel' },
-              { text: t.erase, style: 'destructive', onPress: () => { void erasePersonalData(); } },
-            ]);
-          }} />
-        </>}
-        <Action label={resetLabel} secondary disabled={busy || !!trip} onPress={() => {
-          Alert.alert(resetLabel, t.resetConfirm, [
-            { text: t.cancel, style: 'cancel' },
-            { text: t.erase, style: 'destructive', onPress: () => { void resetProgress(); } },
-          ]);
-        }} />
-        {trip && <Text style={typography.body}>{t.resetAfterTrip}</Text>}
-      </Panel>
-      <MapCacheSettings />
-    </Page>
-  );
+function isSection(value?: string): value is Section {
+  return sections.some((item) => item === value);
 }
 
+export function SettingsScreen() {
+  const { t, lang, scope } = useAtlasSession();
+  const router = useRouter();
+  const { section, gps: openGps, country, area } = useLocalSearchParams<{ section?: string; gps?: string; country?: string; area?: string }>();
+  const requested = openGps === '1' ? 'exploration' : isSection(section) ? section : undefined;
+  const [selection, setSelection] = useState({ requested, selected: requested });
+  const selected = selection.requested === requested ? selection.selected : requested;
+  const select = useCallback((value?: Section) => setSelection({ requested, selected: value }), [requested]);
+  useFocusEffect(useCallback(() => {
+    if (!selected) return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => { select(undefined); return true; });
+    return () => listener.remove();
+  }, [selected, select]));
+  const words = experience[lang];
+  const local = offlineWords[lang];
+  const editor = settingsCopy[lang];
+  const titles: Record<Section, string> = {
+    exploration: editor.exploration, map: words.settingsMap, catalogs: editor.catalogs, privacy: words.privacyData,
+    preferences: words.preferences, information: words.information, offlineMaps: local.maps, backups: local.backups, storage: local.storage,
+  };
+  const summaries = { ...editor.summaries, offlineMaps: local.mapsHint, backups: local.backupsHint, storage: local.storageHint };
+  const back = () => {
+    if (selected) select(undefined);
+    else if (router.canGoBack()) router.back();
+    else router.replace('/explore');
+  };
+  return <Page key={selected ?? 'index'} title={selected ? titles[selected] : words.settings} subtitle={selected ? undefined : words.settingsIntro}
+    standalone profile={false} back={back}>
+    {!selected && <Panel style={styles.menu}>
+      {sections.filter((value) => scope === 'real' || !personalSections.includes(value)).map((value) =>
+        <EntryRow key={value} title={titles[value]} detail={summaries[value]} onPress={() => select(value)}
+          icon={<FieldIcon name={icons[value]} size={23} color={palette.rust} />} />)}
+    </Panel>}
+    {selected === 'exploration' && <TrackingSettings diagnostics={openGps === '1'} />}
+    {selected === 'map' && <MapSettings openStorage={() => select('storage')} />}
+    {selected === 'offlineMaps' && scope === 'real' && <OfflineMapSettings initialArea={area} />}
+    {selected === 'storage' && scope === 'real' && <StorageSettings select={select} />}
+    {selected === 'backups' && scope === 'real' && <BackupSettings />}
+    {selected === 'catalogs' && scope === 'real' && <GeographySettings key={country} initialCountry={country} />}
+    {selected === 'privacy' && <DataSettings openBackups={() => select('backups')} />}
+    {selected === 'preferences' && <DeviceSettings />}
+    {selected === 'information' && <InfoSettings />}
+    {selected && <Action label={words.settings} icon="back" variant="quiet" compact onPress={() => select(undefined)}
+      accessibilityLabel={t.goBack} />}
+  </Page>;
+}
+
+function Toggle({ label, value, change, disabled = false }: {
+  label: string; value: boolean; change: (enabled: boolean) => void; disabled?: boolean;
+}) {
+  return <View style={styles.toggle}>
+    <Text style={styles.toggleLabel}>{label}</Text>
+    <Switch accessibilityLabel={label} value={value} disabled={disabled} onValueChange={change}
+      style={styles.switch} trackColor={{ false: palette.border, true: palette.moss }} />
+  </View>;
+}
+
+function TrackingSettings({ diagnostics }: { diagnostics: boolean }) {
+  const state = useExploration();
+  const { t, lang, scope, profile, power, trip, automatic, busy, trackingPaused } = state;
+  const gps = gpsWords[lang];
+  const unlock = unlockWords[lang];
+  const simulated = scope === 'simulation';
+  return <>
+    {!simulated && <Panel>
+      <Toggle label={unlock.automatic} value={automatic} disabled={busy} change={(value) => { void state.changeAutomatic(value); }} />
+      <Text style={typography.body}>{unlock.automaticHelp}</Text>
+      {(trip || automatic) && <Action compact secondary disabled={busy} label={trackingPaused ? t.resume : t.pause}
+        onPress={trackingPaused ? state.resumeTrip : state.pauseTrip} />}
+      <View style={styles.rule} />
+      <Text accessibilityRole="header" style={typography.subheading}>{settingsCopy[lang].accuracy}</Text>
+      <AtlasChoices label={settingsCopy[lang].accuracy} selected={power} options={profiles.map((value) => ({ value, label: gps[value] }))}
+        disabled={busy} onChange={(value) => { void state.changePower(value); }} />
+      <Text style={typography.small}>{gps[`${power}Help`]}</Text>
+      <Toggle label={gps.background} value={profile !== 'foreground'} disabled={busy || (!!trip && !trackingPaused)}
+        change={(value) => { void state.changeBackground(value); }} />
+      {trip && !trackingPaused && <Text style={typography.small}>{t.changeAfterTrip}</Text>}
+      <Text style={typography.small}>{t.trackingLimits}</Text>
+      <Action label={t.locationPermissions} compact secondary onPress={() => openLocationSettings(false)} />
+      <TrackingDiagnostics initiallyOpen={diagnostics} />
+    </Panel>}
+    {__DEV__ && <SimulationSettings />}
+  </>;
+}
+
+function MapSettings({ openStorage }: { openStorage: () => void }) {
+  const router = useRouter();
+  const { t, lang, busy, scope, limitMotion, changeMotion, localAtlasOnly, changeLocalAtlas } = useExploration();
+  const words = experience[lang];
+  return <>
+    <Panel>
+      <EntryRow title={words.mapOptions} detail={settingsCopy[lang].summaries.map}
+        onPress={() => router.dismissTo({ pathname: '/explore', params: { atlasOptions: String(Date.now()) } })}
+        icon={<FieldIcon name="map" color={palette.rust} />} />
+      <Toggle label={words.motionPreference} value={limitMotion} disabled={busy} change={(value) => { void changeMotion(value); }} />
+      <Toggle label={t.localAtlasOnly} value={localAtlasOnly} disabled={busy} change={(value) => { void changeLocalAtlas(value); }} />
+      <Text style={typography.small}>{t.localAtlasDetail}</Text>
+    </Panel>
+    {scope === 'real' && <Panel><EntryRow title={offlineWords[lang].storage} detail={offlineWords[lang].storageHint}
+      icon={<FieldIcon name="journal" color={palette.rust} />} onPress={openStorage} /></Panel>}
+  </>;
+}
+
+function DataSettings({ openBackups }: { openBackups: () => void }) {
+  const { t, lang, scope, busy, trip, resetProgress, erasePersonalData } = useExploration();
+  const simulated = scope === 'simulation';
+  const reset = simulated ? t.resetSimulation : t.resetProgress;
+  function confirm(title: string, message: string, execute: () => void) {
+    Alert.alert(title, message, [
+      { text: t.cancel, style: 'cancel' }, { text: t.erase, style: 'destructive', onPress: execute },
+    ]);
+  }
+  return <>
+    <Panel>
+      <Text accessibilityRole="header" style={typography.title}>{t.storedPersonalData}</Text>
+      <Text style={typography.body}>{t.storedDataDetail}</Text>
+      <Text style={typography.body}>{t.privacy}</Text>
+      <Text style={typography.body}>{t.mapPrivacy}</Text>
+    </Panel>
+    {!simulated && <Panel><EntryRow title={offlineWords[lang].backups} detail={offlineWords[lang].backupsHint}
+      onPress={openBackups} icon={<FieldIcon name="shield" color={palette.rust} />} /></Panel>}
+    {betaMetricsAvailable && !simulated && <BetaDiagnostics lang={lang} />}
+    <Panel>
+      <Action label={reset} secondary disabled={busy || !!trip} onPress={() => confirm(reset, t.resetConfirm, () => { void resetProgress(); })} />
+      {!simulated && <Action label={t.erasePersonalData} secondary disabled={busy}
+        onPress={() => confirm(t.erasePersonalData, t.erasePersonalConfirm, () => { void erasePersonalData(); })} />}
+      {trip && <Text style={typography.small}>{t.resetAfterTrip}</Text>}
+    </Panel>
+  </>;
+}
+
+function DeviceSettings() {
+  const { t, lang, preference, changeLanguage, units, changeUnits, busy, scope } = useExploration();
+  const words = experience[lang];
+  const feedback = useFieldFeedback();
+  const loadNotices = useCallback(async () => Promise.all([getPreference('territoryNotices'), getPreference('landmarkNotices')]), []);
+  const notices = useAtlasQuery('notices', loadNotices);
+  const [saveFailed, showSaveFailure] = useState(false);
+  async function notice(key: string, enabled: boolean) {
+    showSaveFailure(false);
+    try { await savePreference(key, String(enabled)); notices.refresh(); }
+    catch { showSaveFailure(true); }
+  }
+  return <>
+    <Panel>
+      <Text accessibilityRole="header" style={typography.subheading}>{t.language}</Text>
+      <AtlasChoices label={t.language} selected={preference} disabled={busy}
+        options={languages.map(([value, key]) => ({ value, label: t[key] }))} onChange={(value) => { void changeLanguage(value); }} />
+      <Text accessibilityRole="header" style={typography.subheading}>{words.units}</Text>
+      <AtlasChoices label={words.units} selected={units} disabled={busy}
+        options={[{ value: 'metric', label: words.metric }, { value: 'imperial', label: words.imperial }]}
+        onChange={(value) => { void changeUnits(value); }} />
+    </Panel>
+    <Panel>
+      <Toggle label={t.haptics} value={feedback.enabled} disabled={feedback.busy} change={feedback.change} />
+      <Text style={typography.body}>{t.hapticsDetail}</Text>
+      {scope === 'real' && <>
+        <Toggle label={unlockWords[lang].notices} value={notices.data?.[0] === 'true'} disabled={!notices.data}
+          change={(value) => { void notice('territoryNotices', value); }} />
+        <Toggle label={landmarkWords[lang].notifications} value={notices.data?.[1] === 'true'} disabled={!notices.data}
+          change={(value) => { void notice('landmarkNotices', value); }} />
+      </>}
+      {(feedback.failed || saveFailed || notices.failed) && <Text accessibilityRole="alert" style={typography.body}>{t.databaseError}</Text>}
+    </Panel>
+  </>;
+}
+
+function InfoSettings() {
+  const { t, lang } = useAtlasSession();
+  const router = useRouter();
+  const words = settingsCopy[lang];
+  return <Panel>
+    <Text style={typography.title}>Terra Uncovered</Text>
+    {Constants.expoConfig?.version && <Text style={typography.body}>{words.version} {Constants.expoConfig.version}</Text>}
+    <Text style={typography.body}>{t.trackingLimits}</Text>
+    <Text accessibilityRole="header" style={typography.subheading}>{t.mapLicenses}</Text>
+    {atlasCredits.map(({ label, url }) => <EntryRow key={label} title={label}
+      onPress={() => { void Linking.openURL(url).catch(() => Alert.alert(t.mapUnavailable)); }} />)}
+    {__DEV__ && <Action label={lang === 'es' ? 'Diagnóstico territorial' : 'Territory diagnostics'} secondary
+      onPress={() => router.push('/geography-diagnostics')} />}
+  </Panel>;
+}
+
+function SimulationSettings() {
+  const { t, scope, trip, busy, changeSimulation, scenario, changeScenario } = useExploration();
+  const simulated = scope === 'simulation';
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- No carreguem les rutes de prova quan no s'utilitzen.
+  const labels = simulated && !trip ? (require('../development/simulationRoute') as typeof import('../development/simulationRoute')).scenarioLabels : null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- Aquesta pantalla només es munta en desenvolupament.
+  const GpsSimulator = simulated && (!trip || !!trip.automatic) ? (require('../development/GpsSimulationControls') as typeof import('../development/GpsSimulationControls')).GpsSimulationControls : null;
+  return <>
+    <Panel>
+      <Toggle label={t.simulation} value={simulated} disabled={busy || !!trip} change={(value) => { void changeSimulation(value); }} />
+      <Text style={typography.body}>{t.simulationDetail}</Text>
+      {labels && <AtlasChoices label={t.simScenario} selected={scenario} onChange={changeScenario}
+        options={(Object.keys(labels) as SimulationScenario[]).map((value) => ({ value, label: t[labels[value]] }))} />}
+    </Panel>
+    {GpsSimulator && <GpsSimulator />}
+  </>;
+}
+
+const settingsCopy = {
+  es: {
+    exploration: 'Exploración', catalogs: 'Catálogos y descargas', accuracy: 'Precisión y batería', version: 'Versión',
+    summaries: { exploration: 'GPS, permisos y pausa', map: 'Vistas, filtros y atlas sin conexión', catalogs: 'Paquetes de países y uso de red',
+      privacy: 'Copias cifradas y eliminación', preferences: 'Idioma, unidades y avisos', information: 'Versión, fuentes y límites' },
+  },
+  en: {
+    exploration: 'Tracking', catalogs: 'Catalogs and downloads', accuracy: 'Accuracy and battery', version: 'Version',
+    summaries: { exploration: 'GPS, permissions and pause', map: 'Views, filters and offline atlas', catalogs: 'Country packs and network use',
+      privacy: 'Encrypted backups and deletion', preferences: 'Language, units and notices', information: 'Version, sources and limitations' },
+  },
+};
+
 const styles = StyleSheet.create({
-  profile: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingHorizontal: space.xs },
-  profileMedal: { width: 59, height: 59, borderRadius: 30, borderColor: palette.darkBorder, borderWidth: 1,
-    backgroundColor: palette.leather, alignItems: 'center', justifyContent: 'center' },
-  rankName: { ...typography.title, color: palette.cream },
-  option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: dimensions.touch,
-    paddingHorizontal: space.md, gap: space.sm, borderRadius: radius.field, borderWidth: 1, borderColor: palette.border },
-  selected: { borderColor: palette.gold, backgroundColor: palette.background },
-  optionText: { color: palette.ink, fontSize: 15, flex: 1 },
-  profileCopy: { flex: 1, gap: 4, paddingVertical: 9 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  switchLabel: { ...typography.subheading, flex: 1 },
-  switch: { minHeight: dimensions.touch, minWidth: dimensions.touch },
-  link: { color: palette.rust, textDecorationLine: 'underline', paddingVertical: space.md, minHeight: dimensions.touch },
+  menu: { gap: 0, paddingVertical: space.xs },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: dimensions.touch },
+  toggleLabel: { ...typography.label, flex: 1 },
+  switch: { minWidth: dimensions.touch, minHeight: dimensions.touch },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: palette.border },
 });

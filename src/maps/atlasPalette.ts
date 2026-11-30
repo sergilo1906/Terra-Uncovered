@@ -3,7 +3,7 @@ export const atlas = {
   paper: '#E8D7B3', light: '#F0E1C4', shade: '#D5C19C', relief: '#AD9674', ink: '#40372C',
   road: '#8B7352', trail: '#A38B66', building: '#89765F', green: '#92957C', water: '#929F9F',
   fog: '#89837A', fogDeep: '#77736C', red: '#913C2D', waterInk: '#425858',
-  frontier: '#786A55', reward: '#B3A28B', gold: '#B89A61',
+  frontier: '#786A55', reward: '#C6B598', gold: '#BEA36C',
 };
 
 export const atlasCompass = require('../../assets/atlas-symbols/compass.png');

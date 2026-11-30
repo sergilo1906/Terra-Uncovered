@@ -15,6 +15,7 @@ Utiliza un Android o un iPhone con una compilación nativa instalada. En Android
 | Caso | Qué observar |
 | --- | --- |
 | Reposo de 30 min, seguido de salida | Se reduce la actividad de procesado y, si hubo muestras suficientes, el siguiente movimiento abre otra expedición |
+| Finalizar una expedición automática y seguir caminando | Tras cerrar el diario queda la captura autorizada. El diagnóstico muestra el estado de espera y, al reanudar el movimiento, se guarda otra expedición |
 | Viaje como pasajero, con pantalla bloqueada | Al volver a la app aparecen los tramos realmente registrados |
 | Túnel o pérdida de señal | La ruta no une con una recta larga los puntos a ambos lados de la interrupción |
 | Lugar emblemático verificable | Permanecer en su área el tiempo exigido puede confirmar la visita aunque no se abra la app |
@@ -43,3 +44,23 @@ Elige el mismo teléfono, recorrido y duración para cada ensayo. Prueba reposo 
 | Incidencias | Permisos, intervalos sin muestras, reinicios, errores o reinicios de servicio |
 
 En Android se pueden usar las herramientas de perfilado de Android Studio y `adb shell dumpsys batterystats` en un dispositivo de laboratorio. En iOS, usa Instruments o las métricas de energía disponibles en Xcode. El nivel de batería del emulador no mide el consumo físico de la app. [Herramientas de diagnóstico de Android](https://developer.android.com/topic/performance/power/setup-battery-historian) · [Diagnóstico de energía de Apple](https://developer.apple.com/documentation/xcode/reducing-your-app-s-battery-use)
+
+## Ensayo de batería y uso durante 24 horas
+
+Usa el APK de fase 19 o un IPA `preview` autorizado. Elige un teléfono y registra modelo, versión del sistema, número de compilación y estado de ahorro. Mantén las condiciones de carga, temperatura, brillo, modo de red y aplicaciones de fondo todo lo comparables que puedas. Mantén el teléfono desconectado del cargador durante cada intervalo. Marca los ensayos que hayan tenido condiciones distintas.
+
+1. Usa dos ventanas iguales de reposo con pantalla apagada. En la primera, pausa Terra Uncovered. En la segunda, activa la captura con el mismo perfil que vas a usar habitualmente. Conviene medir varias horas para superar la resolución del porcentaje de batería.
+2. Repite un recorrido al aire libre con Equilibrado, Alta precisión y Ahorro. Utiliza la misma duración y, cuando sea posible, el mismo tramo. Haz otra pasada como pasajero en vehículo o tren. Para el caso de pantalla bloqueada, mide un mínimo de 30 minutos de movimiento con el teléfono en el bolsillo.
+3. Para el uso de 24 horas, anota un estado inicial de Progreso y Diagnóstico GPS. Lleva el teléfono durante un día habitual. Incluye reposo, caminar, otra app en primer plano, pantalla bloqueada y un tramo con red desactivada en un lugar seguro. Señala la hora de los cambios. Al final, registra el estado final antes de cambiar los permisos o recargar.
+4. Separa las pruebas de quitar la app de recientes, cierre forzado y reinicio. En cada caso, comprueba el progreso anterior, si se reciben posiciones durante la interrupción y cuándo se recupera al abrir. Tras un cierre forzado, el sistema puede exigir abrir manualmente la app.
+5. Para probar un desbloqueo, recorre a pie una región con catálogo disponible. Cumple la distancia nueva o el tiempo de permanencia que indique su ficha, abre el pasaporte y vuelve a abrir la app. Conserva solo el identificador público de la zona, el método acreditado y la hora aproximada. Las coordenadas y el archivo `.terra` siguen bajo control de la persona.
+
+| Campo de cada ensayo | Registro |
+| --- | --- |
+| Entorno | Modelo, sistema, perfil, duración, porcentaje inicial y final, red, pantalla y energía |
+| Recorrido | Distancia total y nueva, superficie, viajes abiertos y cerrados, visitas y desbloqueos |
+| GPS | Última ubicación recibida y procesada, precisión, muestras disponibles en la herramienta, pendientes y tiempo de recuperación |
+| Servicio | Notificación de captura, aviso de descubrimiento si está habilitado y estado al volver |
+| Recursos | CPU y memoria si el dispositivo permite medir. Usa ventanas equivalentes para comparar y apunta la sobrecarga de medición |
+
+Haz las pruebas de escritorio y físicas por separado. Para compartir incidencias con la beta basta con el modelo, compilación, estado y pasos para reproducir. Revisa las capturas para que oculten posiciones, rutas e información personal.

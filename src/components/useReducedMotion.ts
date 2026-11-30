@@ -1,8 +1,10 @@
 // Respecta el moviment reduït a la interfície i al mapa.
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
+import { useAtlasSession } from '../services/ExplorationProvider';
 
 export function useReducedMotion() {
+  const { limitMotion } = useAtlasSession();
   const [reduced, setReduced] = useState(true);
   useEffect(() => {
     let active = true;
@@ -12,5 +14,5 @@ export function useReducedMotion() {
     const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
     return () => { active = false; listener.remove(); };
   }, []);
-  return reduced;
+  return reduced || limitMotion;
 }

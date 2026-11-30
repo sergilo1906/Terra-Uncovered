@@ -1,15 +1,23 @@
 // Converteix les xifres emmagatzemades en text segons l'idioma i la unitat.
 import type { Language } from '../i18n/strings';
 
+export type Units = 'metric' | 'imperial';
+const mile = 1_609.344;
+const foot = 0.3048;
+
 export function formatNumber(value: number, language: Language, digits = 0) {
   return new Intl.NumberFormat(language, { maximumFractionDigits: digits }).format(value);
 }
 
-export function formatDistance(value: number, language: Language) {
+export function formatDistance(value: number, language: Language, units: Units = 'metric') {
+  if (units === 'imperial') return value < foot * 1_000
+    ? `${formatNumber(value / foot, language)} ft` : `${formatNumber(value / mile, language, 2)} mi`;
   return value < 1_000 ? `${formatNumber(value, language)} m` : `${formatNumber(value / 1_000, language, 2)} km`;
 }
 
-export function formatArea(value: number, language: Language) {
+export function formatArea(value: number, language: Language, units: Units = 'metric') {
+  if (units === 'imperial') return value < 1_000_000
+    ? `${formatNumber(value / foot ** 2, language)} ft²` : `${formatNumber(value / mile ** 2, language, 2)} mi²`;
   return value < 1_000_000
     ? `${formatNumber(value, language)} m²`
     : `${formatNumber(value / 1_000_000, language, 2)} km²`;
@@ -25,8 +33,8 @@ export function formatPeriodRange({ start, end }: { start: Date; end: Date }, la
   return singleDay ? date.format(start) : `${date.format(start)} – ${date.format(end.getTime() - 1)}`;
 }
 
-export function formatKilometers(meters: number, language: Language) {
-  return `${formatNumber(meters / 1_000, language, 3)} km`;
+export function formatKilometers(meters: number, language: Language, units: Units = 'metric') {
+  return units === 'imperial' ? `${formatNumber(meters / mile, language, 3)} mi` : `${formatNumber(meters / 1_000, language, 3)} km`;
 }
 
 export function formatSquareKilometers(area: number, language: Language) {

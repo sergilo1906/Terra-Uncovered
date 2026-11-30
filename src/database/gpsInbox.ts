@@ -1,10 +1,10 @@
 // La cua és la frontera entre el GPS natiu i l'exploració. El sensor pot continuar sense pantalla ni viatge obert.
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { recordBetaGpsIssue } from '../services/betaMetrics';
 import { MAX_SIGNAL_GAP_MS } from '../exploration/config';
 import { usableFix } from '../location/fixes';
 import { expeditionGapMs, expeditionIdleMs, travelEvidence, type MotionState } from '../location/trackingPolicy';
 import type { ExplorationScope, Fix, GpsPower, TrackingMode, TrackingProfile, Trip } from '../types/exploration';
-import { distanceMeters } from '../utils/geo';
 import { database, write } from './database';
 import { applyFixes, closeTrip, insertTrip, tripColumns } from './explorationRepository';
 
@@ -39,7 +39,11 @@ export async function gpsSnapshot(scope: ExplorationScope = 'real'): Promise<Act
 }
 
 export function saveGpsIssue(issue: string | null, scope: ExplorationScope = 'real') {
-  return write((db) => db.runAsync('UPDATE gps_runtime SET error=? WHERE id=1 AND error IS NOT ?', issue, issue), scope);
+  return write((db) => db.runAsync('UPDATE gps_runtime SET error=? WHERE id=1 AND error IS NOT ?', issue, issue), scope)
+    .then(async (result) => {
+      if (scope === 'real' && result.changes) await recordBetaGpsIssue(issue);
+      return result;
+    });
 }
 
 export function setAutomaticCapture(enabled: boolean, scope: ExplorationScope = 'real') {
@@ -54,6 +58,18 @@ export function setGpsPaused(paused: boolean, scope: ExplorationScope = 'real') 
     error=NULL WHERE id=1`, Number(paused), Number(paused), Date.now()), scope);
 }
 
+// Tanquem l'expedició sota el mateix bloqueig que protegeix la cua d'ubicacions.
+export function finishWithAutomaticCapture(id: number, scope: ExplorationScope = 'real') {
+  return write(async (db) => {
+    const state = await runtime(db);
+    if (state.pending) return false;
+    const now = Date.now();
+    await closeTrip(db, id, now);
+    await db.runAsync("UPDATE gps_runtime SET idle_since=?,motion='{}' WHERE id=1", now);
+    return true;
+  }, scope);
+}
+
 export function queueGpsFixes(fixes: Fix[], mode: TrackingMode, receivedAt: number, tripId?: number, scope: ExplorationScope = 'real') {
   return write(async (db) => {
     const [config, control, active] = await Promise.all([settings(db), runtime(db),
@@ -62,7 +78,7 @@ export function queueGpsFixes(fixes: Fix[], mode: TrackingMode, receivedAt: numb
     const automatic = config.automatic && (!active || !!active.automatic);
     const profile = active?.profile ?? config.profile;
     if ((!active && !automatic) || mode !== (profile === 'foreground' ? 'foreground' : 'background')) return false;
-    const since = automatic ? Math.max(control.enabled_at, active?.recordingSince ?? 0) : active!.recordingSince;
+    const since = automatic ? Math.max(control.enabled_at, control.idle_since ?? 0, active?.recordingSince ?? 0) : active!.recordingSince;
     const incoming = fixes.filter(({ timestamp }) => timestamp >= since && timestamp > (control.last_processed ?? -1)).sort((a, b) => a.timestamp - b.timestamp);
     if (!incoming.length) return false;
     const accuracy = incoming.at(-1)!.accuracy;
@@ -79,7 +95,7 @@ export function queueGpsFixes(fixes: Fix[], mode: TrackingMode, receivedAt: numb
   }, scope);
 }
 
-export function processGpsPage(scope: ExplorationScope = 'real') {
+export function processGpsPage(scope: ExplorationScope = 'real', measureBeta = false) {
   return write(async (db) => {
     const fixes = await db.getAllAsync<InboxFix>(`SELECT timestamp,trip_id,mode,profile,latitude,longitude,accuracy,speed,altitude,
       altitude_accuracy AS altitudeAccuracy FROM gps_inbox ORDER BY timestamp LIMIT ?`, gpsBatchSize);
@@ -92,6 +108,7 @@ export function processGpsPage(scope: ExplorationScope = 'real') {
     const strokes: NonNullable<Awaited<ReturnType<typeof applyFixes>>>['strokes'] = [];
     let changedPlaces = false;
     let journalChanged = false;
+    const activity: { at: number; cells: number; moving: boolean }[] = [];
     let group: { trip: number; mode: TrackingMode; fixes: Fix[] } | undefined;
 
     async function flush() {
@@ -101,6 +118,8 @@ export function processGpsPage(scope: ExplorationScope = 'real') {
         strokes.push(...saved.strokes);
         changedPlaces ||= saved.queuedPlaces;
         lastValid = saved.fix.timestamp;
+        // Només els trams confirmats poden comptar com a moviment per a la beta.
+        if (measureBeta) activity.push({ at: lastValid, cells: saved.newCells.length, moving: saved.strokes.some(({ from }) => !!from) });
       }
       group = undefined;
     }
@@ -133,12 +152,12 @@ export function processGpsPage(scope: ExplorationScope = 'real') {
         await flush();
         await closeTrip(db, current.id, prior?.timestamp ?? fix.timestamp);
         journalChanged = true;
-        idleSince = longGap ? null : fix.timestamp;
+        idleSince = fix.timestamp;
         current = null;
       }
-      const moved = prior && distanceMeters(prior, fix) >= Math.max(7, fix.accuracy ?? 0) && (fix.speed ?? -1) >= 0.8;
-      if (!current && idleSince !== null && !moved && motion.activity !== 'walking' && motion.activity !== 'cycling' &&
-        motion.activity !== 'vehicle' && motion.activity !== 'rail') {
+      const moving = !!motion.candidate && motion.candidate !== 'stationary' &&
+        (motion.observations ?? 0) >= 2 && motion.candidateSince !== undefined && fix.timestamp - motion.candidateSince >= 4_000;
+      if (!current && idleSince !== null && !moving) {
         lastValid = fix.timestamp;
         continue;
       }
@@ -158,6 +177,6 @@ export function processGpsPage(scope: ExplorationScope = 'real') {
     await db.runAsync('DELETE FROM gps_inbox WHERE timestamp<=?', last);
     await db.runAsync(`UPDATE gps_runtime SET last_valid=?,last_processed=?,motion=?,idle_since=?,error=NULL WHERE id=1`,
       lastValid, last, JSON.stringify(motion), idleSince);
-    return { strokes, changedPlaces, journalChanged, more: fixes.length === gpsBatchSize };
+    return { strokes, changedPlaces, journalChanged, activity, more: fixes.length === gpsBatchSize };
   }, scope);
 }

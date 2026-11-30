@@ -1,19 +1,24 @@
 // Coordina el progrés compartit, les preferències i el cicle de vida dels viatges.
 import { getLocales } from 'expo-localization';
 import { OfflineManager } from '@maplibre/maplibre-react-native';
-import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState } from 'react-native';
 import {
   activeTrip, createTrip, eraseProgress, finishTrip, readExplorationProgress, recordFixes,
 } from '../database/explorationRepository';
 import { deleteTripEntry, updateTripEntry } from '../database/atlasRepository';
 import { localDataFailure } from '../database/failures';
-import { gpsSnapshot, setAutomaticCapture, setGpsPaused } from '../database/gpsInbox';
+import { finishWithAutomaticCapture, gpsSnapshot, setAutomaticCapture, setGpsPaused } from '../database/gpsInbox';
 import { resolveSimulatedLandmarkSamples } from '../database/landmarkVisits';
 import { getPreferences, savePreference } from '../database/preferences';
 import { processUnlocks } from '../database/unlocks';
 import type { SimulationScenario } from '../development/simulationRoute';
 import type { SavedStroke } from '../exploration/territory';
+import { type CatalogPolicy, saveCatalogPolicy } from '../geography/automaticCatalogs';
+import { useCatalogDownloads } from '../geography/useCatalogDownloads';
+import { clearCatalogTransfers } from '../geography/download';
+import { gpsWords } from '../i18n/gps';
+import { offlineWords } from '../i18n/offline';
 import { type LanguagePreference, type StringKey, translations } from '../i18n/strings';
 import { adaptVisibleCapture } from '../location/captureService';
 import { recoverRecordings, subscribeToRecordings } from '../location/recordings';
@@ -21,7 +26,11 @@ import { trackingPermission } from '../location/tracking';
 import { useExpeditionTracking } from '../location/useExpeditionTracking';
 import type { FogUpdate } from '../maps/useFog';
 import type { ExplorationScope, GpsPower, ProgressStats, TrackingProfile } from '../types/exploration';
-import { exportLocalBackup, importLocalBackup, removeTemporaryBackups, type RequestBackupKey } from './localBackup';
+import { formatArea, formatNumber, type Units } from '../utils/format';
+import { eraseRecoveryFiles, exportLocalBackup, importLocalBackup, removeTemporaryBackups, restoreLocalRecovery,
+  type BackupSummary, type RequestBackupKey } from './localBackup';
+import { forgetBackupDevice, recordGeneratedBackup, runScheduledBackup } from './backupSchedule';
+import { eraseBetaMetrics, recordBeta, recordBetaGpsIssue } from './betaMetrics';
 import { clearShareExports, pruneShareExports } from './shareExports';
 
 const emptyStats: ProgressStats = { cells: 0, area: 0, meters: 0, longest: 0, trips: 0,
@@ -34,6 +43,8 @@ function useExplorationState() {
   const [ready, setReady] = useState(false);
   const [welcomed, setWelcomed] = useState(false);
   const [preference, setPreference] = useState<LanguagePreference>('system');
+  const [units, setUnits] = useState<Units>('metric');
+  const [limitMotion, setLimitMotion] = useState(false);
   const [systemLanguage, setSystemLanguage] = useState(() => getLocales()[0]?.languageCode);
   const [profile, setProfile] = useState<TrackingProfile>('background');
   const [power, setPower] = useState<GpsPower>('balanced');
@@ -49,9 +60,13 @@ function useExplorationState() {
   const [error, setError] = useState<StringKey | null>(null);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const [localAtlasOnly, setLocalAtlasOnly] = useState(false);
+  const [catalogPolicy, setCatalogPolicy] = useState<CatalogPolicy>('off');
   const [busy, setBusy] = useState(false);
   const commandRunning = useRef(false);
+  const opened = useRef(false);
+  const leftForeground = useRef(false);
   const refreshId = useRef(0);
+  const dismissError = useCallback(() => setError(null), []);
   const lang = preference === 'system' ? (systemLanguage === 'es' ? 'es' : 'en') : preference;
   const t = translations[lang];
   const tripId = trip?.id;
@@ -70,6 +85,16 @@ function useExplorationState() {
   const updateFog = useCallback((strokes: SavedStroke[]) => {
     setFogUpdate((current) => ({ revision: current.revision + 1, strokes }));
   }, []);
+  const catalogsApplied = useCallback(() => {
+    setFogEpoch((epoch) => epoch + 1);
+    void refresh().catch(() => setError('databaseError'));
+  }, [refresh]);
+  useCatalogDownloads(ready && appActive && scope === 'real', catalogPolicy, catalogsApplied, localAtlasOnly);
+  useEffect(() => {
+    if (!ready || !appActive || scope !== 'real' || busy) return;
+    const timer = setTimeout(() => { void runScheduledBackup(); }, 4_000);
+    return () => clearTimeout(timer);
+  }, [ready, appActive, scope, busy]);
 
   const { trackingPaused, clearCaptureBlock, stopAfterReadFailure, syncCapture, requestStop, pauseCapture, resumeCapture } =
     useExpeditionTracking({ trip, ready, active: appActive, real: scope === 'real', automatic, paused: gps?.paused === 1,
@@ -85,11 +110,14 @@ function useExplorationState() {
     try {
       const saved = await getPreferences();
       setPreference(saved.language === 'es' || saved.language === 'en' ? saved.language : 'system');
+      setUnits(saved.units === 'imperial' ? 'imperial' : 'metric');
+      setLimitMotion(saved.limitMotion === 'true');
       setProfile(saved.trackingProfile === 'foreground' || saved.trackingProfile === 'battery' ? saved.trackingProfile : 'background');
       setPower(saved.gpsPower === 'high' || saved.gpsPower === 'saving' ? saved.gpsPower : saved.trackingProfile === 'battery' ? 'saving' : 'balanced');
       setAutomatic(saved.automaticExploration === 'true');
       setWelcomed(saved.welcomed === 'true');
       setLocalAtlasOnly(saved.localAtlasOnly === 'true');
+      setCatalogPolicy(saved.catalogDownloadPolicy === 'wifi' || saved.catalogDownloadPolicy === 'any' ? saved.catalogDownloadPolicy : 'off');
       await refresh();
       setReady(true);
       setError(null);
@@ -97,6 +125,7 @@ function useExplorationState() {
     } catch (failure) {
       stopAfterReadFailure();
       setError(localDataFailure(failure) ?? 'databaseError');
+      void recordBeta({ databaseError: 1 });
     }
   }, [refresh, stopAfterReadFailure]);
 
@@ -108,6 +137,10 @@ function useExplorationState() {
 
   useEffect(() => {
     if (!ready) return;
+    if (!opened.current && AppState.currentState === 'active') {
+      opened.current = true;
+      void recordBeta({ open: 1 });
+    }
     const unsubscribe = subscribeToRecordings((strokes, journalChanged) => {
       if (scopeRef.current !== 'real' || AppState.currentState !== 'active') return;
       if (strokes.length) updateFog(strokes);
@@ -117,7 +150,13 @@ function useExplorationState() {
     });
     const subscription = AppState.addEventListener('change', (state) => {
       setAppActive(state === 'active');
+      if (state === 'background') leftForeground.current = true;
       if (state === 'active') {
+        if ((!opened.current || leftForeground.current) && scopeRef.current === 'real') {
+          opened.current = true;
+          void recordBeta({ open: 1 });
+        }
+        leftForeground.current = false;
         setSystemLanguage(getLocales()[0]?.languageCode);
         // El GPS de fons pot haver escrit a SQLite mentre la pantalla era tancada.
         updateFog([]);
@@ -176,7 +215,8 @@ function useExplorationState() {
       return true;
     } catch (cause) {
       const local = localDataFailure(cause);
-      if (showAlert) Alert.alert(t[local === 'storageFull' ? local : failure]);
+      if (scopeRef.current === 'real') void recordBeta(failure === 'trackingError' && !local ? { trackingError: 1 } : { databaseError: 1 });
+      if (showAlert) Alert.alert(t[local === 'storageFull' || local === 'backupFileError' || local === 'backupFormatError' ? local : failure]);
       else setError(local ?? failure);
       return false;
     } finally {
@@ -187,14 +227,19 @@ function useExplorationState() {
 
   async function activateTrackingMode(next: TrackingProfile) {
     const issue = await trackingPermission(next, () => new Promise<boolean>((resolve) => {
-      Alert.alert(t.profileBackground, t.backgroundPermissionExplanation, [
+      Alert.alert(gpsWords[lang].background, t.backgroundPermissionExplanation, [
         { text: t.cancel, style: 'cancel', onPress: () => resolve(false) },
         { text: t.continue, onPress: () => resolve(true) },
       ], { cancelable: true, onDismiss: () => resolve(false) });
     }));
-    if (!issue) return next;
+    if (!issue) {
+      void recordBeta({ precisePermission: 1 });
+      return next;
+    }
     setError(issue);
+    void recordBetaGpsIssue(issue);
     if (issue === 'backgroundDenied' && !await trackingPermission('foreground')) {
+      void recordBeta({ precisePermission: 1 });
       await savePreference('trackingProfile', 'foreground');
       setProfile('foreground');
       return 'foreground' as const;
@@ -222,22 +267,67 @@ function useExplorationState() {
     await refresh();
   }, [clearCaptureBlock, syncCapture, refresh]);
 
+  function confirmRestore(summary: BackupSummary) {
+    const number = (value: number) => formatNumber(value, lang);
+    const words = offlineWords[lang];
+    return new Promise<boolean>((resolve) => {
+      const details = [
+        formatArea(summary.area, lang, units),
+        `${t.cells} ${number(summary.cells)}`,
+        `${t.journal} ${number(summary.trips)}`,
+        `${t.markers} ${number(summary.markers)}`,
+        `${words.photos} ${number(summary.photos)}`,
+      ].join(' · ');
+      Alert.alert(words.confirmRecovery, `${details}\n\n${words.restoreExplanation}`, [
+        { text: t.cancel, style: 'cancel', onPress: () => resolve(false) },
+        { text: t.restoreBackup, style: 'destructive', onPress: () => resolve(true) },
+      ], { cancelable: true, onDismiss: () => resolve(false) });
+    });
+  }
+
+  async function beforeRestore() {
+    if (await activeTrip()) throw Error('An expedition is still open.');
+    await pauseCapture();
+  }
+
+  async function reloadedBackup() {
+    resetFogCache();
+    changeJournal((value) => value + 1);
+    await load();
+    Alert.alert(t.restoredBackup);
+  }
+
   return {
     ready, welcomed, lang, t, preference, profile, trip, journalRevision, stats, unlockedBadges, fix, fogUpdate, fogEpoch,
-    scope, error, busy, trackingPaused, scenario, appActive, localAtlasOnly, automatic, gps, power,
+    scope, error, busy, trackingPaused, scenario, appActive, localAtlasOnly, automatic, gps, power, catalogPolicy, units, limitMotion,
+    changeCatalogPolicy: (value: CatalogPolicy) => run(async () => {
+      await saveCatalogPolicy(value);
+      setCatalogPolicy(value);
+    }),
+    refreshCatalogs: catalogsApplied,
     changeScenario: (value: SimulationScenario) => { if (__DEV__ && scope === 'simulation' && !trip && !busy) setScenario(value); },
     load,
-    dismissError: () => setError(null),
+    dismissError,
     refreshSimulation: async () => {
       if (__DEV__ && scopeRef.current === 'simulation') { resetFogCache(); changeJournal((value) => value + 1); await refresh(); }
     },
     completeWelcome: () => run(async () => {
+      await savePreference('firstTracePending', 'true');
       await savePreference('welcomed', 'true');
       setWelcomed(true);
+      void recordBeta({ onboarding: 1 });
     }),
     changeLanguage: (next: LanguagePreference) => run(async () => {
       await savePreference('language', next);
       setPreference(next);
+    }),
+    changeUnits: (next: Units) => run(async () => {
+      await savePreference('units', next);
+      setUnits(next);
+    }),
+    changeMotion: (limit: boolean) => run(async () => {
+      await savePreference('limitMotion', String(limit));
+      setLimitMotion(limit);
     }),
     changeLocalAtlas: (enabled: boolean) => run(async () => {
       await savePreference('localAtlasOnly', String(enabled));
@@ -262,6 +352,7 @@ function useExplorationState() {
         if (!value) await pauseCapture();
         await setAutomaticCapture(value);
         setAutomatic(value);
+        if (value) void recordBeta({ automatic: 1 });
         if (value && trackingPaused) await resumeCapture(next);
         else if (value) await syncCapture();
         else clearCaptureBlock();
@@ -288,27 +379,26 @@ function useExplorationState() {
     }),
     exportBackup: (requestKey: RequestBackupKey) => run(async () => {
       if (scope !== 'real') return;
-      if (await exportLocalBackup(t.exportBackup, requestKey)) Alert.alert(t.backupSaved);
+      const result = await exportLocalBackup(t.exportBackup, requestKey);
+      if (!result) return;
+      await recordGeneratedBackup(result.time).catch(() => undefined);
+      if (result.verifiedDestination) Alert.alert(t.backupSaved);
     }, 'backupError', true),
     importBackup: (requestKey: RequestBackupKey) => run(async () => {
-      if (scope !== 'real' || (automatic && !trackingPaused) || await activeTrip()) return;
-      const restored = await importLocalBackup(() => new Promise<boolean>((resolve) => {
-        Alert.alert(t.importBackup, t.importBackupConfirm, [
-          { text: t.cancel, style: 'cancel', onPress: () => resolve(false) },
-          { text: t.restoreBackup, style: 'destructive', onPress: () => resolve(true) },
-        ], { cancelable: true, onDismiss: () => resolve(false) });
-      }), requestKey);
-      if (!restored) return;
-      resetFogCache();
-      changeJournal((value) => value + 1);
-      await load();
-      Alert.alert(t.restoredBackup);
+      if (scope !== 'real' || await activeTrip()) return;
+      if (await importLocalBackup(confirmRestore, requestKey, beforeRestore)) await reloadedBackup();
+    }, 'importBackupError', true),
+    restoreRecovery: (file: Parameters<typeof restoreLocalRecovery>[0]) => run(async () => {
+      if (scope !== 'real' || await activeTrip()) return;
+      if (await restoreLocalRecovery(file, confirmRestore, beforeRestore)) await reloadedBackup();
     }, 'importBackupError', true),
     erasePersonalData: () => run(async () => {
       const stopped = requestStop();
       await eraseProgress('real', true);
       resetFogCache();
       setPreference('system');
+      setUnits('metric');
+      setLimitMotion(false);
       setProfile('background');
       setPower('balanced');
       setLocalAtlasOnly(false);
@@ -318,6 +408,8 @@ function useExplorationState() {
       clearCaptureBlock();
       if (__DEV__) await eraseProgress('simulation', true);
       removeTemporaryBackups();
+      eraseRecoveryFiles();
+      await Promise.all([forgetBackupDevice(), clearCatalogTransfers(), eraseBetaMetrics()]);
       clearShareExports();
       await OfflineManager.clearAmbientCache();
     }),
@@ -334,11 +426,22 @@ function useExplorationState() {
     }, 'trackingError'),
     stopTrip: () => run(async () => {
       if (tripId === undefined) return;
+      if (scope === 'real' && automatic) {
+        // El sensor continua actiu. Si entra un lot entre el buidatge i el tancament, el processem primer.
+        for (let attempt = 0; attempt < 4; attempt++) {
+          await recoverRecordings(true);
+          if (await finishWithAutomaticCapture(tripId)) {
+            changeJournal((value) => value + 1);
+            await refresh();
+            return;
+          }
+        }
+        throw new Error('The location queue is still processing.');
+      }
       const stopped = scope === 'real' ? requestStop() : undefined;
       if (scope === 'real') {
         await setGpsPaused(true);
         await recoverRecordings(true);
-        if (automatic) { await setAutomaticCapture(false); setAutomatic(false); }
       }
       await finishTrip(tripId, scope);
       try {
@@ -368,10 +471,33 @@ function useExplorationState() {
 }
 
 const ExplorationContext = createContext<ReturnType<typeof useExplorationState> | null>(null);
+type ExplorationState = ReturnType<typeof useExplorationState>;
+// La capçalera i les pestanyes no han de tornar a renderitzar per cada mostra del GPS.
+const AtlasSession = createContext<Pick<ExplorationState, 'ready' | 'welcomed' | 'lang' | 't' | 'scope' | 'fogEpoch' | 'appActive' | 'units' | 'limitMotion'> | null>(null);
+const AtlasMessages = createContext<Pick<ExplorationState, 'error' | 't' | 'load' | 'dismissError'> | null>(null);
 
 export function ExplorationProvider({ children }: PropsWithChildren) {
   const value = useExplorationState();
-  return <ExplorationContext.Provider value={value}>{children}</ExplorationContext.Provider>;
+  const { ready, welcomed, lang, t, scope, fogEpoch, appActive, units, error, load, limitMotion } = value;
+  const session = useMemo(() => ({ ready, welcomed, lang, t, scope, fogEpoch, appActive, units, limitMotion }),
+    [ready, welcomed, lang, t, scope, fogEpoch, appActive, units, limitMotion]);
+  const dismissError = value.dismissError;
+  const messages = useMemo(() => ({ error, t, load, dismissError }), [error, t, load, dismissError]);
+  return <AtlasSession.Provider value={session}><AtlasMessages.Provider value={messages}>
+    <ExplorationContext.Provider value={value}>{children}</ExplorationContext.Provider>
+  </AtlasMessages.Provider></AtlasSession.Provider>;
+}
+
+export function useAtlasSession() {
+  const value = useContext(AtlasSession);
+  if (!value) throw new Error('ExplorationProvider is required.');
+  return value;
+}
+
+export function useAtlasMessages() {
+  const value = useContext(AtlasMessages);
+  if (!value) throw new Error('ExplorationProvider is required.');
+  return value;
 }
 
 export function useExploration() {

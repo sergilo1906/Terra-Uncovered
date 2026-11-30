@@ -2,27 +2,23 @@
 
 ## Estado actual y primeros pasos
 
-La versión de referencia incorpora las fases 12 a 16: catálogo mundial de territorios, visitas verificadas, tres vías alternativas de desbloqueo, seguimiento automático voluntario y atlas con niebla. Consulta los informes de cada fase para los resultados de prueba y sus límites.
+Terra Uncovered es una app nativa de exploración para Android e iOS. El mapa empieza cubierto por niebla. Cuando el seguimiento está activo, el GPS descubre terreno en un radio físico de 40 m. SQLite guarda el progreso. La app incluye estadísticas, pasaporte, mapa histórico, diario, marcadores, desafíos opcionales y 52 logros en español e inglés.
 
-- En la bienvenida o en Ajustes se puede autorizar la exploración automática, sin iniciar manualmente cada expedición. El registro depende de los permisos y de la entrega de ubicaciones por Android o iOS; un cierre forzado puede interrumpirlo. En esta versión, finalizar una expedición manualmente puede desactivar el modo automático.
-- El terreno recorrido físicamente, el territorio revelado mediante premios y las visitas reales son datos distintos. Un premio no añade kilómetros ni visitas ficticias.
-- El índice mundial y el detalle de España e Irlanda se incluyen en la app. Para otros países, el detalle puede requerir instalar un paquete verificado desde Archivos o una URL HTTPS directa. Las observaciones pendientes pueden reprocesarse al instalarlo.
-- El GPS y el atlas básico pueden funcionar sin Internet. Las calles, edificios y el relieve detallado dependen de los recursos cartográficos disponibles; no se ofrece aún una descarga mundial de mapas detallados.
-- Se ha documentado una compilación y pruebas de Android en emulador y la generación del bundle iOS. La instalación firmada en iPhone, las pruebas físicas de GPS y las mediciones de batería siguen pendientes.
+[Instalación en Android](docs/INSTALAR_ANDROID.md) · [Instalación en iPhone desde Windows](docs/INSTALAR_IPHONE_WINDOWS.md) · [Prueba personal de la beta 1.0.2](docs/BETA_PRIVADA.md)
 
-Las secciones siguientes conservan también instrucciones y verificaciones históricas de las primeras fases. Para el comportamiento actual del GPS y el atlas, prevalecen [fase 15](docs/FASE_15_GPS_AUTOMATICO.md) y [fase 16](docs/FASE_16_MAPA_Y_NIEBLA.md).
-
-Terra Uncovered es una app de exploración para Android e iOS. El mapa empieza cubierto por niebla. Cada posición GPS fiable de un viaje descubre terreno a su alrededor en un radio físico de 40 m. SQLite guarda el progreso. La app incluye estadísticas, pasaporte, mapa histórico, diario, marcadores, desafíos opcionales y 52 logros en español e inglés.
-
-[Instalación nativa en iPhone y transferencia del progreso](docs/IOS.md) · [Optimización técnica](docs/OPTIMIZACION.md) · [Seguridad, privacidad y estabilidad](docs/SEGURIDAD-Y-PRIVACIDAD.md)
+La fase 21 deja un APK para la prueba personal, las instrucciones de iOS y el plan de evaluación. La beta externa queda pendiente de las pruebas físicas de GPS, batería y persistencia. [Validación comercial](docs/FASE_21_VALIDACION_COMERCIAL.md) · [Compilaciones y verificación de la fase 19](docs/FASE_19_ANDROID_IOS.md)
 
 El registro GPS funciona sin conexión. El atlas incluye una vista mundial local de Natural Earth. OpenFreeMap y Mapzen suministran las teselas de detalle y relieve cuando hay conexión. La app funciona sin cuenta, claves de API ni backend propio. Las coordenadas del viaje y el historial se guardan en el dispositivo. Los proveedores reciben las solicitudes de las teselas que se visualizan.
 
+La exploración automática se activa voluntariamente desde la bienvenida o Ajustes. Android e iOS deciden cuándo pueden entregar ubicaciones, incluso con la pantalla bloqueada. Finalizar una expedición la archiva y mantiene la autorización para detectar el próximo desplazamiento. El terreno recorrido, la superficie revelada por premios y las visitas acreditadas se consultan por separado.
+
 [Instalación, compilación y manual](docs/GUIA.md) · [Arquitectura](docs/ARQUITECTURA.md) · [Guía para entender y modificar el código](docs/GUIA-DEL-CODIGO.md) · [Interfaz y accesibilidad](docs/INTERFAZ.md) · [Auditoría y resultados](docs/AUDITORIA.md)
 
-[Generador geográfico mundial](docs/FASE_12_GENERADOR_GEOGRAFICO.md) · [Capitales, lugares y visitas GPS](docs/FASE_13_CAPITALES_Y_LUGARES.md) · [Motor de desbloqueo territorial](docs/FASE_14_MOTOR_DESBLOQUEO.md)
+[Auditoría correctiva y comprobaciones actuales](docs/FASE_16_5_AUDITORIA_CORRECTIVA.md) · [Arquitectura territorial y desbloqueos](docs/ARQUITECTURA-TERRITORIAL.md) · [Pruebas pendientes con teléfonos](docs/PRUEBAS_GPS_DISPOSITIVOS.md)
 
-[Seguimiento GPS automático](docs/FASE_15_GPS_AUTOMATICO.md) · [Pruebas de GPS con teléfonos](docs/PRUEBAS_GPS_DISPOSITIVOS.md)
+La interfaz de la fase 17 ofrece **Mapa**, **Explorar**, **Pasaporte** y **Progreso**. Explorar reúne la búsqueda y los objetivos locales. Progreso reúne estadísticas, diario, recompensas y mapa histórico. Ajustes se abre desde la cabecera. [Diseño y verificación de la fase 17](docs/FASE_17_DISENO_UI_UX.md)
+
+Documentación histórica del desarrollo · [Fase 12, generador geográfico](docs/FASE_12_GENERADOR_GEOGRAFICO.md) · [Fase 13, capitales y lugares](docs/FASE_13_CAPITALES_Y_LUGARES.md) · [Fase 14, desbloqueo](docs/FASE_14_MOTOR_DESBLOQUEO.md) · [Fase 15, GPS automático](docs/FASE_15_GPS_AUTOMATICO.md) · [Fase 16, atlas y niebla](docs/FASE_16_MAPA_Y_NIEBLA.md) · [Fase 18, uso sin conexión y persistencia](docs/FASE_18_OFFLINE_Y_PERSISTENCIA.md)
 
 ## Ejecutar en Windows
 
@@ -46,7 +42,7 @@ El plugin local `plugins/withWindowsCmakePaths.js` acorta las rutas de objetos d
 
 ## Ejecutar en iOS
 
-Desde Windows, el perfil `preview` de EAS permite generar una app independiente para un iPhone registrado en tu equipo de Apple Developer. En macOS con Xcode 26.4 o posterior, puedes usar `npm ci` y `npm run ios` para una development build local en el simulador. [Instalación nativa para iPhone](docs/IOS.md)
+Desde Windows, el perfil `preview` de EAS permite generar una app independiente para un iPhone registrado en tu equipo de Apple Developer. En macOS con Xcode compatible, puedes usar `npm ci` y `npm run ios` para una development build local en el simulador. [Instalación en iPhone desde Windows](docs/INSTALAR_IPHONE_WINDOWS.md) · [Detalles técnicos de iOS y transferencia](docs/IOS.md)
 
 ## Probar el flujo de exploración
 
@@ -54,7 +50,7 @@ Desde Windows, el perfil `preview` de EAS permite generar una app independiente 
 2. En un teléfono, pulsa **Iniciar viaje**, concede ubicación precisa y camina. Para ensayar el recorrido en un emulador, usa la simulación de desarrollo descrita más abajo.
 3. Al recibir una posición válida, el mapa se centra en el primer punto del viaje y muestra las zonas descubiertas. El botón de objetivo vuelve a centrarlo en la última posición registrada.
 4. Finaliza el viaje. Comprueba el total de celdas, distancia y superficie, cambia el nombre en el diario y reabre la app para comprobar el guardado.
-5. En **Perfil y ajustes → Ubicación**, selecciona **Equilibrado** o **Ahorro de batería**. Inicia una expedición, concede el permiso adicional y bloquea la pantalla durante el recorrido. Desbloquea para comprobar el avance y pulsa **Pausar seguimiento** o **Finalizar expedición**.
+5. Activa **Exploración automática** desde el panel del mapa o en ajustes. Concede la ubicación precisa y, para registrar con la pantalla bloqueada, el permiso de segundo plano. Tras finalizar una expedición, el registro automático queda en espera de movimiento. Usa **Pausar seguimiento** para detenerlo y **Reactivar exploración** para reanudarlo.
 
 ```powershell
 npm.cmd run typecheck
@@ -78,20 +74,23 @@ Esta sección recoge comprobaciones históricas. El [motor actual de exploració
 El estilo personalizado vive en `src/maps/atlasStyle.ts`. Las capas dibujan las referencias mundiales, el relieve regional y el detalle local según el zoom. La máscara combina el terreno recorrido, los premios en sepia y la niebla opaca. [Fase 16, mapa, niebla y verificación](docs/FASE_16_MAPA_Y_NIEBLA.md) · [Diseño y fuentes del atlas](docs/ATLAS-CARTOGRAFICO.md)
 
 - Desliza para desplazar el mapa, pellizca para cambiar el zoom y gira con dos dedos. La brújula indica el ángulo del mapa y, al pulsarla, vuelve al norte. La barra de escala se ajusta al zoom y a la latitud.
-- Pulsa el objetivo rojo para centrar el GPS. Si hace falta, la app pide permiso y obtiene una posición puntual; los descubrimientos se registran durante un viaje.
+- Pulsa el objetivo rojo para centrar el GPS. Si hace falta, la app pide permiso y obtiene una posición puntual. Centrar la cámara por sí solo carece de efecto sobre el descubrimiento.
 - El botón de las esquinas activa o cierra la pantalla completa. En Android también puedes salir de ese modo con el botón Atrás.
-- La vista mundial incluida viene de [Natural Earth 1:110m](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/). Los avisos distinguen la pérdida de red de un error de cartografía. Al recuperarse la conexión se restaura el atlas de detalle.
+- La vista mundial incluida viene de Natural Earth 1:110m. En **Ajustes → Mapas sin conexión** puedes elegir un territorio o el área visible del mapa y descargar detalle cartográfico para un viaje. Sin red, la app usa el mapa guardado si cubre la zona y, en el resto, el atlas mundial. [Natural Earth](https://www.naturalearthdata.com/downloads/110m-cultural-vectors/) · [Funcionamiento offline](docs/FASE_18_OFFLINE_Y_PERSISTENCIA.md)
 - Las teselas vectoriales son de [OpenFreeMap y OpenMapTiles](https://openfreemap.org/quick_start/#attribution) con datos de [OpenStreetMap](https://www.openstreetmap.org/copyright). El sombreado usa [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). Las atribuciones y licencias, incluidas las de los proveedores de elevación, son accesibles desde el mapa. [Fuentes y atribución de elevación](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 
-Esta versión incorpora `expo-network` y nuevos recursos de inicio. Recompila la development build al actualizar una instalación de la primera fase.
+Los puntos discretos indican descubrimientos confirmados a escala mundial y nacional. A escala regional también pueden aparecer tramos guardados. Al acercarte se abre la huella detallada bajo la niebla. Los premios territoriales se muestran en sepia. El [informe de la fase 16.5](docs/FASE_16_5_AUDITORIA_CORRECTIVA.md) reúne las comprobaciones de la versión actual.
 
-En el emulador Android 16 se verificaron los botones de zoom, el pellizco, el desplazamiento, la rotación, la brújula, la escala métrica y la pantalla completa. El centrado GPS pasó de la vista mundial a la escala de calle sin sumar superficie. Un viaje simulado reveló el mapa de detalle y el marcador. Tanto al cortar y restaurar la conexión como al simular un fallo de teselas, se comprobó que el atlas conservaba el progreso. El reintento volvió a mostrar el estado de carga. TypeScript y las 13 pruebas de Jest, incluidas las de validación del estilo, pasaron.
+### Desbloqueos y catálogos
+
+- **Aventurero** acredita visitas a lugares emblemáticos. **Explorador** combina la visita a la capital o ciudad de referencia con kilómetros nuevos. **Viajero** acredita una distancia mayor. Cada método disponible puede completar el objetivo por sí mismo. Los países cuentan las zonas completadas mediante objetivos propios y, según la regla, su capital. El mapa distingue premios, presencia, lugares visitados y huella GPS. [Reglas y división territorial](docs/ARQUITECTURA-TERRITORIAL.md)
+- La app incluye el índice geográfico mundial y catálogos detallados para Irlanda y España. Si falta un paquete de otro país, guarda las evidencias para clasificarlas después. En **Ajustes → Catálogos territoriales** puedes descargarlo por nombre, consultar y cancelar encargos, o permitir la descarga automática por Wi-Fi o datos móviles. La opción automática viene desactivada. GitHub recibe la petición del paquete público, su código de país y los metadatos de conexión. La app comprueba el tamaño, SHA-256 y SQLite y revisa solo las evidencias que corresponden al país instalado. [Privacidad y conexiones](docs/SEGURIDAD-Y-PRIVACIDAD.md)
 
 ## Motor de niebla
 
 Durante un viaje se guardan huellas geodésicas de **40 m** de radio. El mapa las fusiona y difumina por dentro del contorno. H3 13 contabiliza las celdas completas dentro de la huella. Las celdas históricas de resolución 11 conservan su superficie, fechas y visitas. El radio y los umbrales GPS están en `src/exploration/config.ts`. Mover el mapa, cambiar el zoom o centrarlo solo actualiza la cámara.
 
-El motor descarta ubicaciones simuladas por el proveedor nativo, muestras antiguas, duplicados, saltos imposibles y precisiones peores de 22 m. Usa un anclaje de movimiento independiente para filtrar el ruido estacionario. Une hasta 150 m con precisión suficiente y señal continua. Tras un túnel o un corte, empieza otra huella en la posición recuperada.
+El motor descarta duplicados, saltos imposibles, ubicaciones marcadas como simuladas por el proveedor y precisiones peores de 22 m. Filtra lecturas antiguas y conserva los antecedentes de un lote reciente cuando son coherentes. Une hasta 150 m con señal continua, o hasta 350 m en desplazamiento terrestre rápido debidamente acreditado. Tras un túnel o un corte, empieza otra huella en la posición recuperada.
 
 SQLite guarda las huellas de los viajes y la superficie de cada celda junto con sus fechas y visitas. Las celdas históricas conservan su progreso. La migración introduce un corte al continuar un viaje que estaba abierto. **Ajustes → Borrar progreso de exploración** elimina celdas, rutas y huellas con confirmación.
 
@@ -99,36 +98,31 @@ Un índice espacial permite consultar la zona visible y reutilizar una caché de
 
 ### Simulación de desarrollo
 
-En una development build, activa **Ajustes → Simulación de desarrollo** y elige una ruta. Vuelve a **Explorar** y pulsa **Reproducir ruta**. El simulador usa `terra-uncovered-simulation.db`. Puedes reiniciar solo esta base desde **Borrar progreso simulado**. La compilación de producción omite el selector.
+En una development build, activa **Ajustes → Exploración → Simulación de desarrollo** y elige una ruta. Vuelve a **Mapa** y pulsa **Reproducir ruta**. El simulador usa `terra-uncovered-simulation.db`. Puedes reiniciar solo esta base desde **Borrar progreso simulado**. La compilación de producción omite el selector.
 
 Las pruebas Jest cubren, entre otros casos, la migración, la reapertura de SQLite, los filtros GPS, el antimeridiano y una región con miles de celdas.
 
 ## Seguimiento con la pantalla bloqueada
 
-| Modo | Distancia mínima | Intervalo mínimo solicitado en Android | Pantalla bloqueada |
-| --- | --- | --- | --- |
-| Máxima precisión | 5 m | 1,5 s | El registro se interrumpe. Al volver se abre un tramo nuevo. |
-| Equilibrado | 8 m | 2,5 s | Puede registrar mientras el sistema entrega ubicaciones. |
-| Ahorro de batería | 14 m | 3,5 s | Puede agrupar muestras. Se reduce la frecuencia de escritura y pueden omitirse giros cortos. |
-| Seguimiento pausado | — | — | El registro se detiene. El viaje sigue abierto y se puede reanudar en otro modo. |
-
-Los intervalos son valores solicitados al sistema. Máxima precisión ajusta el intervalo y la distancia según el movimiento. iOS aplica el filtro de distancia de Core Location. Ahorro de batería solicita entregas agrupadas durante unos 12 s cuando el sistema lo admite. El motor solo acepta posiciones con hasta 30 m de error y limita la interpolación a 150 m. [Perfiles GPS y mediciones](docs/OPTIMIZACION.md)
+El perfil de seguimiento define si se registra en primer plano o se solicita acceso en segundo plano. El nivel de energía ajusta el intervalo y la distancia según el movimiento. En reposo, la app solicita intervalos de 12, 16 o 20 segundos según el nivel. Android e iOS deciden cuándo entregan cada ubicación. **Pausar** detiene la captura y permite reanudarla sin cerrar la expedición. [Perfiles GPS y mediciones](docs/OPTIMIZACION.md)
 
 La tarea de Expo Task Manager se define en `index.js` mediante el módulo `src/location/backgroundTask.ts`. Android usa un servicio de ubicación en primer plano con notificación e iOS declara `location` en `UIBackgroundModes`. La ubicación precisa se solicita al iniciar un viaje o centrar el mapa. El permiso «Permitir siempre» se solicita al iniciar o reanudar un viaje que lo requiere. Si iOS solo concede acceso una vez, cambia el permiso desde Ajustes o selecciona el modo activo. [Expo Location 58](https://docs.expo.dev/versions/v58.0.0/sdk/location/) · [Expo Task Manager 58](https://docs.expo.dev/versions/v58.0.0/sdk/task-manager/)
 
-Cada entrega GPS válida guarda localmente los puntos, celdas, estadísticas y logros en una transacción. La migración conserva viajes y celdas existentes. Los trayectos anteriores no tenían historial de puntos completo. Los nuevos puntos tienen un número de tramo para distinguir pausas y pérdidas de señal. Al volver a abrir la app se recuperan el viaje y el progreso, y se intenta retomar un viaje en segundo plano si sigue abierto y conserva los permisos. El cierre forzado y las restricciones del sistema pueden detener la captura hasta que se abra de nuevo. La app avisa si el GPS está desactivado o deja de recibir muestras.
+La tarea nativa registra aunque el mapa esté cerrado y encola las muestras localmente. SQLite guarda los puntos, celdas y estadísticas confirmados con transacciones. Las pausas y pérdidas de señal quedan como cortes en el trayecto. Al volver a abrir la app se recupera el progreso y se intenta retomar la captura que corresponda si hay permisos. El cierre forzado y las restricciones del sistema pueden detenerla hasta que se abra de nuevo.
 
-Si el dispositivo proporciona ubicaciones, el GPS y SQLite funcionan sin Internet. En ese caso se muestra el atlas mundial incluido. Cuando vuelve la red, se solicitan las teselas de la vista actual y aparecen los detalles disponibles de las zonas registradas. Los proveedores de cartografía pueden recibir peticiones de las áreas visibles. La app guarda el historial de rutas en el dispositivo, sin backend propio ni rastreadores publicitarios.
+Si el dispositivo proporciona ubicaciones, el GPS y SQLite funcionan sin Internet. Los mapas guardados incluyen calles, edificios, vegetación y agua. Los nombres locales y el relieve de detalle necesitan conexión. Cuando vuelve la red, los proveedores de cartografía pueden recibir peticiones de las áreas visibles. La app guarda el historial de rutas en el dispositivo, sin backend propio ni rastreadores publicitarios.
 
 Para poner a prueba el registro nativo en un emulador Android, usa el GPS del dispositivo virtual. El simulador dentro de la app sigue siendo una herramienta para comprobar la niebla y conserva sus datos en una base separada. Para verificar cortes y desbloqueo en un teléfono, usa una development build con Metro accesible o una compilación con el bundle incluido. El teléfono debe poder obtener una posición GPS con el modo avión habilitado.
 
-### Copia local y borrado
+### Copias locales, almacenamiento y borrado
 
-En **Perfil y ajustes → Datos y mapas → Exportar copia cifrada**, guarda primero la clave de recuperación y luego el archivo `.terra`. **Importar progreso** acepta la copia cifrada y también las antiguas copias SQLite compatibles. Valida el archivo y pide confirmación antes de sustituir los datos. [Trasladar el progreso de Android a iPhone](docs/IOS.md)
+En **Ajustes → Copias de seguridad → Exportar copia cifrada**, guarda la clave de recuperación y luego el archivo `.terra` en un lugar que puedas abrir desde otro teléfono. **Importar progreso** valida el archivo, muestra su contenido y pide confirmación antes de sustituir los datos. El GPS queda pausado. Puedes activar una copia semanal o mensual cifrada que se genera cuando vuelves a abrir la app. Para recuperarla en otro teléfono, exporta el archivo y conserva su clave por separado. [Trasladar el progreso de Android a iPhone](docs/IOS.md)
+
+En **Ajustes → Datos y almacenamiento** puedes consultar la base de progreso, el espacio de las fotos, los catálogos, los mapas descargados y la caché. Puedes liberar caché y eliminar mapas descargados sin borrar las expediciones ni el terreno descubierto. [Persistencia y pruebas de la fase 18](docs/FASE_18_OFFLINE_Y_PERSISTENCIA.md)
 
 **Borrar todos los datos personales** requiere confirmación, detiene el viaje y elimina celdas, sesiones, rutas, estadísticas, logros, marcadores, preferencias y copias temporales. Las copias exportadas a otras carpetas permanecen bajo el control del usuario. Android desactiva la copia automática de los datos de la app. La exportación y el cambio de configuración nativa requieren recompilar la development build.
 
-### Verificación inicial del seguimiento
+### Comprobaciones históricas del seguimiento
 
 En el emulador Android 16 se comprobó el permiso preciso seguido del permiso de segundo plano y el arranque del servicio de ubicación. La prueba con la pantalla apagada, modo avión y wifi deshabilitada añadió tres puntos y pasó de 14.742 a 29.484 m². Al recuperar Internet apareció el detalle cartográfico de la misma zona. Una compilación con Hermes incluido arrancó sin Metro y, en ahorro de batería, pasó de 88.451 a 103.192 m² con la pantalla apagada y sin red.
 
@@ -136,12 +130,12 @@ Se comprobaron la pausa, la recuperación de viajes, el aviso al desactivar el G
 
 ## Progreso, diario y marcadores
 
-- **Datos** muestra la suma de la superficie geográfica de las celdas únicas, los kilómetros registrados, el récord diario, el tiempo confirmado entre posiciones GPS, los días de exploración y los países y ciudades identificados. Los filtros de día, semana, mes y año suman las celdas descubiertas por primera vez durante esos períodos. Usa los botones anterior y siguiente para consultar otros períodos. El registro usa la fecha local del dispositivo y las semanas empiezan el lunes.
+- **Progreso** muestra el terreno recorrido y la distancia registrada junto a la distancia nueva. Los filtros de día, semana, mes, año y todo el historial leen las fechas guardadas. El área revelada por objetivos se estima aparte a partir de la unión de contornos. Usa los botones anterior y siguiente para consultar otros períodos. El registro usa la fecha local del dispositivo y las semanas empiezan el lunes.
 - **Logros** incluye 52 hitos en diez categorías. El nivel avanza desde Principiante hasta Explorador legendario con 1 XP por cada 1.000 m² únicos. Repetir una ruta puede sumar distancia, mientras que el XP depende exclusivamente de la superficie nueva.
-- **Pasaporte del mundo** muestra países, regiones y ciudades confirmados por GPS, fecha del primer descubrimiento, cobertura aproximada e historial por día y expedición. Se accede desde el panel del mapa o desde Estadísticas.
+- **Pasaporte** muestra por separado visitas, desbloqueos por objetivos, capitales y lugares. Reúne fechas, sellos ordenables e historial de visitas. Las colecciones opcionales reutilizan los catálogos existentes.
 - **Mapa histórico** muestra las zonas descubiertas hasta el final del día, semana, mes o año elegido, o todo lo registrado. Las celdas antiguas sin fecha aparecen únicamente en Todo el historial.
 - **Diario** permite filtrar por fecha de inicio y por países donde se registraron posiciones, editar nombres y notas, añadir hasta cuatro fotos de la galería y exportar el recorrido en GPX o GeoJSON. Al finalizar un viaje aparece un resumen. El borrado de una expedición retira la ruta, las notas y las fotos del diario y conserva el territorio, las estadísticas acumuladas y los sellos. Los tramos guardan los cortes por pausa y pérdida de señal.
-- **Marcadores** se abre con el icono lateral del mapa. Puedes guardar el centro o mantener pulsado otro punto. Elige entre siete categorías, busca por nombre, edita, elimina o usa **Ver en el mapa** para centrar un lugar.
+- **Marcadores** se abre en **Mapa → Vistas y filtros**. Puedes guardar el centro o mantener pulsado otro punto. Elige entre siete categorías, busca por nombre en **Explorar**, edita, elimina o usa **Ver en el mapa** para centrar un lugar.
 - **Lugares por descubrir** se abre desde el panel desplegable del mapa o al tocar un sello. Incluye fichas, objetivos cercanos y visitas confirmadas durante expediciones. Las fichas muestran cuándo el lugar solo sirve como referencia.
 - **Desafíos opcionales** ofrece una propuesta diaria, semanal y mensual. Puedes activarla, cambiarla por una meta de distancia, territorio nuevo o expediciones completadas, y quitarla. Su avance se calcula en SQLite.
 - **Compartir imagen del mapa** genera un PNG a partir de la cartografía local de Natural Earth. **Solo países visitados** conserva una vista mundial fija con los países resaltados. **Zona visible con detalle** usa la cámara y la máscara de exploración, cuya forma puede revelar lugares precisos. Ambas opciones omiten los marcadores y la ubicación actual. Los archivos de ruta contienen coordenadas GPS. [MapLibre Static Map Manager](https://maplibre.org/maplibre-react-native/docs/modules/static-map-manager/) · [Expo ImagePicker 58](https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/)
@@ -177,15 +171,13 @@ El ensayo de consulta y geometría de niebla en Windows usó 1.000, 10.000 y 100
 - Expo SDK 58.1 fija React Native 0.88.1 y React 19.3.0 con Hermes. MapLibre React Native 11.5.1 requiere la arquitectura nueva y una development build. Las versiones de los módulos Expo se seleccionan con la tabla de dependencias del SDK y se fijan en `package-lock.json`.
 - H3 usa la distribución JavaScript para navegador de `h3-js@4.5.0`. Metro y Jest apuntan al mismo archivo, que funciona sin módulos de Node. El motor contabiliza celdas de resolución 13 y conserva la superficie de las celdas históricas de resolución 11.
 - El registro descarta posiciones imprecisas y evita rellenar saltos tras una pérdida de señal. Una transacción guarda celdas únicas y actualiza el viaje. La niebla cubre el dominio Web Mercator, entre ±85,051° de latitud. Los recortes se recalculan con las celdas de la vista, con tratamiento específico para el antimeridiano.
-- El registro en primer plano es el modo inicial y solo se activa dentro de un viaje. El seguimiento con la pantalla bloqueada es opcional y la tarea se define en la entrada de la app.
+- El registro requiere autorización y admite expediciones manuales o automáticas. El seguimiento con la pantalla bloqueada depende de los permisos y de la entrega de ubicaciones del sistema. La tarea se define en la entrada de la app.
 
 Referencias de compatibilidad y atribución. [Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/) · [MapLibre para Expo](https://maplibre.org/maplibre-react-native/docs/setup/expo/) · [H3 JavaScript](https://github.com/uber/h3-js) · [Expo Location](https://docs.expo.dev/versions/v58.0.0/sdk/location/) · [OpenFreeMap](https://openfreemap.org/quick_start/#attribution).
 
 ## Recursos gráficos
 
-`assets/welcome.jpg` se generó con la herramienta integrada ImageGen. Se usó este prompt.
-
-> Use case: photorealistic-natural. Asset type: portrait welcome-screen photograph for an original mobile map exploration app named Terra Uncovered. A winding, pale trail curves across dark green grassy ridges into a vast partly concealed valley in early morning fog, reminiscent of the highlands but geographically unspecific. Atmospheric, restrained editorial outdoor photography with true-to-life detail, desaturated slate grey and deep spruce with a hint of warm amber at the sunrise horizon, fine natural grain. Vertical portrait 2:3. Strong trail and layered mountains in the upper half, very dark simple shadowed terrain in lower third for a later UI overlay. Edge to edge photograph, no lettering, symbols, watermark, frame, people, or signs.
+`assets/atlas-welcome-world.png` usa los contornos de Natural Earth ya incluidos. `assets/atlas-welcome-engraving.png` es una ilustración original de bienvenida creada con ImageGen. El informe de la fase 17 conserva el prompt. [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)
 
 `assets/atlas-print-grain.png` aporta el grano de papel al mapa y la niebla. Los paneles emplean `assets/atlas-engraving-paper.jpg`. [Diseño y procedencia de los recursos cartográficos](docs/ATLAS-CARTOGRAFICO.md)
 

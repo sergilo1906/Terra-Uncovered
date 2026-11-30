@@ -2,6 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { geographyManifest, landmarkManifest, packageStatus, territoryEntry } from '../geography/catalog';
 import type { ExplorationScope } from '../types/exploration';
+import { recordBeta } from '../services/betaMetrics';
 import { equivalents, unlockDefinition, type UnlockDefinition } from '../unlock/catalog';
 import { evaluateCountry, evaluateTerritory, unlockProgress, unlockRulesVersion, type UnlockRecord } from '../unlock/rules';
 import { database, withFreshDatabase, write } from './database';
@@ -40,12 +41,13 @@ async function readProgress(db: SQLiteDatabase, definition: UnlockDefinition, in
   const zoneKeys = new Map(zones.flatMap(({ id }) => equivalents(id, geographyManifest.equivalences).map((key) => [key, id])));
   const completedZones = zoneKeys.size ? await db.getAllAsync<{ territory: string }>(`SELECT territory FROM unlock_awards
     WHERE kind='zone' AND territory IN (${placeholders([...zoneKeys.keys()])})`, ...zoneKeys.keys()) : [];
-  const ownZones = new Set(completedZones.map(({ territory }) => zoneKeys.get(territory))).size;
+  const completedZoneIds = [...new Set(completedZones.flatMap(({ territory }) => zoneKeys.get(territory) ?? []))];
+  const ownZones = completedZoneIds.length;
   const country = entry.kind === 'country' ? evaluateCountry(zones.length, ownZones, capitals.length > 0, references.length) : null;
   const local = rules ? evaluateTerritory(rules, { mm, landmarks: landmarks.length, subdivisions,
     references: references.length, referenceVisited: capitals.length > 0 }) : null;
   const methods = country?.methods ?? local?.methods ?? [];
-  return { entry, saved, inherited, mm, landmarks, targets, capitals, references, subdivisions, ownZones, zones, totalZones: zones.length,
+  return { entry, saved, inherited, mm, landmarks, targets, capitals, references, subdivisions, ownZones, completedZoneIds, zones, totalZones: zones.length,
     rules, methods, remaining: local?.remaining, requiredZones: country?.required, catalogReady: definition.catalogReady,
     ...unlockProgress(methods, !!presence || !!mm || !!observed.length, saved) };
 }
@@ -124,6 +126,7 @@ export function processUnlocks(scope: ExplorationScope = 'real', drain = false, 
       more = strokes || lines || result.more || !!parent?.more;
     } while (drain && more);
     for (const notify of listeners) notify(scope, changed);
+    if (scope === 'real' && changed.length) await recordBeta({ awards: changed.length });
   });
   queues.set(scope, operation.catch(() => undefined));
   return operation;
@@ -131,7 +134,7 @@ export function processUnlocks(scope: ExplorationScope = 'real', drain = false, 
 
 async function refreshRules(scope: ExplorationScope) {
   const key = 'territorialEvaluationVersion';
-  const now = `${unlockRulesVersion}:${geographyManifest.version}:${landmarkManifest.version}`;
+  const now = `${unlockRulesVersion}:${geographyManifest.world.sha256}:${landmarkManifest.world.sha256}`;
   const current = await (await database(scope)).getFirstAsync<{ value: string }>('SELECT value FROM preferences WHERE key=?', key);
   if (current?.value === now) return;
   await write(async (db) => {

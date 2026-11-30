@@ -1,0 +1,64 @@
+/* La pàgina comparteix colors amb l'atles i funciona sense fonts ni scripts externs. */
+:root {
+  --coal: #241e18;
+  --cream: #f1e5ce;
+  --paper: #ead9b9;
+  --ink: #33291f;
+  --faint: #d3c4aa;
+  --gold: #d8b67e;
+  --border: #715c45;
+  --rust: #913c2d;
+  --serif: Georgia, 'Times New Roman', serif;
+  font: 16px/1.55 system-ui, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--coal); color: var(--cream); }
+img { display: block; max-width: 100%; }
+a { color: inherit; text-underline-offset: .23em; }
+:focus-visible { outline: 3px solid #d3925c; outline-offset: 4px; }
+h1, h2, dt, .brand { font-family: var(--serif); font-weight: normal; }
+h1, h2, p, figure, dl, dd { margin: 0; }
+.wrap { width: min(1120px, calc(100% - clamp(2rem, 8vw, 8rem))); margin-inline: auto; }
+.skip { position: absolute; top: .8rem; left: .8rem; transform: translateY(-180%); padding: .6rem 1rem; background: var(--paper); color: var(--ink); z-index: 1; }
+.skip:focus { transform: none; }
+.masthead, .footer { display: flex; justify-content: space-between; align-items: center; gap: .75rem 2rem; flex-wrap: wrap; }
+.masthead { min-height: 78px; border-bottom: 1px solid var(--border); padding-block: .65rem; }
+.brand { display: inline-flex; gap: .65rem; align-items: center; text-decoration: none; font-size: 1.33rem; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem clamp(.8rem, 3vw, 2rem); }
+nav a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; color: var(--faint); }
+nav a:hover, nav a:focus-visible { color: var(--cream); text-decoration: underline; }
+nav .nav-beta { color: var(--gold); }
+.hero { display: grid; grid-template-columns: minmax(0, .94fr) minmax(0, 1fr); gap: clamp(2rem, 6vw, 5.5rem); align-items: center; padding-block: clamp(2.4rem, 7vw, 6rem); }
+h1 { font-size: clamp(3.2rem, 7.6vw, 7.6rem); line-height: .96; letter-spacing: -.055em; }
+.hero-text p { max-width: 29rem; margin-block: 1.5rem 1.8rem; color: var(--faint); font-size: clamp(1.05rem, 2.2vw, 1.24rem); }
+.button { display: inline-flex; gap: .85rem; justify-content: space-between; align-items: center; text-decoration: none; min-height: 49px; padding: .7rem 1.1rem; color: #fff4e0; background: var(--rust); border: 1px solid #ab604b; border-radius: 4px; font-weight: 650; }
+.button:hover { background: #763325; }
+.hero-map { position: relative; border: 1px solid #ad8e61; border-radius: 8px; overflow: hidden; box-shadow: 0 16px 42px #120f0b80; background: #b7a487; }
+.hero-map img { width: 100%; height: auto; aspect-ratio: 1 / 1.04; object-fit: cover; object-position: center 45%; }
+.hero-map figcaption { background: #352a20; color: var(--cream); padding: .75rem .9rem; font-size: .82rem; }
+.chapter { background: var(--paper); color: var(--ink); padding-block: clamp(2.5rem, 6vw, 5rem); }
+.atlas-intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 1rem 2rem; margin-bottom: 1.8rem; }
+h2 { font-size: clamp(2.1rem, 5vw, 4rem); line-height: 1.07; letter-spacing: -.035em; }
+.atlas-intro p { max-width: 31rem; }
+.atlas-spread, .field-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(.55rem, 2vw, 1.4rem); }
+.atlas-spread img { width: 100%; height: auto; border: 1px solid #8e765d; border-radius: 6px; background: var(--coal); }
+.atlas-spread figcaption { color: #594632; font-size: .88rem; padding-top: .5rem; }
+.field-notes { border-top: 1px solid #af9772; margin-top: 1.6rem; padding-top: 1rem; }
+.field-notes dt { font-size: 1.55rem; margin-bottom: .28rem; }
+.caption { color: #594632; font-size: .8rem; margin-top: 1.25rem; }
+.privacy { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: clamp(1rem, 3vw, 2rem); align-items: center; padding-block: clamp(2rem, 6vw, 4.5rem); }
+.privacy p, .beta p { margin-top: .65rem; color: var(--faint); max-width: 43rem; }
+.beta { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; padding-block: 2rem; border-block: 1px solid var(--border); }
+.beta h2 { font-size: clamp(2rem, 3.5vw, 3.4rem); }
+.footer { padding-block: 1.4rem; }
+.footer p { font-size: .79rem; color: var(--faint); max-width: 38rem; }
+
+@media (max-width: 680px) {
+  .hero, .atlas-intro { grid-template-columns: minmax(0, 1fr); }
+  .hero-map img { aspect-ratio: 5 / 4; }
+  .atlas-spread figcaption { font-size: .77rem; line-height: 1.25; }
+  .field-notes { grid-template-columns: 1fr; gap: .8rem; }
+  .privacy { grid-template-columns: 44px minmax(0, 1fr); align-items: start; }
+  .privacy img { width: 44px; height: 44px; }
+}

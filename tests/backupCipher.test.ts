@@ -71,6 +71,9 @@ test('rejects a wrong key, altered header or block, truncation, append and reord
   const header = Buffer.from(genuine);
   header[13] ^= 1;
   await expect(open(header)).rejects.toThrow();
+  const future = Buffer.from(genuine);
+  future[8] = 99;
+  await expect(open(future)).rejects.toThrow('Unsupported encrypted backup');
   const forged = Buffer.from(genuine);
   forged[encryptedHeaderBytes + 128] ^= 1;
   await expect(open(forged)).rejects.toThrow();

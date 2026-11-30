@@ -15,7 +15,8 @@ const feedback = createContext<{ enabled: boolean; busy: boolean; failed: boolea
 export function useFieldFeedback() { return useContext(feedback); }
 
 export function FieldFeedback({ children }: PropsWithChildren) {
-  const { scope, fogEpoch, stats, unlockedBadges, trip, trackingPaused, welcomed } = useExploration();
+  const { scope, fogEpoch, stats, unlockedBadges, trip, trackingPaused, welcomed, gps } = useExploration();
+  const movingFast = ['vehicle', 'rail', 'airborne'].includes(gps?.motion.activity ?? '');
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -35,7 +36,7 @@ export function FieldFeedback({ children }: PropsWithChildren) {
     const inForeground = AppState.currentState === 'active';
     const mayDiscover = inForeground && trip?.profile === 'foreground' && !trackingPaused;
     last.current = { key, area: same && mayDiscover ? previous.area : stats.area, ids: new Set(unlockedBadges), vibrationAt: previous?.vibrationAt ?? 0 };
-    if (!same || !enabled || scope !== 'real' || !inForeground || now - previous.vibrationAt < cooldown) return;
+    if (!same || !enabled || scope !== 'real' || !inForeground || movingFast || now - previous.vibrationAt < cooldown) return;
     const earned = unlockedBadges.some((id) => !previous.ids.has(id));
     const uncovered = mayDiscover && stats.area - previous.area >= meaningfulArea;
     if (!earned && !uncovered) return;
@@ -45,7 +46,7 @@ export function FieldFeedback({ children }: PropsWithChildren) {
       ? Haptics.performAndroidHapticsAsync(earned ? Haptics.AndroidHaptics.Confirm : Haptics.AndroidHaptics.Segment_Frequent_Tick)
       : earned ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void pulse.catch(() => undefined);
-  }, [scope, fogEpoch, stats.area, unlockedBadges, enabled, trip?.profile, trackingPaused]);
+  }, [scope, fogEpoch, stats.area, unlockedBadges, enabled, trip?.profile, trackingPaused, movingFast]);
 
   function change(value: boolean) {
     if (busy) return;

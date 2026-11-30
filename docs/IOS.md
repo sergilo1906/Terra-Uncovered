@@ -1,5 +1,7 @@
 # Terra Uncovered en iPhone
 
+Consulta la guía de la fase 19 para usar los perfiles y las versiones de compilación actuales. [Instalar en iPhone desde Windows](INSTALAR_IPHONE_WINDOWS.md)
+
 Terra Uncovered es una app nativa de React Native con Expo SDK 58 y Hermes. Android e iOS comparten el mapa MapLibre, el motor H3, la niebla, la base SQLite y las pantallas. La compilación iOS de distribución interna incluye el código y los recursos de la app. Se abre de forma independiente tras instalarla.
 
 ## Instalarla desde Windows con EAS
@@ -22,7 +24,7 @@ Los comandos se ejecutan desde Windows. Para compilar o ejecutar el simulador lo
 | `production` | AAB para Google Play o compilación firmada para App Store Connect. |
 | `android-apk` | APK distribuible internamente. |
 
-Para Android también puedes generar un APK local con `android\gradlew.bat -p android :app:assembleRelease` una vez cargadas las herramientas del proyecto y generado el directorio nativo. El APK local de pruebas lleva el certificado Android Debug de este entorno y tiene el mismo identificador `app.terrauncovered.mobile`. Android permite actualizar una instalación si ambas compilaciones comparten certificado. Si vas a cambiar de certificado, por ejemplo al pasar a una clave de EAS, guarda primero una copia desde la app.
+También puedes generar el APK local para Android desde Windows. El APK de pruebas lleva el certificado Android Debug de este entorno y mantiene el identificador `app.terrauncovered.mobile`. Android permite actualizar la instalación cuando ambas compilaciones comparten certificado. Si vas a cambiar de certificado, por ejemplo al pasar a una clave de EAS, guarda primero una copia desde la app. [Comando local y arquitecturas](GUIA.md)
 
 ## TestFlight y futura publicación
 
@@ -32,12 +34,12 @@ Para Android también puedes generar un APK local con `android\gradlew.bat -p an
 
 ## Trasladar el progreso de Android a iPhone
 
-1. En Android, abre **Perfil y ajustes → Datos y mapas → Exportar copia cifrada**. Guarda la clave de recuperación y elige dónde guardar el archivo `.terra`.
+1. En Android, abre **Ajustes → Copias de seguridad → Exportar copia cifrada**. Guarda la clave de recuperación y elige dónde guardar el archivo `.terra`.
 2. Pasa el archivo al iPhone mediante un método que controles y déjalo accesible desde Archivos. Conserva la clave por separado.
-3. En el iPhone, abre **Perfil y ajustes → Datos y mapas → Importar progreso**. Selecciona el archivo y escribe la clave. Se comprueban autenticidad, versión, esquema, integridad, referencias, coordenadas, celdas H3 y totales antes de ofrecer el botón de confirmación.
-4. Confirma **Reemplazar progreso**. La base del iPhone se reemplaza como una sola operación SQLite. La copia conserva territorio, fechas, visitas, expediciones, fotos, estadísticas, logros, marcadores y preferencias. Una expedición abierta en la copia llega pausada. Si el iPhone ya tiene progreso propio, expórtalo primero para conservarlo como copia. La importación sustituye el destino.
+3. En el iPhone, abre **Ajustes → Copias de seguridad → Importar progreso**. Selecciona el archivo en Archivos e introduce la clave. La app verifica la autenticidad, el esquema de SQLite, las referencias, la geometría y los totales antes de mostrar el resumen.
+4. Confirma **Reemplazar progreso**. La app conserva una copia de recuperación del estado anterior durante el reemplazo. La copia conserva territorio, fechas, visitas, expediciones, fotos, estadísticas, logros, marcadores y preferencias. La ubicación queda pausada. Si quieres conservar por separado el progreso que ya tenías en el iPhone, expórtalo antes de importar.
 
-Se admiten también las antiguas exportaciones SQLite v6 y v7. Si tu versión de Android usa un esquema anterior a v6, actualiza la instalación con su certificado original y exporta una copia nueva. La importación se ejecuta en el dispositivo. Archivos puede mostrar los proveedores habilitados por el usuario. [Expo DocumentPicker SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/document-picker/) · [Expo SQLite SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/sqlite/)
+El mismo procedimiento permite ir de iPhone a Android. También puedes importar exportaciones SQLite compatibles de v6 a v13. Si tu instalación usa un esquema anterior, actualízala con su certificado original y vuelve a exportar. Archivos puede mostrar los proveedores que hayas habilitado. Los mapas y catálogos descargados se instalan por separado. Las copias programadas se crean localmente cuando se abre la app. [Pruebas de la fase 18](FASE_18_OFFLINE_Y_PERSISTENCIA.md) · [Expo DocumentPicker SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/document-picker/) · [Expo SQLite SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/sqlite/)
 
 ## Ubicación, interfaz y privacidad
 

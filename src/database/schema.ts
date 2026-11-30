@@ -160,7 +160,7 @@ const landmarkSchema = `
   ) WITHOUT ROWID;
 `;
 
-export const currentSchemaVersion = 11;
+export const currentSchemaVersion = 13;
 
 export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion) {
   await db.execAsync('PRAGMA busy_timeout = 2500; PRAGMA journal_mode = WAL');
@@ -208,5 +208,13 @@ export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion)
     if (target >= 9 && version < 9) await transaction.execAsync(landmarkSchema + 'PRAGMA user_version = 9');
     if (target >= 10 && version < 10) await transaction.execAsync(unlockSchema + 'PRAGMA user_version = 10');
     if (target >= 11 && version < 11) await transaction.execAsync(trackingQueueSchema + 'PRAGMA user_version = 11');
+    // Els resums a zoom baix necessiten trobar una cel·la sense escanejar totes les visites.
+    if (target >= 12 && version < 12) await transaction.execAsync(`
+      CREATE INDEX cells_overview_tile ON cells(tile_key, first_discovered_at);
+      PRAGMA user_version = 12`);
+    // El diari i el resum de tornada llegeixen només els metres nous dins del període demanat.
+    if (target >= 13 && version < 13) await transaction.execAsync(`
+      CREATE INDEX unlock_lines_date ON unlock_lines(timestamp);
+      PRAGMA user_version = 13`);
   });
 }

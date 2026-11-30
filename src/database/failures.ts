@@ -1,5 +1,5 @@
 // Tradueix errors locals a missatges útils sense mostrar consultes, rutes ni dades privades.
-type LocalDataFailure = 'storageFull' | 'databaseCorrupt' | 'databaseNewer';
+type LocalDataFailure = 'storageFull' | 'databaseCorrupt' | 'databaseNewer' | 'backupFileError' | 'backupFormatError';
 
 export class LocalDataError extends Error {
   constructor(readonly failure: LocalDataFailure) {

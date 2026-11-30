@@ -5,6 +5,12 @@ import type { RoutePoint } from '../types/exploration';
 import { formatRoute, type RouteFormat } from './routeFormats';
 
 const staging = new Directory(Paths.cache, 'terra-share');
+const betaFilename = 'Terra-Uncovered-beta.json';
+
+export function clearBetaExport() {
+  const file = new File(staging, betaFilename);
+  if (file.exists) file.delete();
+}
 
 export function clearShareExports() {
   if (staging.exists) staging.delete();
@@ -18,14 +24,14 @@ export function pruneShareExports() {
   }
 }
 
-export async function shareExport(name: 'atlas.png' | `ruta.${RouteFormat}`, contents: string, mimeType: string, dialogTitle: string, encoding?: 'base64') {
+export async function shareExport(name: 'atlas.png' | 'beta.json' | `ruta.${RouteFormat}`, contents: string, mimeType: string, dialogTitle: string, encoding?: 'base64') {
   if (!(await isAvailableAsync())) throw new Error('Sharing is unavailable.');
   staging.create({ idempotent: true, intermediates: true });
   pruneShareExports();
-  const file = new File(staging, `Terra-Uncovered-${Date.now()}-${name}`);
+  const file = new File(staging, name === 'beta.json' ? betaFilename : `Terra-Uncovered-${Date.now()}-${name}`);
   const UTI = mimeType === 'image/png' ? 'public.png' : name.endsWith('.gpx') ? 'public.xml' : 'public.json';
   try {
-    file.create();
+    file.create({ overwrite: name === 'beta.json' });
     await file.write(contents, { encoding });
     await shareAsync(file.uri, { mimeType, UTI, dialogTitle });
   } catch (failure) {

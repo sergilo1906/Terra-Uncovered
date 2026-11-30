@@ -11,8 +11,10 @@ export function trackingState(gps: Snapshot, desired: boolean, paused: boolean, 
   if (gps?.motion.activity === 'airborne' && now - (gps.last_received ?? 0) < 65_000) return 'airborne';
   if (gps?.pending) return 'pending';
   if (gps?.accuracy != null && gps.accuracy > 22 && now - (gps.last_received ?? 0) < 65_000) return 'imprecise';
-  if (gps?.last_valid && gps.last_valid >= gps.enabled_at && now - gps.last_valid <= 65_000)
-    return gps.motion.mode === 'resting' ? 'low' : 'recent';
+  if (gps?.last_valid && gps.last_valid >= gps.enabled_at && now - gps.last_valid <= 65_000) {
+    if (gps.motion.mode === 'resting') return 'low';
+    return gps.idle_since != null ? 'idle' : 'recent';
+  }
   if (gps?.last_valid || (gps?.enabled_at && now - gps.enabled_at > 65_000)) return 'stopped';
   return 'searching';
 }

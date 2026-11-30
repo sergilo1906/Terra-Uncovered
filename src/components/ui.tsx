@@ -4,7 +4,7 @@ import { type PropsWithChildren, useCallback, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Image, Linking, Platform, Pressable, ScrollView, StyleSheet,
   type StyleProp, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useExploration } from '../services/ExplorationProvider';
+import { useAtlasMessages, useAtlasSession } from '../services/ExplorationProvider';
 import { FieldIcon, type FieldIconName } from './FieldIcon';
 import { dimensions, foundation, motion, palette, radius, serif, space, typography } from './theme';
 import { useReducedMotion } from './useReducedMotion';
@@ -17,15 +17,18 @@ interface ActionProps {
   secondary?: boolean;
   compact?: boolean;
   icon?: FieldIconName;
+  variant?: 'quiet';
 }
 
-export function Action({ label, accessibilityLabel, onPress, disabled = false, secondary = false, compact = false, icon }: ActionProps) {
+export function Action({ label, accessibilityLabel, onPress, disabled = false, secondary = false, compact = false, icon, variant }: ActionProps) {
+  const quiet = variant === 'quiet';
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled }}
       disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.action, compact && styles.compact,
-        secondary && styles.secondary, pressed && (secondary ? foundation.pressed : styles.pressed), disabled && foundation.disabled]}>
-      {icon && <FieldIcon name={icon} size={17} color={secondary ? palette.ink : palette.cream} />}
-      <Text style={[styles.actionText, secondary && styles.secondaryText]}>{label}</Text>
+        secondary && styles.secondary, quiet && styles.quiet,
+        pressed && (secondary || quiet ? foundation.pressed : styles.pressed), disabled && foundation.disabled]}>
+      {icon && <FieldIcon name={icon} size={17} color={secondary && !quiet ? palette.ink : palette.cream} />}
+      <Text style={[styles.actionText, secondary && !quiet && styles.secondaryText]}>{label}</Text>
     </Pressable>
   );
 }
@@ -56,22 +59,27 @@ export function FieldMark({ size = 24 }: { size?: number }) {
     style={{ width: size, height: size, tintColor: palette.gold }} />;
 }
 
-export function FieldHeader({ back, map = false, profile = true }: { back?: () => void; map?: boolean; profile?: boolean }) {
-  const { t } = useExploration();
+export function FieldHeader({ back, map = false, profile = true, title, detail }: {
+  back?: () => void; map?: boolean; profile?: boolean; title?: string; detail?: string;
+}) {
+  const { t } = useAtlasSession();
   const router = useRouter();
   const { width } = useWindowDimensions();
   return (
     <View style={[styles.header, map && styles.mapHeader]}>
-      {back ? <HeaderButton name="back" label={t.goBack} onPress={back} /> : <FieldMark />}
-      <Text accessibilityRole={map ? 'header' : undefined} maxFontSizeMultiplier={1.25}
-        style={[styles.wordmark, map && styles.mapWordmark, map && width < 355 && styles.narrowWordmark]}>Terra Uncovered</Text>
+      {back ? <HeaderButton name="back" label={t.goBack} onPress={back} /> : map ? <FieldMark size={21} /> : null}
+      <View style={styles.headerCopy}>
+        {title && <Text accessibilityRole={map ? 'header' : undefined}
+          style={[styles.wordmark, map && styles.mapWordmark, map && width < 355 && styles.narrowWordmark]}>{title}</Text>}
+        {detail && <Text style={styles.headerDetail}>{detail}</Text>}
+      </View>
       {profile && <HeaderButton name="profile" label={t.profileSettings} onPress={() => router.push('/settings')} />}
     </View>
   );
 }
 
-export function Page({ title, children, back, profile = true, scroll = true, standalone = false }: PropsWithChildren<{
-  title?: string; back?: () => void; profile?: boolean; scroll?: boolean; standalone?: boolean;
+export function Page({ title, subtitle, children, back, profile = true, scroll = true, standalone = false }: PropsWithChildren<{
+  title?: string; subtitle?: string; back?: () => void; profile?: boolean; scroll?: boolean; standalone?: boolean;
 }>) {
   const reduced = useReducedMotion();
   const [entry] = useState(() => new Animated.Value(1));
@@ -84,11 +92,12 @@ export function Page({ title, children, back, profile = true, scroll = true, sta
   }, [entry, reduced]));
   const heading = <>
     {title && <Text accessibilityRole="header" style={typography.heading}>{title}</Text>}
+    {subtitle && <Text style={typography.bodyLight}>{subtitle}</Text>}
     <ErrorBanner />
   </>;
   return (
     <SafeAreaView style={styles.page} edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}>
-      <View style={[foundation.column, styles.headerWrap]}><FieldHeader back={back} profile={profile} /></View>
+      {(back || profile) && <View style={[foundation.column, styles.headerWrap]}><FieldHeader back={back} profile={profile} /></View>}
       <Animated.View style={[styles.page, { opacity: entry.interpolate({ inputRange: [0, 1], outputRange: [0.68, 1] }),
         transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [5, 0] }) }] }]}>
         {scroll ? (
@@ -125,7 +134,7 @@ export function openLocationSettings(servicesDisabled: boolean) {
 }
 
 export function ErrorBanner() {
-  const { error, t, dismissError } = useExploration();
+  const { error, t, dismissError } = useAtlasMessages();
   if (!error) return null;
   const permissions = error === 'foregroundDenied' || error === 'backgroundDenied' || error === 'gpsDisabled';
   return (
@@ -140,7 +149,7 @@ export function ErrorBanner() {
 }
 
 export function Startup() {
-  const { error, load, t } = useExploration();
+  const { error, load, t } = useAtlasMessages();
   return (
     <SafeAreaView style={styles.startup}>
       <FieldMark size={43} />
@@ -156,11 +165,12 @@ export function Startup() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.coal },
   headerWrap: { paddingHorizontal: space.gutter },
-  header: { minHeight: dimensions.header, flexDirection: 'row', alignItems: 'center', gap: space.md,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: palette.darkBorder },
+  header: { minHeight: dimensions.header, flexDirection: 'row', alignItems: 'center', gap: space.md },
   mapHeader: { paddingLeft: space.md, paddingRight: space.xs, backgroundColor: palette.coal, borderRadius: radius.panel,
     borderWidth: 1, borderColor: palette.darkBorder },
-  wordmark: { flex: 1, color: palette.gold, fontFamily: serif, fontSize: 17, fontWeight: '600' },
+  headerCopy: { flex: 1, paddingVertical: space.xs },
+  wordmark: { color: palette.gold, fontFamily: serif, fontSize: 17, fontWeight: '600' },
+  headerDetail: { ...typography.metadata, letterSpacing: 0 },
   mapWordmark: { color: palette.cream, fontSize: 21 },
   narrowWordmark: { fontSize: 17 },
   content: { paddingTop: space.lg },
@@ -172,6 +182,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: palette.rust, backgroundColor: palette.rust },
   compact: { paddingHorizontal: space.md },
   secondary: { backgroundColor: palette.panel, borderColor: palette.border },
+  quiet: { backgroundColor: 'transparent', borderColor: palette.darkBorder },
   pressed: { backgroundColor: palette.rustPressed },
   actionText: { color: palette.cream, fontSize: 14, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   secondaryText: { color: palette.ink },
