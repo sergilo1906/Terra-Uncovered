@@ -148,6 +148,14 @@ test('global search finds geometry, public references and personal markers witho
   expect(await passportLedger('simulation')).toEqual([]);
 });
 
+test('abandons a catalog search before opening national packages if the query is superseded', async () => {
+  const current = jest.fn().mockReturnValueOnce(true).mockReturnValue(false);
+  expect(await searchAtlas('Cork', 'simulation', current)).toEqual({
+    territories: [], places: [], markers: [], needsDetail: false,
+  });
+  expect(current).toHaveBeenCalledTimes(2);
+});
+
 test('passport deduplicates country presence and separates awards, capitals and landmarks', async () => {
   await write(async (db) => {
     await db.runAsync("INSERT INTO visited_places VALUES ('country','IRL','Ireland','Irlanda',?)", time);

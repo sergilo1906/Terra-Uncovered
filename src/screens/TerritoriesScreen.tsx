@@ -73,8 +73,8 @@ function TerritoryDirectory() {
     const timer = setTimeout(() => setStableTerm(term.trim()), 250);
     return () => clearTimeout(timer);
   }, [term]);
-  const load = useCallback(async () => {
-    if (stableTerm.length >= 2) return { rows: (await searchAtlas(stableTerm, scope)).territories, awards: [] };
+  const load = useCallback(async (current: () => boolean) => {
+    if (stableTerm.length >= 2) return { rows: (await searchAtlas(stableTerm, scope, current)).territories, awards: [] };
     const [fix, countries, awards] = await Promise.all([latestRecordedFix(scope), worldCountries(), recentAwards(scope)]);
     const found = fix && await locateTerritories(fix);
     const nearby = found ? [found.country, ...found.territories].filter((entry) => !!entry) : [];

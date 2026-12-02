@@ -31,6 +31,7 @@ import { eraseRecoveryFiles, exportLocalBackup, importLocalBackup, removeTempora
   type BackupSummary, type RequestBackupKey } from './localBackup';
 import { forgetBackupDevice, recordGeneratedBackup, runScheduledBackup } from './backupSchedule';
 import { eraseBetaMetrics, recordBeta, recordBetaGpsIssue } from './betaMetrics';
+import { queueProgressRefresh } from './progressRefresh';
 import { clearShareExports, pruneShareExports } from './shareExports';
 
 const emptyStats: ProgressStats = { cells: 0, area: 0, meters: 0, longest: 0, trips: 0,
@@ -72,15 +73,24 @@ function useExplorationState() {
   const tripId = trip?.id;
   const startedAt = trip?.startedAt;
 
-  const refresh = useCallback(async () => {
-    const id = ++refreshId.current;
-    const current = scopeRef.current;
-    const [progress, tracking] = await Promise.all([readExplorationProgress(current), current === 'real' ? gpsSnapshot() : undefined]);
-    // Una consulta antiga no ha de tapar una lectura nova o dades d'una altra base.
-    if (id !== refreshId.current || current !== scopeRef.current) return;
-    setProgress(progress);
-    setGps(tracking);
-  }, []);
+  const [enqueueRefresh] = useState(queueProgressRefresh);
+  const refresh = useCallback(() => {
+    refreshId.current++;
+    return enqueueRefresh(async () => {
+      const id = refreshId.current;
+      const current = scopeRef.current;
+      // Esperem que acabin totes dues connexions abans que la cua permeti la lectura següent.
+      const [progress, tracking] = await Promise.allSettled([
+        readExplorationProgress(current), current === 'real' ? gpsSnapshot() : undefined,
+      ]);
+      if (progress.status === 'rejected') throw progress.reason;
+      if (tracking.status === 'rejected') throw tracking.reason;
+      // Una consulta antiga no ha de tapar una lectura nova o dades d'una altra base.
+      if (id !== refreshId.current || current !== scopeRef.current) return;
+      setProgress(progress.value);
+      setGps(tracking.value);
+    });
+  }, [enqueueRefresh]);
 
   const updateFog = useCallback((strokes: SavedStroke[]) => {
     setFogUpdate((current) => ({ revision: current.revision + 1, strokes }));

@@ -7,7 +7,7 @@ import { backupDatabaseAsync, openDatabaseAsync, type SQLiteDatabase } from 'exp
 import { Platform } from 'react-native';
 import { backupApplicationId, backupVersion, validateBackup } from '../database/backupValidation';
 import { database, queueDatabaseUse } from '../database/database';
-import { LocalDataError, localDataFailure } from '../database/failures';
+import { directoryPickerCancelled, LocalDataError, localDataFailure } from '../database/failures';
 import { currentSchemaVersion, migrate } from '../database/schema';
 import { restoreSnapshot } from '../database/restore';
 import { decryptBackup, encryptedHeaderBytes, encryptedPayloadSize, encryptedSize, encryptBackup, hasEncryptedHeader,
@@ -292,7 +292,7 @@ async function restoreValidatedFile(folder: Directory, staged: File, confirm: (s
 async function pickAndroidFolder() {
   try { return await Directory.pickDirectoryAsync(); }
   catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ERR_PICKER_CANCELLED') return null;
+    if (directoryPickerCancelled(error)) return null;
     throw error;
   }
 }

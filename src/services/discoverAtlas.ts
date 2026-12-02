@@ -59,9 +59,10 @@ export async function discoverNearby(scope: ExplorationScope, fix?: Fix) {
   return { recommendations, region, nation, missing, near, regional, references };
 }
 
-export async function searchAtlas(value: string, scope: ExplorationScope) {
+export async function searchAtlas(value: string, scope: ExplorationScope, current = () => true) {
   const term = value.replace(/[\\%_]/g, '').trim();
-  if (term.length < 2) return { territories: [], places: [], markers: [], needsDetail: false };
+  const empty = { territories: [], places: [], markers: [], needsDetail: false };
+  if (term.length < 2 || !current()) return empty;
   const geoCodes = localCatalogs('geography');
   const placeCodes = localCatalogs('landmarks');
   const places = new Map<string, LandmarkRow>();
@@ -78,11 +79,13 @@ export async function searchAtlas(value: string, scope: ExplorationScope) {
   // Un grup petit de connexions evita obrir tots els paquets d'un viatger alhora.
   const catalogs = [...new Set([...geoCodes, ...placeCodes])];
   for (let offset = 0; offset < catalogs.length; offset += 3) {
+    if (!current()) return empty;
     await Promise.all(catalogs.slice(offset, offset + 3).map(async (code) => {
       if (geoCodes.includes(code)) add(entries, await searchTerritories(term, code));
-      if (placeCodes.includes(code)) add(places, await searchLandmarks(term, code));
+      if (current() && placeCodes.includes(code)) add(places, await searchLandmarks(term, code));
     }));
   }
+  if (!current()) return empty;
   const countries = await worldCountries();
   const normalized = term.toLocaleLowerCase();
   const exact = countries.find(({ en, es, country }) => [en, es, country].some((item) => item.toLocaleLowerCase() === normalized));

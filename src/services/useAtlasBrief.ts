@@ -28,6 +28,7 @@ export function useAtlasBrief(enabled: boolean, active: boolean, epoch: number, 
     async function openAtlas() {
       const now = Date.now();
       const start = Number(await getPreference(lastOpened));
+      if (!current) return;
       if (start > 0 && now - start >= minimumAway) {
         const value = await discoveriesAfter('real', start, now);
         if (!current) return;

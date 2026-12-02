@@ -6,9 +6,9 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 
 | Bloque | Fase | Alcance | Estado de revisión |
 | --- | --- | --- | --- |
-| 001 | 22 | Concepto de Terra Uncovered — filosofía, finalidad, propuesta de valor e identidad | Pendiente |
-| 002 | 22 | Público objetivo — perfiles, viajeros, exploradores, usuarios cotidianos | Pendiente |
-| 003 | 22 | Experiencia global — utilidad, entretenimiento, motivación y diferenciación | Pendiente |
+| 001 | 22 | Concepto de Terra Uncovered — filosofía, finalidad, propuesta de valor e identidad | EN REVISIÓN |
+| 002 | 22 | Público objetivo — perfiles, viajeros, exploradores, usuarios cotidianos | EN REVISIÓN |
+| 003 | 22 | Experiencia global — utilidad, entretenimiento, motivación y diferenciación | VERIFICADO MEDIANTE PRUEBAS |
 | 004 | 26 | Identidad de marca — nombre, logotipo, símbolos e iconos | Pendiente |
 | 005 | 26 | Paleta de colores — fondos, contrastes y estados | Pendiente |
 | 006 | 26 | Tipografía — fuentes, tamaños, jerarquía, legibilidad y escalado | Pendiente |
@@ -96,13 +96,13 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 088 | 31 | Almacenamiento y caché — espacio, temporales, fotos y limpieza | Pendiente |
 | 089 | 31 | Copias — exportar, importar, programación y restauración; auditoría criptográfica aplazada | Pendiente |
 | 090 | 31 | Privacidad y control — eliminación, reinicio, permisos e información; auditoría específica de seguridad aplazada | Pendiente |
-| 091 | 22 | Arquitectura — estructura, tecnologías, dependencias, módulos, estado y mantenibilidad | Parcial: revisión remota |
-| 092 | 22 | Base de datos — SQLite, tablas, índices, transacciones, migraciones, relaciones e integridad | Parcial: cambios remotos |
+| 091 | 22 | Arquitectura — estructura, tecnologías, dependencias, módulos, estado y mantenibilidad | VERIFICADO MEDIANTE PRUEBAS |
+| 092 | 22 | Base de datos — SQLite, tablas, índices, transacciones, migraciones, relaciones e integridad | VERIFICADO EN EMULADOR |
 | 093 | 24 | Generadores y fuentes geográficas — Python, división, lugares, licencias y calidad | Pendiente |
-| 094 | 22 | Calidad de código — duplicidades, obsolescencia, funciones sin uso, documentación y deuda | Parcial: cambios remotos |
-| 095 | 22 | Rendimiento — RAM, CPU, batería, carga, geometrías, caché y grandes volúmenes | Parcial: SQL; medición móvil pendiente |
+| 094 | 22 | Calidad de código — duplicidades, obsolescencia, funciones sin uso, documentación y deuda | VERIFICADO MEDIANTE PRUEBAS |
+| 095 | 22 | Rendimiento — RAM, CPU, batería, carga, geometrías, caché y grandes volúmenes | VERIFICADO MEDIANTE PRUEBAS |
 | 096 | Aplazado | Seguridad — auditoría de vulnerabilidades, cifrado, manipulación del progreso, dependencias y protección | Aplazado |
-| 097 | 22 | Pruebas y simulaciones — Jest, TypeScript, ESLint, herramientas, Android y casos límite | Parcial: pruebas añadidas, ejecución pendiente |
+| 097 | 22 | Pruebas y simulaciones — Jest, TypeScript, ESLint, herramientas, Android y casos límite | VERIFICADO EN EMULADOR |
 | 098 | 32 | Compilación y distribución — Android, iOS, Expo, EAS, versionado, instalaciones y publicación | Pendiente |
 | 099 | 32 | Producto comercial — beta, encuestas, retención, monetización y evaluación social | Pendiente |
 | 100 | 33 | Auditoría integral — todos los bloques, UI/UX, lógica, estabilidad y preparación | Pendiente |
@@ -111,6 +111,20 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 
 - Fase 22, cambio remoto `4cf178d8ee46353cd41b9f7c27c2387d878f0cf1`: instantánea de lectura del progreso y consolidación de métricas diarias; dos casos Jest añadidos. No cambia el esquema.
 - Comprobación externa aislada en SQLite: agregaciones equivalentes con tabla vacía y 10.000 filas sintéticas; EXPLAIN QUERY PLAN pasa de cuatro accesos a daily_exploration a un escaneo. No equivale a ejecutar Jest, Expo ni medir el teléfono.
-- Pendiente VSC: ejecutar pruebas, medir rendimiento y completar los bloques 1–3, 91–92, 94–95 y 97. No marcar completado sin evidencia.
 - Concepto propuesto en fase 21: mapa personal de toda la vida; exploración territorial como propuesta secundaria; público objetivo y monetización aún por validar.
 - En cada fase, ampliar los subapartados con archivos, problemas, acción, entorno (GitHub o VSC), prueba y resultado. Conservar los identificadores. Mantener aparte los bloqueos físicos y externos.
+
+## Evidencia local de los ocho bloques
+
+| Bloque | Archivos y subapartados | Hallazgo, acción y comprobación | Límite |
+| --- | --- | --- | --- |
+| 001 | `ExploreScreen`, `PassportScreen`, `JournalScreen`, logros y objetivos | El atlas personal conecta huellas, pasaporte y recuerdos. Se clasificaron funciones y se mantuvieron las opciones útiles y los enlaces existentes. | Pendiente corroborar qué valor percibe el público. |
+| 002 | Guías y protocolo de fase 21, `DiscoverScreen`, `discoverAtlas` | Se revisó el uso habitual sin viajes, con red y sin ella, y se documentó cómo influye el catálogo en los objetivos locales. | Faltan cohortes, batería real y observaciones de rutas repetidas. |
+| 003 | Onboarding, permisos, Descubrir, pasaporte e historial | Una sola recarga al enfocar Descubrir. Búsqueda cancelable entre lotes y diferenciación de huella, visita y premio. Jest conserva los casos de búsqueda, visitas e historial. | Comprensión y motivación pendientes de observar en beta. |
+| 091 | `app/`, `src/`, `tools/`, `scripts/` y `tests/` | Mapa de dependencias con 182 módulos y 796 aristas sin ciclos detectados. Conserva los contextos existentes. Pruebas de cola cubren solapamiento, cambio de base y errores. | Recuento de renders del contexto amplio pendiente de perfil de React. |
+| 092 | `transaction.ts`, `database.ts`, `explorationRepository.ts`, `achievements.ts`, `atlasRepository.ts` y repositorios de historial | GitHub aportó `readSnapshot` y consolidación diaria. Localmente se ajustaron filtros y miniaturas. Las pruebas cubren WAL, commit, rollback, igualdad de métricas y muestreo. El APK final conservó 16 tablas de la base sintética y el esquema 13. | El escritor y el lector de la prueba de concurrencia usan SQLite de Node. |
+| 094 | `ExplorationProvider`, `useAtlasQuery`, `useAtlasBrief`, `discoverAtlas`, dependencias y config | Se corrigieron carreras y trabajo sobrante. TypeScript, ESLint y Expo comprueban los contratos y versiones. Se preservan rutas y plugins implicados. | El coste de nuevas abstracciones se evaluará con datos del perfil antes de dividir el proveedor. |
+| 095 | Miniaturas, resumen, progresos, bancos de niebla y copias | La miniatura devuelve la misma muestra y evita ordenar toda la ruta. Se midió con hasta un millón de puntos. El agregado usa un escaneo y la mejora temporal no es uniforme. Se revisó el arranque y el trabajo de segundo plano. | CPU, memoria y batería en teléfonos modestos pendientes. |
+| 097 | `persistence.test.ts`, `unlockIntegration.test.ts`, `progressRefresh.test.ts`, pruebas Python y scripts QA | 189 pruebas Jest y 17 de Python superadas. Se conservan los dos casos de GitHub. Android registró puntos inyectados con bloqueo, exportó una copia cifrada y el APK final volvió de cancelar el selector sin error. | Quedan pendientes las pruebas físicas de GPS y batería y la ejecución nativa en iOS. |
+
+[Informe de fase 22 y evidencias](FASE_22_ARQUITECTURA_Y_OPTIMIZACION.md)

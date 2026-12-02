@@ -2,6 +2,7 @@
 // Prova SQLite amb fitxers temporals reals, incloses les migracions i la separació de la simulació.
 
 import { gridDisk, latLngToCell } from 'h3-js';
+import { directoryPickerCancelled } from '../src/database/failures';
 import { readCellsForTile, readStrokePages } from '../src/database/fogCells';
 import { simulatedRoute } from '../src/development/simulationRoute';
 import { H3_RESOLUTION } from '../src/exploration/config';
@@ -292,6 +293,17 @@ test('retains both countries and the earlier footprints after a simulated border
   expect(file.prepare('SELECT COUNT(*) AS count FROM route_points WHERE discovery_radius = 40').get()?.count)
     .toBe(result?.strokes.length);
   file.close();
+});
+
+test('samples the same ordered points and preserves GPS gaps in a long preview', async () => {
+  const trip = await createTrip('foreground', 'simulation');
+  const db = await database('simulation');
+  await db.runAsync(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<107)
+    INSERT INTO route_points(trip_id,timestamp,latitude,longitude,accuracy,segment)
+    SELECT ?,i,28,-15,5,CASE WHEN i<50 THEN 0 ELSE 1 END FROM seq`, trip);
+  expect((await atlas.listTripPreview(trip, 'simulation', 4)).map(({ timestamp, segment }) => [timestamp, segment]))
+    .toEqual([[1, 0], [28, 0], [55, 1], [82, 1], [107, 1]]);
+  expect(await atlas.listTripPreview(trip + 1, 'simulation')).toEqual([]);
 });
 
 test('finds persisted footprints across the antimeridian near the Mercator limit', async () => {
@@ -1055,6 +1067,12 @@ stressGps('benchmarks bounded GPS pages against one million queued observations'
   }
   console.log('GPS_BENCHMARK', JSON.stringify(results));
 }, 180_000);
+
+test('distinguishes Android directory picker cancellation from a backup write failure', () => {
+  expect(directoryPickerCancelled({ code: 'ERR_PICKER_CANCELLED' })).toBe(true);
+  expect(directoryPickerCancelled(new Error("Call to function 'FileSystem.pickDirectoryAsync' has been rejected.\n→ Caused by: The file picker was cancelled by the user"))).toBe(true);
+  expect(directoryPickerCancelled(new Error('Permission denied writing the backup'))).toBe(false);
+});
 
 test('preserves data on a real SQLite full-disk failure and refuses a future schema', async () => {
   const { openDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');

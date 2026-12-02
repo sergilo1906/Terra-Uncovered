@@ -22,18 +22,20 @@ export async function listTripRoute(id: number, scope: ExplorationScope) {
     SELECT timestamp, latitude, longitude, segment FROM route_points WHERE trip_id = ? ORDER BY timestamp`, id);
 }
 
-// La miniatura conserva els talls de senyal i només carrega una mostra del recorregut.
+// Comptem per la clau del viatge. Així SQLite pot numerar els punts sense reordenar tota la ruta.
+// La mostra conserva els segments i sempre inclou l'últim punt.
 export async function listTripPreview(id: number, scope: ExplorationScope, sampleSize = 48) {
   return (await database(scope)).getAllAsync<RoutePoint>(`
     WITH numbered AS (
       SELECT timestamp, latitude, longitude, segment,
-        ROW_NUMBER() OVER (ORDER BY timestamp) AS position,
-        COUNT(*) OVER () AS length
+        ROW_NUMBER() OVER (ORDER BY timestamp) AS position
       FROM route_points WHERE trip_id = ?
+    ), total AS (
+      SELECT COUNT(*) AS length FROM route_points WHERE trip_id = ?
     )
-    SELECT timestamp, latitude, longitude, segment FROM numbered
+    SELECT timestamp, latitude, longitude, segment FROM numbered CROSS JOIN total
     WHERE position = length OR (position - 1) % MAX(1, (length + ? - 1) / ?) = 0
-    ORDER BY timestamp`, id, sampleSize, sampleSize);
+    ORDER BY timestamp`, id, id, sampleSize, sampleSize);
 }
 
 export function updateTripEntry(id: number, title: string, notes: string, scope: ExplorationScope) {

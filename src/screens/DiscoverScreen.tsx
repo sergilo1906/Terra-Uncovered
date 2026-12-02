@@ -1,5 +1,5 @@
 // L'atles suggereix llocs acreditables i ofereix una cerca local que no inicia cap expedició.
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, TextInput, View } from 'react-native';
 import { atlasFields } from '../components/AtlasFields';
@@ -29,6 +29,7 @@ export function DiscoverScreen() {
   const placeWords = landmarkWords[lang];
   const territoryWords = unlockWords[lang];
   const router = useRouter();
+  const visible = useIsFocused() && appActive;
   const [term, setTerm] = useState('');
   const [stableTerm, setStableTerm] = useState('');
   const [located, setLocated] = useState<Fix>();
@@ -39,15 +40,14 @@ export function DiscoverScreen() {
     const current = fix && (scope === 'simulation' || Date.now() - fix.timestamp < 120_000) ? fix : undefined;
     return { ...(await discoverNearby(scope, current)), position: current };
   }, [located, scope]);
-  const suggestions = useAtlasQuery(`${scope}:${fogEpoch}:${appActive}`, load);
-  const recheck = suggestions.refresh;
-  useFocusEffect(useCallback(() => { recheck(); }, [recheck]));
+  const suggestions = useAtlasQuery(`${scope}:${fogEpoch}`, load, undefined, visible);
   useEffect(() => {
     const timer = setTimeout(() => setStableTerm(term.trim()), 250);
     return () => clearTimeout(timer);
   }, [term]);
-  const loadSearch = useCallback(() => stableTerm.length >= 2 ? searchAtlas(stableTerm, scope) : Promise.resolve(undefined), [stableTerm, scope]);
-  const search = useAtlasQuery(`${scope}:${fogEpoch}:${stableTerm}`, loadSearch);
+  const loadSearch = useCallback((current: () => boolean) => searchAtlas(stableTerm, scope, current), [stableTerm, scope]);
+  const search = useAtlasQuery(`${scope}:${fogEpoch}:${stableTerm}`, loadSearch, undefined,
+    visible && stableTerm.length >= 2 && stableTerm === term.trim());
   const searching = term.trim().length >= 2;
   const list = suggestions.data;
   const results = stableTerm === term.trim() ? search.data : undefined;

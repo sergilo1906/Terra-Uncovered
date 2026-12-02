@@ -12,9 +12,9 @@ export const progressQuery = `SELECT cells, area, meters, trips, longest,
   (SELECT COALESCE(MAX(meters), 0) FROM expedition_archive WHERE finished_day IS NOT NULL) AS completedLongest,
   daily.recordMeters, daily.durationMs
   FROM statistics CROSS JOIN (
-    SELECT COUNT(CASE WHEN observed = 1 THEN 1 END) AS days,
-      COUNT(DISTINCT CASE WHEN observed = 1 THEN
-        date(day, '-' || ((CAST(strftime('%w', day) AS INTEGER) + 6) % 7) || ' days') END) AS activeWeeks,
+    SELECT COUNT(*) FILTER (WHERE observed = 1) AS days,
+      COUNT(DISTINCT date(day, '-' || ((CAST(strftime('%w', day) AS INTEGER) + 6) % 7) || ' days'))
+        FILTER (WHERE observed = 1) AS activeWeeks,
       COALESCE(MAX(meters), 0) AS recordMeters,
       COALESCE(SUM(duration_ms), 0) AS durationMs
     FROM daily_exploration
