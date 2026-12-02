@@ -4,7 +4,7 @@ import * as TaskManager from 'expo-task-manager';
 import { markBackgroundTaskError } from '../src/database/explorationRepository';
 import { saveGpsIssue } from '../src/database/gpsInbox';
 import '../src/location/backgroundTask';
-import { physicalFixes, receivedFixes } from '../src/location/fixes';
+import { nativeMilliseconds, physicalFixes, receivedFixes } from '../src/location/fixes';
 import { sendGpsNotice } from '../src/location/gpsNotices';
 import { recordLocations } from '../src/location/recordings';
 import { startBackgroundTracking, trackingPermission, watchLocation } from '../src/location/tracking';
@@ -62,6 +62,16 @@ test('rejects invalid native timestamps before sorting or persistence', () => {
     .toMatchObject([{ timestamp: 0 }]);
 });
 
+test('normalizes the fractional epoch from iOS without accepting invalid timestamps', () => {
+  const timestamp = 1_798_000_000_000;
+  const point = { timestamp: timestamp + .75, coords: { latitude: 28, longitude: -15, accuracy: 5 } } as Location.LocationObject;
+  expect(receivedFixes([nativeMilliseconds(point, 'ios')], 'background', timestamp)).toMatchObject([{ timestamp }]);
+  expect(receivedFixes([nativeMilliseconds(point, 'android')], 'background', timestamp)).toEqual([]);
+  for (const invalid of [-.25, NaN, Infinity, Number.MAX_SAFE_INTEGER + 2]) {
+    expect(receivedFixes([nativeMilliseconds({ ...point, timestamp: invalid }, 'ios')], 'background', timestamp)).toEqual([]);
+  }
+});
+
 test('discards a high-altitude flight while keeping a similarly fast ground sample', () => {
   const ground = { latitude: 41, longitude: 2, altitude: 320, altitudeAccuracy: 15, accuracy: 5, speed: 82, heading: 5 };
   const now = 100_000;
@@ -76,6 +86,8 @@ test('orders delayed native batches, ignores duplicates and rejects orphaned old
   const fixes = [fix(80_000), fix(120_000), fix(140_000), fix(100_000), fix(100_000), fix(280_000)];
   expect(physicalFixes(fixes, 'background', now).map(({ timestamp }) => now - timestamp)).toEqual([140_000, 120_000, 100_000, 80_000]);
   expect(physicalFixes([fix(120_000)], 'background', now)).toEqual([]);
+  const poor = { ...fix(80_000), coords: { ...fix(80_000).coords, accuracy: 80 } };
+  expect(receivedFixes([fix(100_000), poor], 'background', now)).toMatchObject([{ accuracy: 80 }]);
   for (const power of ['high', 'balanced', 'saving'] as const) {
     expect(nativeCadence('background', power, 'resting').timeInterval).toBeLessThan(27_000);
   }
@@ -189,6 +201,32 @@ test('waits for sustained rest and fast motion and recovers from a GPS interrupt
 test('keeps the nominal driving cadence below the interpolation distance at motorway speeds', () => {
   const speed = 130 / 3.6;
   for (const profile of Object.values(trackingCadence)) expect(speed * profile.timeInterval / 1000).toBeLessThan(150);
+});
+
+test('keeps corroborated rest through scheduling jitter without carrying motion across a gap', () => {
+  const point = { latitude: 28, longitude: -15, accuracy: 4, speed: 0, timestamp: 1000 };
+  let state: MotionState = { mode: 'normal', last: point };
+  for (const time of [22_000, 45_000, 69_000]) state = observeMotion(state, { ...point, timestamp: time });
+  expect(state).toMatchObject({ mode: 'resting', activity: 'stationary', quietSince: 1000 });
+  expect(observeMotion(state, { ...point, timestamp: 91_000, longitude: -14.999, speed: 5 })).toMatchObject({ mode: 'normal' });
+  expect(observeMotion(state, { ...point, timestamp: 97_000 })).toMatchObject({ mode: 'normal' });
+  expect(travelEvidence({ mode: 'normal' }, { ...point, altitude: Infinity, altitudeAccuracy: 5, speed: Infinity }).flight).toBe(false);
+});
+
+test('accumulates evidence of slow walking without relying on native speed', () => {
+  const start = { latitude: 0, longitude: 0, accuracy: 5, speed: null, timestamp: 1000 };
+  let state: MotionState = { mode: 'resting', last: start, quietAnchor: start, quietSince: 1000 };
+  for (let i = 1; i <= 9; i++) state = observeMotion(state, { ...start, longitude: i * 2 / 111_195, timestamp: 1000 + i * 5_000 });
+  expect(state).toMatchObject({ mode: 'normal', activity: 'walking' });
+});
+
+test('does not interpret alternating GPS drift around a corroborated stationary anchor as walking', () => {
+  const origin = { latitude: 0, longitude: 0, accuracy: 8, speed: 0, timestamp: 1000 };
+  let state: MotionState = { mode: 'normal', last: origin };
+  for (let i = 1; i <= 30; i++) state = observeMotion(state, {
+    ...origin, longitude: (i % 2 ? 11 : -11) / 111_195, timestamp: 1000 + i * 3_000,
+  });
+  expect(state).toMatchObject({ mode: 'resting', activity: 'stationary', quietSince: 1000 });
 });
 
 test.each([[1.5, 'walking'], [5, 'cycling'], [17, 'vehicle'], [79, 'rail']] as const)(

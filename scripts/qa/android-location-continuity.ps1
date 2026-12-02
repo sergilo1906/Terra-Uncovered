@@ -58,10 +58,11 @@ try {
     Invoke-AuditAdb shell cmd location set-location-enabled true --user $labId
     Invoke-AuditAdb shell am start --user $labId -W -n "$AuditPackage/.MainActivity" | Out-Null
     Wait-AuditLabel 'Exploration map' | Out-Null
-    Tap-AuditLabel 'Profile and settings'
-    Wait-AuditLabel 'Battery saving' | Out-Null
-    Tap-AuditLabel 'Battery saving'
-    Invoke-AuditAdb shell input keyevent 4
+    Invoke-AuditAdb shell "am start --user $labId -W -a android.intent.action.VIEW -d 'terra-uncovered://settings?section=exploration' -n '$AuditPackage/.MainActivity'" | Out-Null
+    Wait-AuditLabel 'Battery saver' | Out-Null
+    Tap-AuditLabel 'Battery saver'
+    Invoke-AuditAdb shell "am start --user $labId -W -a android.intent.action.VIEW -d 'terra-uncovered://explore' -n '$AuditPackage/.MainActivity'" | Out-Null
+    Wait-AuditLabel 'Exploration map' | Out-Null
     Audit-Gps '2.295' '48.8566'
     Tap-AuditLabel 'Start expedition'
     Wait-AuditLabel 'Finish expedition' 12 | Out-Null

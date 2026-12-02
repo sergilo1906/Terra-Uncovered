@@ -151,6 +151,33 @@ test('animates only the newly opened strip and leaves exact replays unchanged', 
   expect(contains(collection(next.reveal), end.longitude, end.latitude)).toBe(true);
 });
 
+test.each([150, 350])('incremental fog agrees with rebuilding the same %i m route across tiles', async (meters) => {
+  const origin = { latitude: 78, longitude: 179.9997 };
+  const start = { ...first, to: origin };
+  const end = destination(origin, meters, Math.PI / 3);
+  const stroke = { ...first, timestamp: 2, from: origin, to: end };
+  const tiles = Array.from(new Map([origin, end].flatMap(({ latitude, longitude }) =>
+    tilesInBounds({ west: longitude, east: longitude, north: latitude, south: latitude }, 15))
+    .map((tile) => [tile.key, tile])).values());
+  const load = (strokes: SavedStroke[]) => ({ legacy: async () => ({ ids: [], overflow: false }),
+    async *strokes() { yield strokes; } });
+  for (const tile of tiles) {
+    const [base] = await readFogTiles(tile, load([start]), () => false, { splits: 1 }, new Set(), new Map());
+    const [rebuilt] = await readFogTiles(tile, load([start, stroke]), () => false, { splits: 1 }, new Set(), new Map());
+    const incremental = extendFogTile(base, [stroke], false);
+    expect(incremental.reveal).toEqual([]);
+    expect(containsTerrainSamples(incremental, rebuilt)).toBe(true);
+  }
+
+  function containsTerrainSamples(a: Parameters<typeof extendFogTile>[0], b: Parameters<typeof extendFogTile>[0]) {
+    const old = composePhysicalFog([a]).fog, fresh = composePhysicalFog([b]).fog;
+    for (const point of [origin, end, ...[0, 60, 120, 180, 240, 300].map((angle) => destination(end, 50, angle * Math.PI / 180))]) {
+      if (contains(old, point.longitude, point.latitude) !== contains(fresh, point.longitude, point.latitude)) return false;
+    }
+    return true;
+  }
+});
+
 test('bounds the viewport and does not turn an over-budget tile into a sampled mosaic', async () => {
   expect(fogPlan(worldBounds, 20)).toHaveLength(16);
   const [tile] = tilesInBounds({ south: 84.9, north: 85.1, west: 179, east: 179.1 }, 5);

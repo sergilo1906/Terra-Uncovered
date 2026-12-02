@@ -1,8 +1,9 @@
-# Prova la fase 15 amb GPS fictici en un perfil d'emulador separat. No toca el perfil de propietari.
+# Prova el GPS automàtic en un perfil d'emulador separat. No toca el perfil de propietari.
 param(
     [Parameter(Mandatory)][string]$Apk,
     [Parameter(Mandatory)][string]$Output,
-    [string]$Serial = 'emulator-5558'
+    [string]$Serial = 'emulator-5558',
+    [switch]$SkipNotices
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'android-ui.ps1') -AuditSerial $Serial -Standalone
@@ -60,24 +61,30 @@ try {
     Wait-AuditLabel 'Exploration map' 24 | Out-Null
     $report.after = Counts
     $report.schemaAfter = Query 'PRAGMA user_version;'
-    Assert-Audit ($report.schemaAfter -eq '11' -and $report.before -eq $report.after) 'La migració conserva el progrés de la fase 14.'
+    Assert-Audit ($report.schemaAfter -eq '13' -and $report.before -eq $report.after) 'L actualització conserva el progrés i l esquema 13.'
 
-    OpenQA 'settings?gps=1'
-    Wait-AuditLabel 'Profile and settings|Language' 15 | Out-Null
-    $notice = ScrollTo 'Local discovery notices' -OnlySwitch
-    if ($notice.GetAttribute('checked') -ne 'true') {
-        Invoke-AuditNode $notice
-        Start-Sleep -Seconds 2
-        $accept = (Get-AuditUi).SelectSingleNode('//*[@resource-id="com.android.permissioncontroller:id/permission_allow_button"]')
-        if ($accept) { Invoke-AuditNode $accept }
+    if (!$SkipNotices) {
+        OpenQA 'settings?gps=1'
+        Wait-AuditLabel 'Automatic exploration' 15 | Out-Null
+        $notice = ScrollTo 'Local discovery notices' -OnlySwitch
+        if ($notice.GetAttribute('checked') -ne 'true') {
+            Invoke-AuditNode $notice
+            Start-Sleep -Seconds 2
+            $accept = (Get-AuditUi).SelectSingleNode('//*[@resource-id="com.android.permissioncontroller:id/permission_allow_button"]')
+            if ($accept) { Invoke-AuditNode $accept }
+        }
     }
-    $report.noticeConfigured = (Query 'SELECT count(*) FROM preferences WHERE key=char(108,111,99,97,108,71,112,115,78,111,116,105,99,101,115,83,105,110,99,101) AND CAST(value AS INTEGER)>0;') -eq '1'
-    for ($i=0;$i -lt 4;$i++) { Audit-Swipe 520 1050 520 1920 }
+    $report.noticeTested = !$SkipNotices
+    OpenQA 'settings?section=exploration'
+    Wait-AuditLabel 'Automatic exploration' 15 | Out-Null
     $auto = ScrollTo 'Automatic exploration' -OnlySwitch
     Assert-Audit ($auto.GetAttribute('checked') -ne 'true') 'La captura automàtica necessita l’activació explícita.'
     Invoke-AuditAdb shell cmd connectivity airplane-mode enable | Out-Null
     Invoke-AuditAdb shell svc wifi disable
     Invoke-AuditAdb shell svc data disable
+    # L'AVD pot conservar una coordenada d'una prova anterior en un altre continent.
+    Audit-Gps '-8.5008' '51.89898'
+    Start-Sleep -Seconds 3
     $started = $true
     Invoke-AuditNode $auto
     Start-Sleep -Seconds 3
@@ -105,7 +112,7 @@ try {
     $report.inbox = Query 'SELECT pending FROM gps_runtime WHERE id=1;'
     Assert-Audit ($report.visit -eq '1') 'La permanència al lloc es confirma amb el telèfon bloquejat i sense xarxa.'
     Assert-Audit ($report.award -eq 'adventurer') 'El premi de Cork es desa amb la pantalla apagada.'
-    if ($report.noticeConfigured) { Assert-Audit ([int]$report.noticeEvents -ge 1) 'El motor agrupa i marca l’avís local.' }
+    if ($report.noticeTested -and $report.noticeConfigured) { Assert-Audit ([int]$report.noticeEvents -ge 1) 'El motor agrupa i marca l’avís local.' }
 
     WakeQA
     OpenQA 'explore'
@@ -118,7 +125,7 @@ try {
     Assert-Audit ($report.paused -eq '1') 'La pausa queda desada.'
     Invoke-AuditAdb shell am force-stop --user $user $AuditPackage
     OpenQA 'settings?gps=1'
-    Wait-AuditLabel 'Profile and settings|Language' 16 | Out-Null
+    Wait-AuditLabel 'Automatic exploration' 16 | Out-Null
     ScrollTo 'Resume tracking' | Out-Null
     Save-AuditScreen (Join-Path $Output 'paused-after-restart.png')
     $report.afterRestart = Query 'SELECT paused FROM gps_runtime WHERE id=1;'

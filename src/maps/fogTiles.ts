@@ -23,14 +23,14 @@ function mask(region: SpatialTile, terrain: MultiPolygon, reveal: FogTile['revea
 }
 
 // Amb la memòria cau al dia només unim els últims passos amb la geometria ja calculada.
-export function extendFogTile(tile: FogTile, strokes: SavedStroke[]): FogTile {
+export function extendFogTile(tile: FogTile, strokes: SavedStroke[], animate = true): FogTile {
   const addition = snapTerrain(discoveredTerrain(tile.region.bounds, [], strokes));
   if (!addition.length) return tile.reveal.length ? { ...tile, reveal: [] } : tile;
   const previous = tile.terrain;
   const newlyOpen = previous.length ? difference(addition, previous) : addition;
   if (!newlyOpen.length) return tile.reveal.length ? { ...tile, reveal: [] } : tile;
   const terrain = previous.length ? snapTerrain(union(previous, addition)) : addition;
-  return mask(tile.region, terrain, featuresFor(newlyOpen), tile.cost + strokes.length * 10);
+  return mask(tile.region, terrain, animate ? featuresFor(newlyOpen) : [], tile.cost + strokes.length * 10);
 }
 
 function mergeTerrain(terrain: MultiPolygon, addition: MultiPolygon) {

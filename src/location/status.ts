@@ -21,7 +21,8 @@ export function trackingState(gps: Snapshot, desired: boolean, paused: boolean, 
 
 export function useTrackingState(gps: Snapshot, desired: boolean, paused: boolean, visible: boolean) {
   const [clock, setClock] = useState(() => Date.now());
-  const last = gps?.last_valid ?? gps?.last_received ?? gps?.enabled_at;
+  // Una mostra imprecisa posterior també té la seva pròpia caducitat.
+  const last = Math.max(gps?.last_valid ?? 0, gps?.last_received ?? 0, gps?.enabled_at ?? 0);
   useEffect(() => {
     if (!visible || !desired || paused || !last) return;
     const timer = setTimeout(() => setClock(Date.now()), Math.max(0, last + 65_100 - Date.now()));

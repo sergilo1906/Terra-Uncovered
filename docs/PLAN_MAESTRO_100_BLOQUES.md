@@ -41,16 +41,16 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 033 | 25 | Pantalla completa — entrada, salida, adaptación y controles | Pendiente |
 | 034 | 25 | Panel inferior — estado, superficie, acciones, expansión y resumen | Pendiente |
 | 035 | 25 | Marcadores — creación, edición, categorías, búsqueda, eliminación y persistencia | Pendiente |
-| 036 | 23 | Sistema de niebla — generación, apariencia, opacidad y zonas desconocidas | Pendiente |
-| 037 | 23 | Revelación — física, premios, bordes y actualización | Pendiente |
-| 038 | 23 | H3 — celdas, resoluciones, geometrías, superficies y agrupaciones | Pendiente |
-| 039 | 23 | Radio de exploración — 40 m, cobertura, precisión y contabilización | Pendiente |
-| 040 | 23 | Motor matemático — distancias, coordenadas, interpolación, rumbo, polos y antimeridiano | Pendiente |
-| 041 | 23 | Validación GPS — precisión, velocidad, altitud, ruido y posiciones inválidas | Parcial: deduplicación y fechas corregidas; pruebas pendientes |
-| 042 | 23 | Reconstrucción — continuidad, interpolación, puntos intermedios y pérdida de señal | Pendiente |
-| 043 | 23 | Exploración automática — inicio, perfiles, inactividad y recuperación | Pendiente |
-| 044 | 23 | Segundo plano — permisos, pantalla bloqueada, batería y restricciones | Pendiente |
-| 045 | 23 | Procesamiento persistente — cola, transacciones, errores, recuperación y pendientes | Pendiente |
+| 036 | 23 | Sistema de niebla — generación, apariencia, opacidad y zonas desconocidas | VERIFICADO MEDIANTE PRUEBAS |
+| 037 | 23 | Revelación — física, premios, bordes y actualización | VERIFICADO MEDIANTE PRUEBAS |
+| 038 | 23 | H3 — celdas, resoluciones, geometrías, superficies y agrupaciones | VERIFICADO MEDIANTE PRUEBAS |
+| 039 | 23 | Radio de exploración — 40 m, cobertura, precisión y contabilización | VERIFICADO MEDIANTE PRUEBAS |
+| 040 | 23 | Motor matemático — distancias, coordenadas, interpolación, rumbo, polos y antimeridiano | VERIFICADO MEDIANTE PRUEBAS |
+| 041 | 23 | Validación GPS — precisión, velocidad, altitud, ruido y posiciones inválidas | VERIFICADO MEDIANTE PRUEBAS |
+| 042 | 23 | Reconstrucción — continuidad, interpolación, puntos intermedios y pérdida de señal | VERIFICADO MEDIANTE PRUEBAS |
+| 043 | 23 | Exploración automática — inicio, perfiles, inactividad y recuperación | VERIFICADO MEDIANTE PRUEBAS |
+| 044 | 23 | Segundo plano — permisos, pantalla bloqueada, batería y restricciones | VERIFICADO MEDIANTE PRUEBAS |
+| 045 | 23 | Procesamiento persistente — cola, transacciones, errores, recuperación y pendientes | VERIFICADO MEDIANTE PRUEBAS |
 | 046 | 24 | Jerarquía geográfica — continentes, países, regiones, provincias, municipios y localidades | Pendiente |
 | 047 | 24 | División escalable — superficie, número de zonas y equilibrio | Pendiente |
 | 048 | 24 | Modelo territorial — IDs, nombres, áreas, coordenadas, fuentes y relaciones | Pendiente |
@@ -130,3 +130,20 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 097 | `persistence.test.ts`, `unlockIntegration.test.ts`, `progressRefresh.test.ts`, pruebas Python y scripts QA | 189 pruebas Jest y 17 de Python superadas. Se conservan los dos casos de GitHub. Android registró puntos inyectados con bloqueo, exportó una copia cifrada y el APK final volvió de cancelar el selector sin error. | Quedan pendientes las pruebas físicas de GPS y batería y la ejecución nativa en iOS. |
 
 [Informe de fase 22 y evidencias](FASE_22_ARQUITECTURA_Y_OPTIMIZACION.md)
+
+## Evidencia local de los diez bloques GPS y niebla
+
+| Bloque | Archivos y subapartados | Cambio y prueba | Límite |
+| --- | --- | --- | --- |
+| 036 | `useFog.ts`, `fogTiles.ts`, `FogLayers.tsx` | La revisión se confirma al publicar. La máscara sigue siendo opaca y la carga visual se suspende fuera de la vista. Se inspeccionó la huella a escala de calle en Android. | Fluidez y transiciones en teléfonos físicos pendientes. |
+| 037 | `ExplorationMap.tsx`, geometría territorial y pruebas de desbloqueo | Cálculo incremental por subtesela y límite para el fundido. Las pruebas conservan la separación de huellas y premios. | Prueba física de aspecto y recorrido pendiente. |
+| 038 | `footprint.ts`, `cellVisits.ts`, pruebas de cobertura | FIFO y LRU dieron los mismos aciertos y expulsiones con entradas iguales. Se midieron las operaciones individuales en Node. Se mantienen H3 13, legado 11 y el límite 1.024. | Tiempos y memoria retenida de Hermes pendientes. |
+| 039 | `config.ts`, `engine.ts`, `fogCells.ts` | Se mantienen 40 m. Se comparó el disco y las áreas H3 en siete centros con cobertura de 79,6–85,7 % del disco ideal. | La superficie contada depende de posición y forma recorrida. |
+| 040 | `sphere.ts`, `geo.ts`, `exploration.test.ts` | Distancias de 0 a 350 m verificadas cerca de polos y antimeridiano. PROJ y WGS84 dieron hasta 0,2233 m de diferencia para 40 m en la muestra. | Proyección y error GPS siguen siendo independientes. |
+| 041 | `fixes.ts`, `trackingPolicy.ts`, `tracking.test.ts` | GitHub corrigió duplicados del lote y fechas. Se añadió el adaptador de iOS, reposo con retraso moderado, deriva lenta anclada y revisión de vuelos. | Inferencia de actividad y pruebas de vuelo físico pendientes. |
+| 042 | `engine.ts`, `territory.ts`, diario y exportación | Se conservan límites de interpolación. Hay regresiones de huecos entre tramos, ruido y cobertura incremental a 150 y 350 m. | La recta geodésica entre dos muestras no revela su trazado exacto. |
+| 043 | `gpsInbox.ts`, `captureService.ts`, `landmarkVisits.ts` | Espera movimiento corroborado y evita crear viajes en reposo desde el primer punto. Continúa la evidencia de permanencia sin prolongar el viaje. En Android emulado esperó en reposo y abrió la expedición offline con pantalla apagada. | Salidas lentas y consumo cotidiano en teléfonos. |
+| 044 | `backgroundTask.ts`, `tracking.ts`, `status.ts`, configuración nativa | Se conserva un controlador y los perfiles y se ajustó la caducidad del estado. Se comprobaron ocho casos en emulador Android y se exportó Hermes para iOS. | Batería y continuidad en teléfonos pendientes. |
+| 045 | Cola GPS y pruebas SQLite | Duplicados pendientes, cursor irreversible, aislamiento real/simulación y ensayo con un millón de entradas. | Medición de escritura y memoria en móvil pendiente. |
+
+[Informe de fase 23, bancos de pruebas y protocolo físico](FASE_23_GPS_NIEBLA_Y_EXPLORACION.md)

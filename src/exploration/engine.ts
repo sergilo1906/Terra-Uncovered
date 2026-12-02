@@ -17,7 +17,7 @@ export function exploreFix(
   anchor: Fix | null, fix: Fix, previous = anchor, maxSignalGapMs = MAX_SIGNAL_GAP_MS, radius = EXPLORATION_RADIUS_METERS,
 ): Discovery | null {
   if (
-    !Number.isFinite(fix.timestamp) || fix.timestamp < 0 ||
+    !Number.isSafeInteger(fix.timestamp) || fix.timestamp < 0 ||
     !Number.isFinite(fix.latitude) || Math.abs(fix.latitude) > 90 ||
     !Number.isFinite(fix.longitude) || Math.abs(fix.longitude) > 180 ||
     fix.accuracy === null || !Number.isFinite(fix.accuracy) ||
@@ -41,7 +41,9 @@ export function exploreFix(
     Math.min(previous.accuracy ?? 0, fix.accuracy)) return null;
 
   const distance = anchor ? distanceMeters(anchor, fix) : 0;
-  const minMovement = Math.max(6, Math.max(anchor?.accuracy ?? 0, fix.accuracy) / 2);
+  // Si el sensor també indica repòs, un desplaçament dins dels dos marges continua sent soroll.
+  const stationaryMargin = nativeSpeed >= 0 && nativeSpeed <= 0.2 ? (anchor?.accuracy ?? 0) + fix.accuracy : 0;
+  const minMovement = Math.max(6, Math.max(anchor?.accuracy ?? 0, fix.accuracy) / 2, stationaryMargin);
   if (anchor && continuous && distance < minMovement) return { cells: [], footprint: null, meters: 0, stroke: null };
 
   // La precisió condiciona si podem unir els punts, però el radi sempre és el mateix.

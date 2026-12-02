@@ -1,7 +1,8 @@
 // Demana permisos i configura el GPS segons el perfil triat i l'estat de l'aplicació.
 import * as Location from 'expo-location';
+import { Platform } from 'react-native';
 import type { Fix, GpsPower, TrackingProfile } from '../types/exploration';
-import { isFreshNativeFix } from './fixes';
+import { isFreshNativeFix, nativeMilliseconds } from './fixes';
 import { nativeCadence, type MotionState, trackingCadence } from './trackingPolicy';
 
 const baseOptions = { accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false };
@@ -57,14 +58,16 @@ export async function locateForMap(): Promise<{ fix: Fix } | { issue: 'gpsDisabl
   const issue = await trackingPermission('foreground', async () => true);
   if (issue === 'gpsDisabled' || issue === 'foregroundDenied') return { issue };
 
-  const known = await Location.getLastKnownPositionAsync({ maxAge: 30_000, requiredAccuracy: 50 });
+  const last = await Location.getLastKnownPositionAsync({ maxAge: 30_000, requiredAccuracy: 50 });
+  const known = last && nativeMilliseconds(last, Platform.OS);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const recording = visibleSubscription || await isBackgroundTrackingRegistered();
-    const location = (known && isFreshNativeFix(known, Date.now(), 30_000) ? known : null) ?? (recording ? null : await Promise.race([
+    const reading = (known && isFreshNativeFix(known, Date.now(), 30_000) ? known : null) ?? (recording ? null : await Promise.race([
       Location.getCurrentPositionAsync(baseOptions),
       new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 12_000); }),
     ]));
+    const location = reading && nativeMilliseconds(reading, Platform.OS);
     if (!location || !isFreshNativeFix(location, Date.now(), 30_000)) return { issue: 'noPosition' };
     const { coords, timestamp } = location;
     return { fix: { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, timestamp } };

@@ -16,14 +16,14 @@ import { WorldLabels } from './WorldLabels';
 import { discoveryBounds } from './viewport';
 
 export function JourneyMap({ points }: { points: RoutePoint[] }) {
-  const { t, lang, scope, fogEpoch, fogUpdate, localAtlasOnly } = useExploration();
+  const { t, lang, scope, fogEpoch, fogUpdate, localAtlasOnly, appActive } = useExploration();
   const { local, setFailed } = useAtlasMode(localAtlasOnly);
   const style = useMemo(() => makeAtlasStyle(lang), [lang]);
   const localStyle = useMemo(() => makeLocalAtlasStyle(), []);
   const route = useMemo(() => journeyGeometry(points), [points]);
   const [viewport, setViewport] = useState<{ bounds: Bounds; zoom: number }>({ bounds: worldBounds, zoom: 0 });
   // La línia del diari ve dels punts desats i la boira es llegeix del territori permanent.
-  const { fog, edge } = useFog(viewport.bounds, viewport.zoom, scope, fogEpoch, fogUpdate);
+  const { fog, edge } = useFog(viewport.bounds, viewport.zoom, scope, fogEpoch, fogUpdate, undefined, appActive);
   return (
     <View style={styles.container}>
       <Map key={`${local}:${lang}`} style={StyleSheet.absoluteFill} androidView="texture"

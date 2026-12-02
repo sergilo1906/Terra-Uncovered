@@ -1,6 +1,6 @@
 // Converteix les posicions natives en registres interns i avisa la interfície quan s'han desat.
 import type { LocationObject } from 'expo-location';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { processGpsPage, queueGpsFixes } from '../database/gpsInbox';
 import { resolveNewTerritories } from '../database/territoryQueue';
 import { resolveLandmarkSamples } from '../database/landmarkVisits';
@@ -8,7 +8,7 @@ import { processUnlocks } from '../database/unlocks';
 import type { SavedStroke } from '../exploration/territory';
 import type { ExplorationScope, TrackingMode } from '../types/exploration';
 import { type BetaObservation, canRecordBeta, recordBeta, recordBetaBatch } from '../services/betaMetrics';
-import { receivedFixes } from './fixes';
+import { nativeMilliseconds, receivedFixes } from './fixes';
 import { sendGpsNotice } from './gpsNotices';
 
 const listeners = new Set<(strokes: SavedStroke[], journalChanged: boolean) => void>();
@@ -26,7 +26,8 @@ export function notifyRecordings(strokes: SavedStroke[] = [], journalChanged = f
 export async function recordLocations(locations: LocationObject[], mode: TrackingMode, tripId?: number) {
   const receivedAt = Date.now();
   const inBackground = mode === 'background' && AppState.currentState === 'background';
-  const fixes = receivedFixes(locations, mode, receivedAt);
+  const fixes = receivedFixes(Platform.OS === 'ios' ? locations.map((fix) => nativeMilliseconds(fix, Platform.OS)) : locations,
+    mode, receivedAt);
   if (!fixes.length) {
     await recordBeta({ received: locations.length }, receivedAt);
     return;

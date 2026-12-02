@@ -485,7 +485,7 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
         <Camera ref={camera} initialViewState={viewState} minZoom={minZoom} maxZoom={maxZoom} />
         <Images images={mapImages} />
         <FogLayers fog={territorial.fog} tint={territorial.tint} reward={territorial.area} edge={edge}
-          reveal={historical || !filters.physical ? undefined : physical.reveal} anchor={anchor} animations={effects && !traveling}
+          reveal={historical || !filters.physical ? undefined : physical.reveal} anchor={anchor} animations={trackingView && effects && !traveling}
           celebration={traveling ? undefined : territorial.celebration} national={latestAward?.kind === 'country'} />
         {filters.physical && <ExplorationOverview bounds={settled.bounds} zoom={viewState.zoom} scope={scope} epoch={fogEpoch}
           revision={fogUpdate.revision} before={before} since={since} active={trackingView} fallback={visible.zoom >= 10.5 && !physical.loaded} />}

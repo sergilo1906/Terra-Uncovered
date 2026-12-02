@@ -52,7 +52,7 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
       const budget = { splits: 28 };
       const footsteps = update.strokes;
       const touches = (bounds: Bounds) => footsteps.some((stroke) => strokeTouchesTile(bounds, stroke));
-      const canAnimate = active.rendered >= 0 && active.rendered !== update.revision;
+      const canAnimate = active.rendered >= 0 && active.rendered !== update.revision && footsteps.length <= 48;
       const recent = new Set(canAnimate ? update.strokes.map(strokeKey) : []);
       for (const tile of tiles) {
         const cacheKey = tile.key;
@@ -66,10 +66,11 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
         else if (incremental) {
           loaded = [];
           for (const item of cached.tiles) {
-            if (touches(item.region.bounds)) {
+            const relevant = footsteps.filter((stroke) => strokeTouchesTile(item.region.bounds, stroke));
+            if (relevant.length) {
               await yieldGeometry();
               if (stale) return;
-              loaded.push(extendFogTile(item, update.strokes));
+              loaded.push(extendFogTile(item, relevant, canAnimate));
             } else loaded.push(item);
           }
         } else loaded = await readFogTiles(tile, {
@@ -93,12 +94,15 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
       }
       if (stale) return;
       const hadSnapshot = active.rendered >= 0;
-      active.rendered = update.revision;
       if (hadSnapshot && active.region === plan.key && !active.failed && !faded.length && ready.length === active.visible.length &&
-        ready.every((tile, index) => tile === active.visible[index])) return;
+        ready.every((tile, index) => tile === active.visible[index])) {
+        active.rendered = update.revision;
+        return;
+      }
       await yieldGeometry();
       if (stale) return;
       const mask = __DEV__ && scope === 'simulation' && debugBlocks ? composeBlockFog(ready) : composePhysicalFog(ready);
+      active.rendered = update.revision;
       active.region = plan.key;
       active.visible = ready;
       active.failed = false;

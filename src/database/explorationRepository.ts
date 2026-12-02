@@ -14,6 +14,13 @@ import { database, withFreshDatabase, write } from './database';
 import { PlaceVisits } from './visits';
 import { readSnapshot } from './transaction';
 
+export function saveLandmarkObservation(db: SQLiteDatabase, tripId: number, session: number, fix: Fix) {
+  const finite = (value: number | null | undefined) => Number.isFinite(value) ? value ?? null : null;
+  return db.runAsync(`INSERT OR IGNORE INTO poi_evidence VALUES (?,?,?,?,?,?,?,?,?,NULL)`,
+    tripId, fix.timestamp, session, fix.latitude, fix.longitude, fix.accuracy,
+    finite(fix.speed), finite(fix.altitude), finite(fix.altitudeAccuracy));
+}
+
 export const tripColumns = `id, title, started_at AS startedAt, ended_at AS endedAt, automatic,
   mode, profile, paused_at AS pausedAt, recording_since AS recordingSince, task_error_at AS taskErrorAt,
   meters, new_cells AS newCells, new_area AS newArea, area_cells AS areaCells, duration_ms AS durationMs, notes`;
@@ -215,10 +222,7 @@ export async function applyFixes(
       if (!discovery) continue;
       // Les visites necessiten mostres encara que l'usuari estigui quiet i no afegeixi cap punt de ruta.
       if (observePlaces && fix.timestamp - (landmarkSampledAt ?? -Infinity) >= placeSampling.intervalMs) {
-        const finite = (value: number | null | undefined) => Number.isFinite(value) ? value ?? null : null;
-        await db.runAsync(`INSERT OR IGNORE INTO poi_evidence VALUES (?,?,?,?,?,?,?,?,?,NULL)`,
-          trip.id, fix.timestamp, trip.recordingSince, fix.latitude, fix.longitude, fix.accuracy,
-          finite(fix.speed), finite(fix.altitude), finite(fix.altitudeAccuracy));
+        await saveLandmarkObservation(db, trip.id, trip.recordingSince, fix);
         landmarkSampledAt = fix.timestamp;
         queuedPlaces = true;
       }

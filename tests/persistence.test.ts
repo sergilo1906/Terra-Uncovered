@@ -923,11 +923,21 @@ test('auto capture starts on evidence, closes after prolonged rest and resumes w
     await setAutomaticCapture(true, 'simulation');
     const start = (await gpsSnapshot('simulation')).enabled_at + 10;
     expect(await activeTrip('simulation')).toBeNull();
-    const samples = Array.from({ length: expeditionIdleMs / 10_000 + 2 }, (_, index) => ({ ...position, timestamp: start + index * 10_000, speed: 0 }));
+    const walking = [0, 1, 2].map((index) => ({ ...position, latitude: position.latitude + (index - 3) * .00012,
+      timestamp: start + index * 10_000, speed: 1.4 }));
+    const samples = [...walking, ...Array.from({ length: expeditionIdleMs / 10_000 + 4 },
+      (_, index) => ({ ...position, timestamp: start + (index + 3) * 10_000, speed: 0 }))];
     await queueGpsFixes(samples, 'background', samples.at(-1)!.timestamp, undefined, 'simulation');
     while ((await processGpsPage('simulation'))?.more) { /* El mateix codi que recupera cada pàgina després de reobrir. */ }
     expect(await activeTrip('simulation')).toBeNull();
-    expect((await readJournalPage('simulation', '')).trips).toHaveLength(1);
+    const { trips } = await readJournalPage('simulation', '');
+    expect(trips).toHaveLength(1);
+    const db = await database('simulation');
+    const afterClose = await db.getFirstAsync<{ count: number }>('SELECT count(*) AS count FROM poi_evidence WHERE trip_id=? AND timestamp>?',
+      trips[0].id, trips[0].endedAt);
+    expect(afterClose?.count).toBeGreaterThan(0);
+    expect(await db.getFirstAsync('SELECT count(*) AS count FROM route_points WHERE trip_id=? AND timestamp>?',
+      trips[0].id, trips[0].endedAt)).toEqual({ count: 0 });
     const last = samples.at(-1)!;
     const departure = { ...last, longitude: last.longitude + .0002, speed: 1.4, timestamp: last.timestamp + 8_000 };
     await queueGpsFixes([departure], 'background', departure.timestamp, undefined, 'simulation');
@@ -953,8 +963,9 @@ test('finishing a diary entry keeps automatic capture active and lets the queue 
   const { spatialKey } = require('../src/utils/spatialTiles') as typeof import('../src/utils/spatialTiles');
   const scope = 'simulation';
   await setAutomaticCapture(true, scope);
-  const start = (await gpsSnapshot(scope)).enabled_at + 10;
-  await queueGpsFixes([{ ...position, timestamp: start }], 'background', start, undefined, scope);
+  const manual = await createTrip('background', scope);
+  const start = (await activeTrip(scope))!.startedAt + 10;
+  await queueGpsFixes([{ ...position, timestamp: start }], 'background', start, manual, scope);
   await processGpsPage(scope);
   const trip = (await activeTrip(scope))!;
   const last = { ...position, timestamp: start + 5_000 };
@@ -992,13 +1003,48 @@ test('automatically records a simulated half-hour walk without loading the histo
     await queueGpsFixes(walk, 'background', walk.at(-1)!.timestamp, undefined, 'simulation');
     while ((await processGpsPage('simulation'))?.more) { /* Pàgines petites, també en tornar d'una interrupció. */ }
     const entry = await activeTrip('simulation');
-    expect(entry).toMatchObject({ automatic: 1, durationMs: 1_800_000, startedAt: start });
+    expect(entry).toMatchObject({ automatic: 1, durationMs: 1_790_000, startedAt: start + 10_000 });
     expect(entry?.meters).toBeGreaterThan(2_300);
     expect(entry?.meters).toBeLessThan(2_400);
     expect(entry?.newCells).toBeGreaterThan(0);
     expect((await gpsSnapshot('simulation')).pending).toBe(0);
   } finally { await setAutomaticCapture(false, 'simulation'); }
 }, 60_000);
+
+test.each([5, 30, 120, 480])('standing still for %i minutes cannot start an automatic expedition', async (minutes) => {
+  const { gpsSnapshot, processGpsPage, queueGpsFixes, setAutomaticCapture } =
+    require('../src/database/gpsInbox') as typeof import('../src/database/gpsInbox');
+  const scope = 'simulation';
+  await setAutomaticCapture(true, scope);
+  const start = (await gpsSnapshot(scope)).enabled_at + 1;
+  const fixes = Array.from({ length: Math.floor(minutes * 60_000 / 21_000) + 1 }, (_, index) => ({
+    ...position, timestamp: start + index * 21_000, speed: 0, latitude: position.latitude + Math.sin(index * 2.3) * .000043,
+  }));
+  await queueGpsFixes(fixes, 'background', fixes.at(-1)!.timestamp, undefined, scope);
+  while ((await processGpsPage(scope))?.more) { /* La cua avança sense crear cap expedició. */ }
+  expect(await activeTrip(scope)).toBeNull();
+  expect(await getStats(scope)).toMatchObject({ meters: 0, trips: 0, cells: 0 });
+  expect(await gpsSnapshot(scope)).toMatchObject({ pending: 0, motion: { mode: 'resting' } });
+});
+
+test('replaces a pending duplicate with the better whole observation and preserves committed effects', async () => {
+  const { gpsSnapshot, processGpsPage, queueGpsFixes } = require('../src/database/gpsInbox') as typeof import('../src/database/gpsInbox');
+  const trip = await createTrip('background');
+  const timestamp = (await activeTrip())!.startedAt + 1;
+  const poor = { ...position, accuracy: 16, timestamp, speed: 0, altitude: 700 };
+  const precise = { ...position, latitude: position.latitude + .00003, accuracy: 4, timestamp, speed: 1.2, altitude: null };
+  for (const fix of [poor, precise, { ...poor, accuracy: 30 }, poor]) await queueGpsFixes([fix], 'background', timestamp, trip);
+  const db = await database();
+  expect(await db.getFirstAsync('SELECT latitude,accuracy,speed,altitude FROM gps_inbox')).toMatchObject({
+    latitude: precise.latitude, accuracy: 4, speed: 1.2, altitude: null,
+  });
+  expect(await gpsSnapshot()).toMatchObject({ pending: 1 });
+  await processGpsPage();
+  const committed = await getStats();
+  expect(await queueGpsFixes([{ ...precise, accuracy: 2 }], 'background', timestamp + 1, trip)).toBe(false);
+  expect(await gpsSnapshot()).toMatchObject({ pending: 0, last_processed: timestamp });
+  expect(await getStats()).toEqual(committed);
+});
 
 test('a probable flight cannot visit territories and a landing starts a fresh ground segment', async () => {
   const { gpsSnapshot, processGpsPage, queueGpsFixes } = require('../src/database/gpsInbox') as typeof import('../src/database/gpsInbox');
@@ -1022,7 +1068,7 @@ stressGps('benchmarks bounded GPS pages against one million queued observations'
   const { gpsSnapshot, processGpsPage, queueGpsFixes } = require('../src/database/gpsInbox') as typeof import('../src/database/gpsInbox');
   const { write } = require('../src/database/database') as typeof import('../src/database/database');
   const results = [];
-  for (const entries of [10_000, 100_000, 1_000_000]) {
+  for (const entries of [1_000, 10_000, 100_000, 1_000_000]) {
     const db = await database('simulation');
     const earlier = await activeTrip('simulation');
     if (earlier) await finishTrip(earlier.id, 'simulation');
@@ -1064,6 +1110,11 @@ stressGps('benchmarks bounded GPS pages against one million queued observations'
       rss: process.memoryUsage().rss, pending: snap.pending });
     expect(snap.pending).toBe(entries - 128);
     expect(await db.getFirstAsync('PRAGMA quick_check')).toEqual({ quick_check: 'ok' });
+  }
+  const output = process.env.TERRA_GPS_BENCHMARK_OUTPUT;
+  if (output) {
+    const { writeFileSync } = require('node:fs') as typeof import('node:fs');
+    writeFileSync(output, JSON.stringify(results, null, 2));
   }
   console.log('GPS_BENCHMARK', JSON.stringify(results));
 }, 180_000);

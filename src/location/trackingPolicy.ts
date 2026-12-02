@@ -13,24 +13,26 @@ export const fastCadence = { distanceInterval: 5, timeInterval: 1_000 };
 type Motion = 'normal' | 'resting' | 'fast';
 export type Activity = 'unknown' | 'stationary' | 'walking' | 'cycling' | 'vehicle' | 'rail' | 'airborne';
 type Sample = Fix;
-export type MotionState = { mode: Motion; last?: Sample; quietSince?: number; fastSince?: number; slowSince?: number;
+export type MotionState = { mode: Motion; last?: Sample; quietSince?: number; quietAnchor?: Sample; fastSince?: number; slowSince?: number;
   activity?: Activity; candidate?: Activity; candidateSince?: number; observations?: number; groundSamples?: number };
 
 export const expeditionIdleMs = 25 * 60_000;
 export const expeditionGapMs = 75 * 60_000;
 export const adaptationIntervalMs = 90_000;
+const restObservationGapMs = 27_000;
 
 export function isProbableFlight(fix: Sample) {
   const speed = fix.speed ?? -1;
   const height = fix.altitude ?? -Infinity;
   const heightAccuracy = fix.altitudeAccuracy ?? Infinity;
-  return heightAccuracy >= 0 && heightAccuracy <= 50 && ((height >= 4_500 && speed >= 45) || (height >= 2_400 && speed >= 110));
+  return Number.isFinite(speed) && Number.isFinite(height) && heightAccuracy >= 0 && heightAccuracy <= 50 &&
+    ((height >= 4_500 && speed >= 45) || (height >= 2_400 && speed >= 110));
 }
 
 export function travelEvidence(state: MotionState, fix: Sample) {
   const comparable = state.last && fix.timestamp - state.last.timestamp >= 3_000 && fix.timestamp - state.last.timestamp <= 20_000;
   const measured = comparable ? distanceMeters(state.last!, fix) * 1000 / (fix.timestamp - state.last!.timestamp) : 0;
-  const speed = fix.speed ?? -1;
+  const speed = fix.speed != null && Number.isFinite(fix.speed) ? fix.speed : -1;
   const high = Math.max(speed, measured) > FAST_GROUND_SPEED;
   // Un salt aïllat sense velocitat nativa coherent el filtra el motor GPS; no el tractem com un vol sencer.
   const unsure = speed >= 110 || (high && speed >= FAST_GROUND_SPEED - 4 && (measured > 75 || (fix.altitude ?? 0) > 1_800));
@@ -47,14 +49,23 @@ export function observeMotion(state: MotionState, fix: Sample): MotionState {
   const previous = state.last;
   if (fix.accuracy === null || !Number.isFinite(fix.accuracy) || fix.accuracy < 0 || fix.accuracy > 16 ||
     (previous && fix.timestamp <= previous.timestamp)) return state;
-  if (!previous || fix.timestamp - previous.timestamp > 20_000) return { mode: 'normal', last: fix };
+  if (!previous || fix.timestamp - previous.timestamp > restObservationGapMs) return { mode: 'normal', last: fix };
   const elapsed = (fix.timestamp - previous.timestamp) / 1_000;
   const distance = distanceMeters(previous, fix);
+  const uncertainty = Math.max(6, (previous.accuracy ?? 0) + fix.accuracy);
+  const estimated = Math.max(0, distance - uncertainty) / elapsed;
   const speed = fix.speed != null && Number.isFinite(fix.speed) && fix.speed >= 0
-    ? Math.max(fix.speed, Math.max(0, distance - fix.accuracy) / elapsed)
-    : Math.max(0, distance - fix.accuracy) / elapsed;
+    ? Math.max(fix.speed, estimated) : estimated;
   if (speed > FAST_GROUND_SPEED) return state;
-  const quietSince = speed < 0.6 && distance <= Math.max(6, fix.accuracy) ? state.quietSince ?? previous.timestamp : undefined;
+  const locallyStill = speed < 0.6 && distance <= uncertainty;
+  const nativeStill = fix.speed != null && fix.speed >= 0 && fix.speed <= 0.2;
+  const quietAnchor = locallyStill ? state.quietAnchor ?? previous : nativeStill ? state.quietAnchor : undefined;
+  // Un pas curt pot quedar dins del marge. Respecte de l'ancoratge, diversos passos poden demostrar moviment.
+  const still = !!quietAnchor && distanceMeters(quietAnchor, fix) <= Math.max(6, (quietAnchor.accuracy ?? 0) + fix.accuracy);
+  // El perfil d'estalvi demana punts cada 20 s en repòs. Admetem el retard només si el punt corrobora el repòs.
+  // L'interval per unir dues petjades es comprova separadament al motor geogràfic.
+  if (elapsed > 20 && !still) return { mode: 'normal', last: fix };
+  const quietSince = still ? state.quietSince ?? previous.timestamp : undefined;
   const fastSince = speed >= 7 ? state.fastSince ?? fix.timestamp : undefined;
   const slowSince = speed < 4 ? state.slowSince ?? fix.timestamp : undefined;
   let mode = state.mode;
@@ -69,7 +80,9 @@ export function observeMotion(state: MotionState, fix: Sample): MotionState {
   const observations = same ? (state.observations ?? 0) + 1 : 1;
   const activity = candidate === 'stationary' && mode === 'resting' ? candidate
     : candidate !== 'stationary' && observations >= 3 && fix.timestamp - candidateSince >= 4_000 ? candidate : state.activity;
-  return { mode, last: fix, quietSince, fastSince, slowSince, activity, candidate, candidateSince, observations };
+  // Després de confirmar moviment deixem l'ancoratge antic perquè la parada següent pugui començar al lloc nou.
+  return { mode, last: fix, quietSince, quietAnchor: still || observations < 3 ? quietAnchor : undefined,
+    fastSince, slowSince, activity, candidate, candidateSince, observations };
 }
 
 export function nativeCadence(profile: TrackingProfile, power: GpsPower, motion: Motion) {

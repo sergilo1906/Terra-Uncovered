@@ -1,9 +1,9 @@
 // Prova la validació GPS, el radi de descobriment i els talls de senyal.
-import { cellToBoundary, cellToLatLng, getResolution, gridDisk, latLngToCell } from 'h3-js';
+import { cellToBoundary, cellToLatLng, getPentagons, getResolution, gridDisk, latLngToCell } from 'h3-js';
 import { EXPLORATION_RADIUS_METERS, H3_RESOLUTION, MAX_GPS_ACCURACY_METERS, MAX_SIGNAL_GAP_MS } from '../src/exploration/config';
 import { exploreFix as discover } from '../src/exploration/engine';
 import { cellsWithinRadius, describeCell } from '../src/exploration/footprint';
-import { destination } from '../src/exploration/sphere';
+import { destination, distanceToEdge, interpolateOnSphere, unitVector } from '../src/exploration/sphere';
 import type { Fix } from '../src/types/exploration';
 import { distanceMeters, EARTH_RADIUS_METERS } from '../src/utils/geo';
 
@@ -13,7 +13,8 @@ const sampleRadius = 40;
 const exploreFix = (anchor: Fix | null, fix: Fix) => discover(anchor, fix, anchor, MAX_SIGNAL_GAP_MS, sampleRadius);
 
 test('cached boundaries credit the same full cells on islands, the antimeridian and near the poles', () => {
-  for (const point of [initial, { latitude: 48.85, longitude: 2.35 }, { latitude: 0, longitude: 179.99997 },
+  const [latitude, longitude] = cellToLatLng(getPentagons(H3_RESOLUTION)[0]);
+  for (const point of [initial, { latitude, longitude }, { latitude: 48.85, longitude: 2.35 }, { latitude: 0, longitude: 179.99997 },
     { latitude: 89.9999, longitude: -40 }, { latitude: -89.9999, longitude: 140 }]) {
     // La referència comprova tots els veïns propers sense usar la cerca optimitzada.
     const candidates = gridDisk(latLngToCell(point.latitude, point.longitude, H3_RESOLUTION), 16);
@@ -22,6 +23,20 @@ test('cached boundaries credit the same full cells on islands, the antimeridian 
     const cells = cellsWithinRadius(point, sampleRadius);
     expect(new Set(cells)).toEqual(new Set(expected));
     expect(cellsWithinRadius(point, sampleRadius)).toEqual(cells);
+  }
+});
+
+test.each([0, 1, 10, 40, 100, 150, 350])('preserves %i spherical metres at the antimeridian and poles', (meters) => {
+  for (const origin of [{ latitude: 0, longitude: 179.9999 }, { latitude: 90, longitude: 12 }, { latitude: -90, longitude: -17 }]) {
+    for (const angle of [0, Math.PI / 3, Math.PI, 3 * Math.PI / 2]) {
+      const end = destination(origin, meters, angle);
+      const distance = distanceMeters(origin, end);
+      expect(Number.isFinite(distance)).toBe(true);
+      expect(distance).toBeCloseTo(meters, 5);
+      expect(distanceMeters(end, origin)).toBeCloseTo(distance, 5);
+      expect(distanceToEdge(unitVector(end), unitVector(origin), unitVector(origin))).toBeCloseTo(meters, 5);
+      expect(distanceMeters(origin, interpolateOnSphere(origin, end, .5))).toBeCloseTo(meters / 2, 5);
+    }
   }
 });
 
@@ -72,6 +87,10 @@ test('stationary jitter records no movement or new cells', () => {
   const next = { ...initial, longitude: initial.longitude + 0.00002, timestamp: 13_000 };
   expect(exploreFix(initial, next)).toEqual({ cells: [], footprint: null, meters: 0, stroke: null });
   expect(exploreFix(initial, { ...next, timestamp: 220_000 })?.stroke?.from).toBeNull();
+  const acrossUncertainty = { ...next, ...destination(initial, 11, Math.PI / 3), speed: 0 };
+  expect(exploreFix(initial, acrossUncertainty)?.meters).toBe(0);
+  expect(exploreFix(initial, acrossUncertainty)?.stroke).toBeNull();
+  expect(exploreFix(initial, { ...acrossUncertainty, speed: 1.1 })?.meters).toBeCloseTo(11, 4);
 });
 
 test('supports a disk spanning the geographic pole without distant cells', () => {
