@@ -4,7 +4,7 @@ import * as TaskManager from 'expo-task-manager';
 import { markBackgroundTaskError } from '../src/database/explorationRepository';
 import { saveGpsIssue } from '../src/database/gpsInbox';
 import '../src/location/backgroundTask';
-import { physicalFixes } from '../src/location/fixes';
+import { physicalFixes, receivedFixes } from '../src/location/fixes';
 import { sendGpsNotice } from '../src/location/gpsNotices';
 import { recordLocations } from '../src/location/recordings';
 import { startBackgroundTracking, trackingPermission, watchLocation } from '../src/location/tracking';
@@ -41,6 +41,25 @@ test('filters stale, future-dated and mocked native observations before recordin
   const batch = [position(now - 95_000), position(now - 40_000), position(now - 5_000), position(now, true), position(now + 9_000)];
   expect(physicalFixes(batch, 'foreground', now).map(({ timestamp }) => timestamp)).toEqual([95_000]);
   expect(physicalFixes(batch, 'background', now).map(({ timestamp }) => timestamp)).toEqual([60_000, 95_000]);
+});
+
+test('keeps the most accurate usable observation among duplicates, regardless of delivery order', () => {
+  const now = 100_000;
+  const point = (accuracy: number, latitude = 28) => ({ timestamp: now,
+    coords: { latitude, longitude: -15, accuracy } } as Location.LocationObject);
+  const batch = [point(30), point(12), point(5), point(1, 91), point(60)];
+  for (const order of [batch, [...batch].reverse()]) {
+    expect(receivedFixes(order, 'background', now)).toMatchObject([{ timestamp: now, accuracy: 5, latitude: 28 }]);
+  }
+  // Una lectura imprecisa sola continua disponible per informar de l'estat del receptor.
+  expect(receivedFixes([point(60)], 'background', now)).toMatchObject([{ accuracy: 60 }]);
+});
+
+test('rejects invalid native timestamps before sorting or persistence', () => {
+  const point = (timestamp: number) => ({ timestamp,
+    coords: { latitude: 28, longitude: -15, accuracy: 5 } } as Location.LocationObject);
+  expect(receivedFixes([point(-1), point(1.5), point(NaN), point(Infinity), point(0)], 'foreground', 1000))
+    .toMatchObject([{ timestamp: 0 }]);
 });
 
 test('discards a high-altitude flight while keeping a similarly fast ground sample', () => {

@@ -46,7 +46,7 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 038 | 23 | H3 — celdas, resoluciones, geometrías, superficies y agrupaciones | Pendiente |
 | 039 | 23 | Radio de exploración — 40 m, cobertura, precisión y contabilización | Pendiente |
 | 040 | 23 | Motor matemático — distancias, coordenadas, interpolación, rumbo, polos y antimeridiano | Pendiente |
-| 041 | 23 | Validación GPS — precisión, velocidad, altitud, ruido y posiciones inválidas | Pendiente |
+| 041 | 23 | Validación GPS — precisión, velocidad, altitud, ruido y posiciones inválidas | Parcial: deduplicación y fechas corregidas; pruebas pendientes |
 | 042 | 23 | Reconstrucción — continuidad, interpolación, puntos intermedios y pérdida de señal | Pendiente |
 | 043 | 23 | Exploración automática — inicio, perfiles, inactividad y recuperación | Pendiente |
 | 044 | 23 | Segundo plano — permisos, pantalla bloqueada, batería y restricciones | Pendiente |
@@ -113,6 +113,8 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - Comprobación externa aislada en SQLite: agregaciones equivalentes con tabla vacía y 10.000 filas sintéticas; EXPLAIN QUERY PLAN pasa de cuatro accesos a daily_exploration a un escaneo. No equivale a ejecutar Jest, Expo ni medir el teléfono.
 - Concepto propuesto en fase 21: mapa personal de toda la vida; exploración territorial como propuesta secundaria; público objetivo y monetización aún por validar.
 - En cada fase, ampliar los subapartados con archivos, problemas, acción, entorno (GitHub o VSC), prueba y resultado. Conservar los identificadores. Mantener aparte los bloqueos físicos y externos.
+
+- Fase 23: revisión remota de GPS, cadencia, cola, geometría y niebla. Se prioriza la observación utilizable de mayor precisión entre duplicados del mismo lote y se rechazan fechas nativas no enteras, negativas o no finitas. Dos pruebas de regresión añadidas; ejecución Jest y validación física pendientes. No se modifican los umbrales de GPS, radio, permisos ni esquema SQLite. La deduplicación entre lotes y la detección de vuelos requieren revisión adicional. La cadencia nativa sigue adaptándose desde primer plano; medir batería con pantalla bloqueada y no asumir adaptación continua.
 
 ## Evidencia local de los ocho bloques
 
