@@ -44,7 +44,9 @@ export function makeLocalAtlasStyle(): StyleSpecification {
       { id: 'atlas-local-ocean', type: 'background', paint: { 'background-color': atlas.water } },
       { id: 'atlas-local-land', type: 'fill', source: 'world', paint: { 'fill-color': atlas.paper, 'fill-antialias': false } },
       paperGrain,
-      worldWater,
+      // Sense tesel·les vectorials, l'oceà local ha de continuar sobre la boira a qualsevol zoom.
+      { id: worldWater.id, type: 'fill', source: 'ocean',
+        paint: { 'fill-color': atlas.water, 'fill-antialias': false } },
       { id: 'atlas-local-boundaries', type: 'line', source: 'world', maxzoom: 9, paint: {
         'line-color': atlas.ink, 'line-width': 0.72, 'line-opacity': 0.66,
       } },
