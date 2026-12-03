@@ -2,7 +2,8 @@
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { makeAtlasStyle, makeLocalAtlasStyle, offlineFogAnchor, onlineFogAnchor } from '../src/maps/atlasStyle';
 import { worldLabelImages, worldLabelPositions } from '../src/maps/atlasWorld';
-import { atlasScale, degreesFromNorth, discoveryBounds, restoreViewport, saveableViewport, zoomStep } from '../src/maps/viewport';
+import { type AtlasArea, atlasScale, canReuseAtlasArea, degreesFromNorth, discoveryBounds, restoreViewport, saveableViewport,
+  zoomStep } from '../src/maps/viewport';
 
 test('validates both localized vector styles and the bundled world overview', () => {
   const spanish = makeAtlasStyle('es');
@@ -74,4 +75,14 @@ test('pads the visible discoveries across the antimeridian', () => {
   expect(bounds.west).toBeLessThan(179);
   expect(bounds.east).toBeGreaterThan(181);
   expect(bounds.east - bounds.west).toBeLessThan(5);
+});
+
+test('refreshes the saved atlas area when the map gets wider or taller at the same camera position', () => {
+  const portrait: AtlasArea = { center: [-8.499, 51.899], zoom: 15.75,
+    bounds: { west: -8.503, east: -8.495, south: 51.890, north: 51.908 } };
+  const landscape: AtlasArea = { ...portrait,
+    bounds: { west: -8.508, east: -8.490, south: 51.895, north: 51.903 } };
+  expect(canReuseAtlasArea(portrait, landscape)).toBe(false);
+  expect(canReuseAtlasArea(landscape, portrait)).toBe(false);
+  expect(canReuseAtlasArea(portrait, { ...portrait, center: [-8.4991, 51.8991] })).toBe(true);
 });

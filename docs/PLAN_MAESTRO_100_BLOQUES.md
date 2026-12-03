@@ -135,8 +135,8 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 
 | Bloque | Archivos y subapartados | Cambio y prueba | Límite |
 | --- | --- | --- | --- |
-| 036 | `useFog.ts`, `fogTiles.ts`, `FogLayers.tsx` | La revisión se confirma al publicar. La máscara sigue siendo opaca y la carga visual se suspende fuera de la vista. Se inspeccionó la huella a escala de calle en Android. | Fluidez y transiciones en teléfonos físicos pendientes. |
-| 037 | `ExplorationMap.tsx`, geometría territorial y pruebas de desbloqueo | Cálculo incremental por subtesela y límite para el fundido. Las pruebas conservan la separación de huellas y premios. | Prueba física de aspecto y recorrido pendiente. |
+| 036 | `useFog.ts`, `fogTiles.ts`, `FogLayers.tsx` | La revisión se confirma al publicar. La máscara sigue siendo opaca y la carga visual se suspende fuera de la vista. Se inspeccionó la huella a escala de calle y su recuperación tras volver a la app en Android. | Fluidez y transiciones en teléfonos físicos pendientes. |
+| 037 | `ExplorationMap.tsx`, `viewport.ts`, geometría territorial y pruebas de desbloqueo | Cálculo incremental por subtesela y límite para el fundido. En Android se corrigió el recorte de premios heredado al girar la pantalla y se comprobó la separación entre huella, premio y niebla. | Prueba física de aspecto y recorrido pendiente. |
 | 038 | `footprint.ts`, `cellVisits.ts`, pruebas de cobertura | FIFO y LRU dieron los mismos aciertos y expulsiones con entradas iguales. Se midieron las operaciones individuales en Node. Se mantienen H3 13, legado 11 y el límite 1.024. | Tiempos y memoria retenida de Hermes pendientes. |
 | 039 | `config.ts`, `engine.ts`, `fogCells.ts` | Se mantienen 40 m. Se comparó el disco y las áreas H3 en siete centros con cobertura de 79,6–85,7 % del disco ideal. | La superficie contada depende de posición y forma recorrida. |
 | 040 | `sphere.ts`, `geo.ts`, `exploration.test.ts` | Distancias de 0 a 350 m verificadas cerca de polos y antimeridiano. PROJ y WGS84 dieron hasta 0,2233 m de diferencia para 40 m en la muestra. | Proyección y error GPS siguen siendo independientes. |

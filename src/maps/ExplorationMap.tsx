@@ -1,5 +1,5 @@
 // Orquestra la càmera, el GPS visible, la boira i els marcadors del mapa principal.
-import { Camera, type CameraRef, GeoJSONSource, Images, Layer, Map, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
+import { Camera, type CameraRef, GeoJSONSource, Images, Layer, Map, type MapRef, type ViewState, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -51,7 +51,8 @@ import { recordBeta } from '../services/betaMetrics';
 import { accuracyCircle, courseFromFixes, positionMaxAge } from './positionOverlay';
 import { TerritorySheet } from './TerritorySheet';
 import { atlasFrontiers, atlasTerritoryAt, loadRewardGeometry } from './unlockGeometry';
-import { type AtlasViewport, atlasViewportPreference, degreesFromNorth, discoveryBounds, maxZoom, minZoom, restoreViewport, saveableViewport, zoomStep } from './viewport';
+import { type AtlasArea, type AtlasViewport, atlasViewportPreference, canReuseAtlasArea, degreesFromNorth, discoveryBounds,
+  maxZoom, minZoom, restoreViewport, saveableViewport, zoomStep } from './viewport';
 
 interface MapProps {
   header?: ReactNode;
@@ -103,7 +104,9 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
   const [readyKey, setReadyKey] = useState<string>();
   const [localMapError, setLocalMapError] = useState<string>();
   const mode = localAtlasOnly ? 'private' : offline || pretendOffline ? 'offline' : failed ? 'fallback' : 'live';
+  const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
+  const [mapSize, setMapSize] = useState<{ width: number; height: number }>();
   const [cameraMode, setCameraMode] = useState<CameraMode>('free');
   const [display, setDisplay] = useState<AtlasView>('exploration');
   const [filters, setFilters] = useState<AtlasFilters>(defaultFilters);
@@ -166,7 +169,7 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
     bearing: 0,
   }));
   const [visible, setVisible] = useState<{ bounds: Bounds; zoom: number }>({ bounds: worldBounds, zoom: minZoom });
-  const [placesView, setPlacesView] = useState<{ bounds: Bounds; center: [number, number]; zoom: number }>();
+  const [placesView, setPlacesView] = useState<AtlasArea>();
   const selectedBounds = useRef<Bounds>(worldBounds);
   const availableRegions = useSyncExternalStore(subscribeOfflineRegions, offlineRegions, offlineRegions);
   const [badArchive, setBadArchive] = useState<string>();
@@ -359,11 +362,31 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
     }
   }
 
-  const updateViewport = (view: ViewStateChangeEvent, settled: boolean) => {
+  const updateVisibleArea = useCallback((view: ViewState, settled: boolean) => {
+    const bounds = discoveryBounds(view);
+    setVisible({ bounds, zoom: view.zoom });
     if (settled) {
       const [west, south, east, north] = view.bounds;
       selectedBounds.current = { west, south, east, north };
+      const next = { bounds, center: view.center, zoom: view.zoom };
+      setPlacesView((previous) => previous && canReuseAtlasArea(previous, next) ? previous : next);
     }
+  }, []);
+
+  // En girar la pantalla MapLibre pot redimensionar la vista sense emetre cap moviment de càmera.
+  useEffect(() => {
+    if (!mapSize || !trackingView || readyKey !== mapKey) return;
+    let active = true;
+    const frame = requestAnimationFrame(() => {
+      const lastUpdate = lastFogViewport.current;
+      void map.current?.getViewState().then((view) => {
+        if (active && lastFogViewport.current === lastUpdate) updateVisibleArea(view, true);
+      }).catch(() => undefined);
+    });
+    return () => { active = false; cancelAnimationFrame(frame); };
+  }, [mapSize, mapKey, readyKey, trackingView, updateVisibleArea]);
+
+  const updateViewport = (view: ViewStateChangeEvent, settled: boolean) => {
     if (view.userInteraction) { setCameraMode('free'); setSelectedTerritory(undefined); }
     const bearing = degreesFromNorth(view.bearing);
     viewport.current = { center: view.center, bearing, zoom: view.zoom };
@@ -374,14 +397,7 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
     }
     if (settled || now - lastFogViewport.current >= 290) {
       lastFogViewport.current = now;
-      const bounds = discoveryBounds(view);
-      setVisible({ bounds, zoom: view.zoom });
-      if (settled) setPlacesView((previous) => {
-        if (previous && Math.abs(previous.zoom - view.zoom) < 0.35 && Math.floor(previous.zoom * 2) === Math.floor(view.zoom * 2) &&
-          Math.abs(wrapLongitude(view.center[0] - previous.center[0])) < (bounds.east - bounds.west) / 8 &&
-          Math.abs(view.center[1] - previous.center[1]) < (bounds.north - bounds.south) / 8) return previous;
-        return { bounds, center: view.center, zoom: view.zoom };
-      });
+      updateVisibleArea(view, settled);
     }
     // Les pulsacions consecutives comparteixen la destinació mentre dura l'animació.
     const target = zoomTarget.current;
@@ -430,6 +446,22 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
   const localMapFailed = localMapError === mapKey;
   const mapStatus = localMapFailed ? t.localMapUnavailable : archive ? `${offlineWords[lang].localDetail} · ${archive.name}` :
     localAtlasOnly ? t.localAtlasStatus : offline || pretendOffline ? t.offlineMap : failed ? t.mapUnavailable : loading ? t.loadingMap : null;
+  const compactLandscape = compact && mapSize && mapSize.width > mapSize.height;
+  const statusNotice = mapStatus && !fullscreen && (
+    <View style={styles.notice}>
+      {loading && <ActivityIndicator size="small" color={palette.rust} />}
+      <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{mapStatus}</Text>
+      {local && !localMapFailed && !archive && !compact && <Text style={styles.noticeText}>{localAtlasOnly ? copy.localDetail : t.offlineDetail}</Text>}
+      {(mode === 'fallback' || localMapFailed) && (
+        <Pressable accessibilityRole="button" onPress={() => {
+          setFailed(false);
+          setAttempt((value) => value + 1);
+        }} style={styles.noticeAction}>
+          <Text style={styles.noticeLink}>{t.retryMap}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
   const left = Math.max(safe.left, space.md);
   const right = Math.max(safe.right, space.md);
   const top = safe.top + space.xs;
@@ -452,9 +484,14 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
   // Desmuntem la vista nativa quan l'app no és visible. El GPS i SQLite continuen independentment.
   if (!appActive) return <View style={styles.mapFrame} />;
   return (
-    <View style={styles.mapFrame}>
+    <View style={styles.mapFrame} onLayout={({ nativeEvent: { layout: { width, height } } }) => {
+      if (width > 0 && height > 0) {
+        setMapSize((size) => size?.width === width && size.height === height ? size : { width, height });
+      }
+    }}>
       <Map
         key={mapKey}
+        ref={map}
         accessibilityLabel={t.explorationMap}
         style={StyleSheet.absoluteFill}
         androidView="texture"
@@ -563,7 +600,7 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
             } />}
           </View>}
           {compact && !fullscreen && controls}
-          {!fullscreen && <View pointerEvents="box-none" style={styles.viewTools}>
+          {!fullscreen && <View pointerEvents="box-none" style={[styles.viewTools, compactLandscape && styles.wideTools]}>
             <AtlasOptions mode={display} setMode={(value) => updateDisplay(value, value === 'physical' ? { ...filters, physical: true } : filters)}
             filters={filters} setFilter={(key, value) => updateDisplay(display, { ...filters, [key]: value })}
             camera={cameraMode} setCamera={historical ? undefined : (value) => {
@@ -589,6 +626,7 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
                   camera.current?.setStop({ center, zoom, duration: reduced ? 0 : 500, easing: 'ease' });
                 }} />;
             } : undefined} />
+            {compactLandscape && statusNotice}
           </View>}
           {!fullscreen && awardNotice && notice.territory && <View pointerEvents="none" style={styles.notice}>
             <Text accessibilityLiveRegion="polite" style={styles.noticeText}>
@@ -602,21 +640,7 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
             router.push({ pathname: '/places', params: { placeId: place.place, country } });
           }} />}
           {simCenter && !fullscreen && <View style={styles.notice}><Text style={styles.noticeText}>{t.simulationTag}</Text></View>}
-          {mapStatus && !fullscreen && (
-            <View style={styles.notice}>
-              {loading && <ActivityIndicator size="small" color={palette.rust} />}
-              <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{mapStatus}</Text>
-              {local && !localMapFailed && !archive && !compact && <Text style={styles.noticeText}>{localAtlasOnly ? copy.localDetail : t.offlineDetail}</Text>}
-              {(mode === 'fallback' || localMapFailed) && (
-                <Pressable accessibilityRole="button" onPress={() => {
-                  setFailed(false);
-                  setAttempt((value) => value + 1);
-                }} style={styles.noticeAction}>
-                  <Text style={styles.noticeLink}>{t.retryMap}</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
+          {!compactLandscape && statusNotice}
           {!fullscreen && (locationError || fogFailed || territorial.failed) && (
             <View style={styles.notice}>
               <Text accessibilityRole="alert" style={styles.noticeText}>{locationError ? t[locationError] : t.databaseError}</Text>
@@ -680,6 +704,7 @@ const styles = StyleSheet.create({
   anchored: { position: 'absolute' },
   top: { gap: space.sm },
   viewTools: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  wideTools: { flexWrap: 'wrap' },
   bottom: { gap: space.xs },
   exit: { alignSelf: 'flex-end' },
   mapFoot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.xs },

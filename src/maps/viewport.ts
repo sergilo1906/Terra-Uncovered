@@ -10,6 +10,7 @@ const equatorMeters = 40_075_016.686;
 const tilePoints = 512;
 export const atlasViewportPreference = 'atlasViewport';
 export type AtlasViewport = Pick<ViewState, 'center' | 'zoom' | 'bearing'>;
+export type AtlasArea = Pick<ViewState, 'center' | 'zoom'> & { bounds: Bounds };
 
 export function discoveryBounds(view: Pick<ViewState, 'bounds' | 'zoom'>): Bounds {
   if (view.zoom < 2) return worldBounds;
@@ -18,6 +19,18 @@ export function discoveryBounds(view: Pick<ViewState, 'bounds' | 'zoom'>): Bound
   const longitudePadding = (unwrappedEast - west) * 0.45;
   const latitudePadding = (north - south) * 0.45;
   return { west: west - longitudePadding, east: unwrappedEast + longitudePadding, south: south - latitudePadding, north: north + latitudePadding };
+}
+
+// Un canvi de mida pot destapar més mapa encara que la càmera continuï al mateix lloc.
+export function canReuseAtlasArea(previous: AtlasArea, next: AtlasArea) {
+  const width = next.bounds.east - next.bounds.west;
+  const height = next.bounds.north - next.bounds.south;
+  const previousWidth = previous.bounds.east - previous.bounds.west;
+  const previousHeight = previous.bounds.north - previous.bounds.south;
+  return Math.abs(previous.zoom - next.zoom) < 0.35 && Math.floor(previous.zoom * 2) === Math.floor(next.zoom * 2) &&
+    Math.abs(wrapLongitude(next.center[0] - previous.center[0])) < width / 8 &&
+    Math.abs(next.center[1] - previous.center[1]) < height / 8 &&
+    Math.abs(width - previousWidth) < width / 8 && Math.abs(height - previousHeight) < height / 8;
 }
 
 export function zoomStep(zoom: number, direction: number) {

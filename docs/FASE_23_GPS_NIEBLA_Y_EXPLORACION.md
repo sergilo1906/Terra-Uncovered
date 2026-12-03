@@ -124,6 +124,16 @@ El script `android-optimization.ps1` abrió las cuatro bases sintéticas desde e
 
 El banco completó las cuatro cargas, con fotogramas lentos frecuentes en todas. Las aperturas se hicieron una vez por tamaño y en orden ascendente, con cachés que pudieron calentarse entre ejecuciones. La prueba deja pendiente medir fluidez, GPS simultáneo y consumo en dispositivos representativos. [Mediciones del emulador](../dist/QA-Fase23/android-optimization.json)
 
+### Regresión al girar y al volver al mapa
+
+En Android 16, al pasar de vertical a horizontal en Cork, el área tintada de la recompensa conservaba el recorte de la vista anterior. Se veían dos franjas grises rectas dentro del territorio ya desbloqueado. `ExplorationMap.tsx` ahora consulta el encuadre nativo cuando cambia el tamaño de la vista, aunque la cámara siga quieta. `viewport.ts` incluye el ancho y la altura del área en la decisión de reutilizar la consulta. Si llega un movimiento posterior de cámara, prevalece su encuadre. El cambio actualiza las consultas de la niebla y de las recompensas sin escribir progreso. La regresión automatizada comprueba el paso entre vertical y horizontal en ambos sentidos. [Captura anterior](../dist/QA-Fase23/viewport/07-landscape.png) · [Captura corregida](../dist/QA-Fase23/viewport-fixed/07-landscape.png)
+
+La comprobación inicial de los controles pasó por los niveles 15,75, 16,75 y 15,75. El gesto de dos dedos giró el mapa 52,2° y la brújula lo devolvió al norte. Con el APK corregido, el desplazamiento movió el encuadre y este se conservó al volver desde segundo plano. En la captura horizontal de 2.400 × 1.080 px, los dos puntos que antes caían en las franjas grises quedaron dentro del área tintada. La huella física seguía distinguible y la vista de Portugal permaneció cubierta. Los hashes de nueve tablas de progreso coincidieron antes y después de actualizar el APK y recorrer el mapa. SQLite devolvió `quick_check=ok`. En horizontal, el aviso «Atlas local» se movió junto al selector de vista y dejó libre la escala. [Resultados y medidas](../dist/QA-Fase23/viewport-fixed/report.json) · [Portugal cubierto](../dist/QA-Fase23/viewport-fixed/08-undiscovered-country.png)
+
+El APK de esta revalidación usa el mismo certificado local y tiene SHA-256 `AD24159AA01B1A7CB17479DD5FD59E934713A789864D7744C283AA5F07961F92`. También se exportó su bundle Hermes para iOS. La instalación y validación en iPhone requieren una compilación nativa firmada. [APK Android actualizado](../dist/Terra-Uncovered-Android-Fase23-Viewport.apk) · [Instalación iPhone desde Windows](INSTALAR_IPHONE_WINDOWS.md)
+
+La comprobación final pasó tipos, ESLint, las **210 pruebas de 19 suites**, la comprobación de dependencias de Expo y las **20 verificaciones de Expo Doctor**. La firma de pruebas y la alineación de 16 KiB del APK también se comprobaron.
+
 ### Archivos y alcance
 
 - Captura y diagnóstico en `src/location/{fixes,recordings,status,tracking,trackingPolicy}.ts`.
