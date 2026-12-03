@@ -17,13 +17,13 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | Parcial: corrección remota; validación local pendiente |
 | 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | Parcial: corrección remota; validación local pendiente |
 | 011 | 27 | Arranque — splash, inicialización, carga y errores | Pendiente |
-| 012 | 27 | Onboarding — introducción, ilustraciones y pasos | Pendiente |
+| 012 | 27 | Onboarding — introducción, ilustraciones y pasos | Parcial: corrección remota; validación local pendiente |
 | 013 | 27 | Primera exploración — permisos, primer descubrimiento y comprensión | Pendiente |
 | 014 | 27 | Navegación inferior — Mapa, Descubrir, Pasaporte y Progreso | Pendiente |
 | 015 | 27 | Navegación secundaria — rutas, redirecciones y retorno | Pendiente |
 | 016 | 27 | Estructura de pantallas — encabezados, contenidos y jerarquía | Pendiente |
-| 017 | 27 | Interacciones — pulsaciones, gestos y respuesta | Pendiente |
-| 018 | 27 | Estados — carga, errores, ausencia, confirmaciones y reintentos | Pendiente |
+| 017 | 27 | Interacciones — pulsaciones, gestos y respuesta | Parcial: corrección remota; validación local pendiente |
+| 018 | 27 | Estados — carga, errores, ausencia, confirmaciones y reintentos | Parcial: corrección remota; validación local pendiente |
 | 019 | 27 | Diseño adaptable — móviles, tabletas y orientación | Pendiente |
 | 020 | 27 | Accesibilidad — TalkBack, VoiceOver, contraste, áreas táctiles y texto | Pendiente |
 | 021 | 25 | Motor cartográfico — MapLibre, configuración, renderizado y arquitectura | Pendiente |
@@ -122,3 +122,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - Fase 25: el océano del atlas básico offline permanece por encima de la niebla a todos los zooms; se mantienen las capas del estilo online y regional. El indicador de rumbo y círculo de precisión rechaza coordenadas o precisión inválidas, y el rumbo rechaza fechas no finitas. Pruebas añadidas/ampliadas; ejecución y comprobación visual en MapLibre pendientes. El atlas básico sigue siendo cartografía generalizada, no detalle local. No se modifican GPS, progreso, reglas ni dependencias.
 
 - Fase 26: se normaliza el porcentaje visual finito de los indicadores y se omite el valor accesible cuando es desconocido; los selectores radio comunican checked y se evita que la consulta inicial de movimiento reducido sobrescriba un evento posterior del sistema. Prueba Jest de normalización añadida; ejecución y validación TalkBack/VoiceOver y de la carrera asíncrona pendientes. Se mantienen paleta, identidad, recursos y dependencias; no se modifica el progreso almacenado.
+
+- Fase 27: las consultas de pantalla capturan excepciones síncronas y asíncronas y limpian el error previo al reintentar, conservando resultados correctos de la misma vista y descartando respuestas canceladas. Se deshabilitan avanzar/diagnósticos del onboarding y pausa/reanudación mientras hay una operación global en curso. Prueba Jest de resolución de consultas añadida; ejecución, pruebas de hooks y comprobación de navegación nativa pendientes. No se modifican rutas, reglas GPS, datos ni dependencias.

@@ -63,11 +63,11 @@ export function WelcomeScreen() {
                 if (await changeAutomatic(true)) await completeWelcome();
               }} />
             </> : <>
-              <Action label={words.next} onPress={() => show(step + 1)} />
+              <Action label={words.next} disabled={busy} onPress={() => show(step + 1)} />
               <Action label={words.skip} disabled={busy} secondary onPress={completeWelcome} />
             </>}
             {step > 0 && <Action label={t.goBack} icon="back" disabled={busy} variant="quiet" onPress={() => show(step - 1)} />}
-            {betaMetricsAvailable && step === 0 && <Action label={betaTitle[lang]} secondary
+            {betaMetricsAvailable && step === 0 && <Action label={betaTitle[lang]} secondary disabled={busy}
               onPress={() => setShowDiagnostics((open) => !open)} />}
           </View>
           {betaMetricsAvailable && step === 0 && showDiagnostics && <BetaDiagnostics lang={lang} welcome />}

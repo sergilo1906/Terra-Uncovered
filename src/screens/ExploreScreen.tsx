@@ -158,7 +158,7 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
                     onPress={() => router.push({ pathname: '/settings', params: { section: 'exploration' } })} />}
                   {!simulated && <Action compact secondary label={wordsGps.details} onPress={() => router.push({ pathname: '/settings', params: { gps: '1' } })} />}
                   <Action compact secondary label={words.shareMap} disabled={sharing} onPress={share} />
-                  {!!trip && !simulated && <Action compact secondary disabled={trackingPaused && busy} label={trackingPaused ? t.resumeShort : t.pauseShort}
+                  {!!trip && !simulated && <Action compact secondary disabled={busy} label={trackingPaused ? t.resumeShort : t.pauseShort}
                     accessibilityLabel={trackingPaused ? t.resume : t.pause} onPress={trackingPaused ? resumeTrip : pauseTrip} />}
                 </View>
               </Panel>

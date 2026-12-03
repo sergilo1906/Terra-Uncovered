@@ -3,6 +3,7 @@ import { palette, progressPercent } from '../src/components/theme';
 import { experience } from '../src/i18n/experience';
 import { shareAtlasStyle } from '../src/maps/exportStyle';
 import { defaultFilters, mapPreferences } from '../src/maps/mapPreferences';
+import { resolveAtlasQuery } from '../src/services/useAtlasQuery';
 import { periodRange } from '../src/utils/calendar';
 import { chartAreas, chartPeriods } from '../src/utils/chartPeriods';
 import { formatArea, formatDistance, formatKilometers } from '../src/utils/format';
@@ -68,4 +69,12 @@ test('normalizes finite progress without announcing unknown data as a real perce
   expect(progressPercent(1)).toBe(100);
   expect(progressPercent(1.2)).toBe(100);
   for (const invalid of [NaN, Infinity, -Infinity]) expect(progressPercent(invalid)).toBeUndefined();
+});
+
+test('handles synchronous and asynchronous screen query failures and a successful retry', async () => {
+  const current = () => true;
+  await expect(resolveAtlasQuery(() => { throw new Error('sync'); }, current)).resolves.toEqual({ failed: true });
+  await expect(resolveAtlasQuery(async () => { throw new Error('async'); }, current)).resolves.toEqual({ failed: true });
+  await expect(resolveAtlasQuery(async (isCurrent) => isCurrent() ? 42 : 0, current))
+    .resolves.toEqual({ data: 42, failed: false });
 });
