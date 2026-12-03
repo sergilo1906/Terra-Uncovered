@@ -15,7 +15,9 @@ test('validates both localized vector styles and the bundled world overview', ()
   const layers = spanish.layers.map(({ id }) => id);
   expect(layers.indexOf(onlineFogAnchor)).toBeGreaterThan(layers.indexOf('atlas-street-names'));
   expect(layers.indexOf(onlineFogAnchor)).toBeLessThan(layers.indexOf('atlas-country-borders'));
-  expect(localAtlas.layers.some(({ id }) => id === offlineFogAnchor)).toBe(true);
+  const localOcean = localAtlas.layers.find(({ id }) => id === offlineFogAnchor);
+  expect(localOcean).toMatchObject({ type: 'fill', source: 'ocean' });
+  expect(localOcean?.maxzoom).toBeUndefined();
   expect(Object.values(localAtlas.sources).every(({ type }) => type === 'geojson')).toBe(true);
 });
 

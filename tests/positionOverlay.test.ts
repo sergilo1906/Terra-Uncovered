@@ -24,3 +24,14 @@ test('course requires recent movement beyond the errors of both readings', () =>
   expect(courseFromFixes(origin, east(700))).toBeUndefined();
   expect(courseFromFixes(origin, { ...east(45), accuracy: 40 })).toBeUndefined();
 });
+
+test('rejects invalid coordinates, timestamps and accuracy before building a course or circle', () => {
+  const next = { ...origin, ...destination(origin, 45, Math.PI / 2), timestamp: 5001 };
+  for (const invalid of [{ latitude: NaN }, { latitude: 91 }, { longitude: Infinity }, { longitude: 181 },
+    { accuracy: NaN }, { accuracy: -1 }, { accuracy: Infinity }]) {
+    expect(courseFromFixes(origin, { ...next, ...invalid })).toBeUndefined();
+    expect(courseFromFixes({ ...origin, ...invalid }, next)).toBeUndefined();
+    expect(accuracyCircle({ ...origin, ...invalid })).toBeUndefined();
+  }
+  expect(courseFromFixes(origin, { ...next, timestamp: NaN })).toBeUndefined();
+});

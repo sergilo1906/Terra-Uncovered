@@ -28,13 +28,13 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 020 | 27 | Accesibilidad — TalkBack, VoiceOver, contraste, áreas táctiles y texto | Pendiente |
 | 021 | 25 | Motor cartográfico — MapLibre, configuración, renderizado y arquitectura | Pendiente |
 | 022 | 25 | Diseño visual — atlas, colores, texturas, estilos y acabados | Pendiente |
-| 023 | 25 | Representación mundial — continentes, países, océanos, islas y entidades especiales | Pendiente |
+| 023 | 25 | Representación mundial — continentes, países, océanos, islas y entidades especiales | Parcial: corrección remota; validación local pendiente |
 | 024 | 25 | Fronteras — oficiales, administrativas y zonas de exploración | Pendiente |
 | 025 | 25 | Etiquetas — nombres geográficos | Pendiente |
 | 026 | 25 | Cámara — posición, movimiento, orientación, recuperación y encuadre | Pendiente |
 | 027 | 25 | Zoom y niveles de detalle — límites, transiciones e información | Pendiente |
-| 028 | 25 | Controles — brújula, escala, zoom, localización y botones | Pendiente |
-| 029 | 25 | Modos de cámara — libre, seguimiento y orientación | Pendiente |
+| 028 | 25 | Controles — brújula, escala, zoom, localización y botones | Parcial: corrección remota; validación local pendiente |
+| 029 | 25 | Modos de cámara — libre, seguimiento y orientación | Parcial: corrección remota; validación local pendiente |
 | 030 | 25 | Modos visuales — exploración, superficie física y territorios | Pendiente |
 | 031 | 25 | Capas y filtros — capitales, fronteras, lugares, marcadores y superficie | Pendiente |
 | 032 | 25 | Opciones — configuración, leyenda y preferencias | Pendiente |
@@ -118,3 +118,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - Fase 23: revisión remota de GPS, cadencia, cola, geometría y niebla. Se prioriza la observación utilizable de mayor precisión entre duplicados del mismo lote y se rechazan fechas nativas no enteras, negativas o no finitas. Dos pruebas de regresión añadidas; ejecución Jest y validación física pendientes. No se modifican los umbrales de GPS, radio, permisos ni esquema SQLite. La deduplicación entre lotes y la detección de vuelos requieren revisión adicional. La cadencia nativa sigue adaptándose desde primer plano; medir batería con pantalla bloqueada y no asumir adaptación continua.
 
 - Fase 24: se alinean los umbrales base de distancia y la versión de reglas de los metadatos generados en Python con el motor móvil (incluido el grupo Cork y district/comarca). Se rechazan coordenadas, fechas y duraciones de visita inválidas. Se añaden pruebas Python y Jest. No se regeneran los catálogos binarios ni se alteran los requisitos del motor móvil, los premios o los datos personales. Validar y regenerar de forma controlada desde VSC; comprobar el contrato de versiones y hashes antes de distribuir.
+
+- Fase 25: el océano del atlas básico offline permanece por encima de la niebla a todos los zooms; se mantienen las capas del estilo online y regional. El indicador de rumbo y círculo de precisión rechaza coordenadas o precisión inválidas, y el rumbo rechaza fechas no finitas. Pruebas añadidas/ampliadas; ejecución y comprobación visual en MapLibre pendientes. El atlas básico sigue siendo cartografía generalizada, no detalle local. No se modifican GPS, progreso, reglas ni dependencias.
