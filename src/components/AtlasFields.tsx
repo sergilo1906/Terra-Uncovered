@@ -1,6 +1,6 @@
 // Reutilitza els selectors, els indicadors de progrés i l'estil dels camps de l'atles.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { dimensions, foundation, palette, radius, space, typography } from './theme';
+import { dimensions, foundation, palette, progressPercent, radius, space, typography } from './theme';
 
 export function AtlasChoices<T extends string>({ label, options, selected, onChange, disabled = false }: {
   label: string;
@@ -14,7 +14,7 @@ export function AtlasChoices<T extends string>({ label, options, selected, onCha
       {options.map(({ value, label: text }) => {
         const active = selected === value;
         return (
-          <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: active, disabled }} disabled={disabled}
+          <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: active, disabled }} disabled={disabled}
             onPress={() => onChange(value)} style={({ pressed }) => [styles.choice, active && styles.selected,
               pressed && foundation.pressed, disabled && foundation.disabled]}>
             <Text style={[styles.choiceLabel, active && styles.selectedLabel]}>{text}</Text>
@@ -26,11 +26,11 @@ export function AtlasChoices<T extends string>({ label, options, selected, onCha
 }
 
 export function AtlasProgress({ value, label }: { value: number; label: string }) {
-  const percent = Math.round(Math.max(0, Math.min(1, value) * 100));
+  const percent = progressPercent(value);
   return (
     <View accessibilityRole="progressbar" accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max: 100, now: percent }} style={styles.track}>
-      <View style={[styles.fill, { width: `${percent}%` }]} />
+      accessibilityValue={percent === undefined ? undefined : { min: 0, max: 100, now: percent }} style={styles.track}>
+      <View style={[styles.fill, { width: `${percent ?? 0}%` }]} />
     </View>
   );
 }

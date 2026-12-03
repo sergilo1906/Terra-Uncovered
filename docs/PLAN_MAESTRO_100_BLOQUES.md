@@ -13,9 +13,9 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 005 | 26 | Paleta de colores — fondos, contrastes y estados | Pendiente |
 | 006 | 26 | Tipografía — fuentes, tamaños, jerarquía, legibilidad y escalado | Pendiente |
 | 007 | 26 | Iconografía — navegación, exploración, lugares y acciones | Pendiente |
-| 008 | 26 | Sistema de diseño — espaciados, bordes, proporciones y alineaciones | Pendiente |
-| 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | Pendiente |
-| 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | Pendiente |
+| 008 | 26 | Sistema de diseño — espaciados, bordes, proporciones y alineaciones | Parcial: corrección remota; validación local pendiente |
+| 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | Parcial: corrección remota; validación local pendiente |
+| 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | Parcial: corrección remota; validación local pendiente |
 | 011 | 27 | Arranque — splash, inicialización, carga y errores | Pendiente |
 | 012 | 27 | Onboarding — introducción, ilustraciones y pasos | Pendiente |
 | 013 | 27 | Primera exploración — permisos, primer descubrimiento y comprensión | Pendiente |
@@ -120,3 +120,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - Fase 24: se alinean los umbrales base de distancia y la versión de reglas de los metadatos generados en Python con el motor móvil (incluido el grupo Cork y district/comarca). Se rechazan coordenadas, fechas y duraciones de visita inválidas. Se añaden pruebas Python y Jest. No se regeneran los catálogos binarios ni se alteran los requisitos del motor móvil, los premios o los datos personales. Validar y regenerar de forma controlada desde VSC; comprobar el contrato de versiones y hashes antes de distribuir.
 
 - Fase 25: el océano del atlas básico offline permanece por encima de la niebla a todos los zooms; se mantienen las capas del estilo online y regional. El indicador de rumbo y círculo de precisión rechaza coordenadas o precisión inválidas, y el rumbo rechaza fechas no finitas. Pruebas añadidas/ampliadas; ejecución y comprobación visual en MapLibre pendientes. El atlas básico sigue siendo cartografía generalizada, no detalle local. No se modifican GPS, progreso, reglas ni dependencias.
+
+- Fase 26: se normaliza el porcentaje visual finito de los indicadores y se omite el valor accesible cuando es desconocido; los selectores radio comunican checked y se evita que la consulta inicial de movimiento reducido sobrescriba un evento posterior del sistema. Prueba Jest de normalización añadida; ejecución y validación TalkBack/VoiceOver y de la carrera asíncrona pendientes. Se mantienen paleta, identidad, recursos y dependencias; no se modifica el progreso almacenado.

@@ -29,6 +29,11 @@ export const typography = StyleSheet.create({
   label: { color: palette.ink, fontSize: 14, lineHeight: 19, fontWeight: '700' },
 });
 
+// Un valor desconegut no és un percentatge real ni una amplada vàlida.
+export function progressPercent(value: number): number | undefined {
+  return Number.isFinite(value) ? Math.round(Math.max(0, Math.min(1, value)) * 100) : undefined;
+}
+
 export const atlasTabBar = { backgroundColor: palette.coal, borderTopColor: palette.darkBorder };
 
 export const foundation = StyleSheet.create({

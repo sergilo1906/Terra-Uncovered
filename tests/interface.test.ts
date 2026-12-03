@@ -1,5 +1,5 @@
 // Comprova el contrast de lectura i els períodes que alimenten el gràfic.
-import { palette } from '../src/components/theme';
+import { palette, progressPercent } from '../src/components/theme';
 import { experience } from '../src/i18n/experience';
 import { shareAtlasStyle } from '../src/maps/exportStyle';
 import { defaultFilters, mapPreferences } from '../src/maps/mapPreferences';
@@ -59,4 +59,13 @@ test('uses seven local days for the daily chart and groups a leap month without 
   const bins = chartPeriods('month', month.start, month.end);
   expect(chartAreas(bins, [{ day: '2024-02-01', area: 2 }, { day: '2024-02-08', area: 3 },
     { day: '2024-02-29', area: 4 }, { day: '2024-03-01', area: 100 }])).toEqual([2, 3, 0, 0, 4]);
+});
+
+test('normalizes finite progress without announcing unknown data as a real percentage', () => {
+  expect(progressPercent(-0.2)).toBe(0);
+  expect(progressPercent(0)).toBe(0);
+  expect(progressPercent(0.456)).toBe(46);
+  expect(progressPercent(1)).toBe(100);
+  expect(progressPercent(1.2)).toBe(100);
+  for (const invalid of [NaN, Infinity, -Infinity]) expect(progressPercent(invalid)).toBeUndefined();
 });

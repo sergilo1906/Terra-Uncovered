@@ -8,10 +8,15 @@ export function useReducedMotion() {
   const [reduced, setReduced] = useState(true);
   useEffect(() => {
     let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+    let changed = false;
+    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
+      changed = true;
       if (active) setReduced(enabled);
+    });
+    // Si arriba un canvi del sistema, la consulta inicial no l'ha de sobreescriure.
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (active && !changed) setReduced(enabled);
     }).catch(() => undefined);
-    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
     return () => { active = false; listener.remove(); };
   }, []);
   return reduced || limitMotion;
