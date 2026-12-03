@@ -34,6 +34,19 @@ class DivisionTests(unittest.TestCase):
             self.assertEqual(country_requirements(zones), {"withCapital": needed, "withoutCapital": zones})
         self.assertLess(unlock_requirements("zone", 0.4, rules)["distanceOnlyKm"], 2)
 
+    def test_unlock_metadata_matches_mobile_distance_bands_and_overrides(self):
+        for area, km in [(10000, 40), (10001, 60), (50000, 60), (50001, 80),
+                         (150000, 80), (150001, 100)]:
+            with self.subTest(area=area):
+                requirement = unlock_requirements("zone", area, rules)
+                self.assertEqual(requirement["withReferenceKm"], km)
+                self.assertEqual(requirement["distanceOnlyKm"], km * 2)
+                self.assertEqual(requirement["rulesVersion"], rules["territorialUnlock"]["version"])
+        cork = unlock_requirements("group", 7504, rules, "group:IRL:CORK")
+        self.assertEqual((cork["withReferenceKm"], cork["distanceOnlyKm"]), (25, 50))
+        self.assertEqual(unlock_requirements("district", 2000, rules)["distanceOnlyKm"], 20)
+        self.assertIsNone(unlock_requirements("zone", 0, rules))
+
     def test_polygon_repair_and_hole_encoding(self):
         before = box(0, 0, 2, 2).difference(box(0.3, 0.4, 0.7, 1))
         self.assertEqual(decode_polygon(encode_polygon(before)), before)

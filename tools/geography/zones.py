@@ -1,7 +1,7 @@
 """Agrupa divisions reals i valida el resultat abans d'exportar-lo."""
 
 from dataclasses import dataclass, field
-from math import ceil, sqrt
+from math import ceil, floor, isfinite, sqrt
 
 from shapely import STRtree, segmentize, union_all
 from shapely.geometry import MultiPolygon
@@ -32,18 +32,22 @@ def target_zones(area, rules):
     return next((count for limit, count in rules["zoneThresholds"] if area <= limit), rules["largestZoneCount"])
 
 
-def unlock_requirements(kind, area, rules):
+def unlock_requirements(kind, area, rules, territory_id=None):
+    options = rules["territorialUnlock"]
+    kind = options["kindOverrides"].get(territory_id, "comarca" if kind == "district" else kind)
     standard = rules["unlock"].get(kind)
-    if standard is None:
+    if standard is None or not isfinite(area) or area <= 0:
         return None
     sites, with_reference, distance = standard
-    if kind == "zone" and area > 10_000:
-        with_reference = min(100, round(60 + 40 * area / 100_000))
+    if kind == "zone":
+        with_reference = next((km for limit, km in options["zoneDistance"] if area <= limit),
+                              options["largestZoneDistance"])
         distance = 2 * with_reference
-    # Una illa petita o un municipi minúscul no necessita centenars de quilòmetres.
-    sensible = max(0.1, round(sqrt(area) * 2, 1))
+    # Fem servir els mateixos llindars i arrodoniment que rulesForTerritory a l'app.
+    sensible = max(options["minimumDistanceKm"], floor(sqrt(area) * 20 + 0.5) / 10)
+    # Són objectius base: l'app els ajusta als llocs vàlids i a la població coneguda.
     return {"landmarks": sites if area >= 1 else 1, "withReferenceKm": min(with_reference, sensible / 2),
-            "distanceOnlyKm": min(distance, sensible), "rulesVersion": rules["rulesVersion"]}
+            "distanceOnlyKm": min(distance, sensible), "rulesVersion": options["version"]}
 
 
 def country_requirements(zones):
