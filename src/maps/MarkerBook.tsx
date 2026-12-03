@@ -1,15 +1,16 @@
 // Permet crear, editar, filtrar i tornar a visitar punts marcats al mapa.
-import { useState } from 'react';
-import { Alert, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, FlatList, Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AtlasChoices, atlasFields } from '../components/AtlasFields';
 import { palette, typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { useReducedMotion } from '../components/useReducedMotion';
-import { removeMarker, saveMarker } from '../database/atlasRepository';
+import { listMarkers, removeMarker, saveMarker } from '../database/atlasRepository';
 import type { StringKey } from '../i18n/strings';
 import { fieldTrips } from '../i18n/passport';
 import { useExploration } from '../services/ExplorationProvider';
+import { useAtlasQuery } from '../services/useAtlasQuery';
 import { markerCategories, type Coordinate, type MarkerCategory, type SavedMarker } from '../types/exploration';
 
 const markerLabels: Record<MarkerCategory, StringKey> = {
@@ -29,25 +30,28 @@ function makeDraft(point: Coordinate | SavedMarker): Draft {
   return 'name' in point ? { ...point } : { ...point, category: 'other', name: '' };
 }
 
-export function MarkerBook({ selection, markers, failed, refresh, close, show }: {
+export function MarkerBook({ selection, onChange, close, show }: {
   selection: MarkerSelection;
-  markers?: SavedMarker[];
-  failed: boolean;
-  refresh: () => void;
+  onChange: () => void;
   close: () => void;
   show: (marker: SavedMarker) => void;
 }) {
-  const { t, lang, scope } = useExploration();
+  const { t, lang, scope, fogEpoch } = useExploration();
   const reduced = useReducedMotion();
   const [filter, setFilter] = useState<MarkerCategory | 'all'>('all');
+  const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState<Draft | undefined>(() => selection.initial ? makeDraft(selection.initial) : undefined);
   const [busy, setBusy] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const categories = markerCategories.map((value) => ({ value, label: t[markerLabels[value]] }));
-  const folded = (name: string) => name.toLocaleLowerCase(lang).normalize('NFD').replace(/\p{M}/gu, '');
-  const visible = markers?.filter(({ category, name }) => (filter === 'all' || category === filter) &&
-    folded(name).includes(folded(search.trim())));
+  const load = useCallback(() => listMarkers(scope), [scope]);
+  const { data: markers, failed, refresh } = useAtlasQuery(`${scope}:${fogEpoch}`, load, undefined, !draft);
+  const visible = useMemo(() => {
+    const folded = (value: string) => value.toLocaleLowerCase(lang).normalize('NFD').replace(/\p{M}/gu, '');
+    const needle = folded(search.trim());
+    return markers?.filter(({ category, name }) => (filter === 'all' || category === filter) && (!needle || folded(name).includes(needle)));
+  }, [markers, filter, search, lang]);
 
   async function mutate(work: () => Promise<unknown>) {
     setBusy(true);
@@ -56,7 +60,9 @@ export function MarkerBook({ selection, markers, failed, refresh, close, show }:
       await work();
       setDraft(undefined);
       setFilter('all');
+      setShowFilters(false);
       refresh();
+      onChange();
     } catch {
       setSaveFailed(true);
     } finally {
@@ -74,8 +80,9 @@ export function MarkerBook({ selection, markers, failed, refresh, close, show }:
   return (
     <Modal animationType={reduced ? 'none' : 'slide'} supportedOrientations={['portrait', 'landscape-left', 'landscape-right']} onRequestClose={close}>
       <SafeAreaView style={styles.sheet}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
+        <FlatList data={draft ? [] : visible} keyExtractor={({ id }) => String(id)}
+          contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'} ListHeaderComponent={<View style={styles.listHead}>
           <View style={styles.heading}>
             <Text accessibilityRole="header" style={typography.heading}>{t.markers}</Text>
             <Action compact secondary label={t.close} onPress={close} />
@@ -94,7 +101,7 @@ export function MarkerBook({ selection, markers, failed, refresh, close, show }:
                   onPress={() => { void mutate(() => saveMarker(scope, draft)); }} />
                 <Action compact secondary label={t.cancel} disabled={busy} onPress={() => setDraft(undefined)} />
                 {draft.id !== undefined && <Action compact secondary label={t.showMarker} disabled={busy}
-                  onPress={() => { const saved = markers?.find(({ id }) => id === draft.id); if (saved) show(saved); }} />}
+                  onPress={() => show({ ...draft, id: draft.id! })} />}
               </View>
             </Panel>
           ) : (
@@ -102,14 +109,19 @@ export function MarkerBook({ selection, markers, failed, refresh, close, show }:
               <Action label={t.saveCenter} onPress={() => setDraft(makeDraft(selection.center))} />
               <TextInput value={search} onChangeText={setSearch} accessibilityLabel={fieldTrips[lang].searchMarker}
                 placeholder={fieldTrips[lang].searchMarker} placeholderTextColor={palette.muted} style={atlasFields.input} />
-              <AtlasChoices label={t.markerCategory} options={[{ value: 'all', label: t.all }, ...categories]} selected={filter} onChange={setFilter} />
+              <Action compact secondary label={filter === 'all' ? t.markerCategory : t[markerLabels[filter]]}
+                onPress={() => setShowFilters((value) => !value)} />
+              {showFilters && <AtlasChoices label={t.markerCategory} options={[{ value: 'all', label: t.all }, ...categories]}
+                selected={filter} onChange={(value) => { setFilter(value); setShowFilters(false); }} />}
               {!visible?.length && <Panel>
                 <Text style={typography.body}>{failed ? t.databaseError
                   : visible ? markers?.length ? fieldTrips[lang].noMarkerMatches : t.emptyMarkers : t.loadingRecords}</Text>
                 {failed && <Action label={t.retry} onPress={refresh} />}
               </Panel>}
-              {visible?.map((marker) => (
-                <Panel key={marker.id}>
+            </>
+          )}
+        </View>} renderItem={({ item: marker }) => (
+                <Panel>
                   <View style={styles.markerTitle}>
                     <View style={[styles.seal, { backgroundColor: markerColors[marker.category] }]} />
                     <View style={styles.titleText}>
@@ -123,10 +135,7 @@ export function MarkerBook({ selection, markers, failed, refresh, close, show }:
                     <Action compact secondary label={t.deleteMarker} disabled={busy} onPress={() => confirmRemoval(marker)} />
                   </View>
                 </Panel>
-              ))}
-            </>
-          )}
-        </ScrollView>
+        )} />
       </SafeAreaView>
     </Modal>
   );
@@ -135,6 +144,7 @@ export function MarkerBook({ selection, markers, failed, refresh, close, show }:
 const styles = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: palette.coal },
   content: { padding: 20, gap: 14 },
+  listHead: { gap: 14 },
   heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   markerTitle: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   titleText: { flex: 1 },

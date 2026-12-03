@@ -28,17 +28,20 @@ export function LandmarkLayer({ view, onCluster, filters }: {
   const source = useRef<GeoJSONSourceRef>(null);
   const { appActive, scope, fogEpoch, lang } = useAtlasSession();
   const revision = useLandmarkRevision();
-  const load = useCallback(async () => {
+  const load = useCallback(async (current: () => boolean) => {
     if (!appActive || view.zoom < 4.5) return;
     const [longitude, latitude] = view.center;
     const country = view.zoom >= 7 ? (await locateTerritories({
       longitude: wrapLongitude(longitude), latitude, timestamp: Date.now(), accuracy: 5,
     })).country?.country : undefined;
+    if (!current()) return;
     const places = await visibleLandmarks(view.bounds, view.zoom, country);
+    if (!current()) return;
     const visits = await landmarkVisits(places.map(({ id }) => id), scope);
     return { places, visits };
   }, [appActive, view, scope]);
-  const { data } = useAtlasQuery(`${scope}:${fogEpoch}`, load, revision);
+  const { west, east, north, south } = view.bounds;
+  const { data } = useAtlasQuery(`${scope}:${fogEpoch}:${view.zoom}:${west}:${east}:${south}:${north}`, load, revision, appActive);
   const points = useMemo(() => {
     const places = (data?.places ?? []).filter((place) => {
       if (place.icon === 'capital') return filters.capitals;

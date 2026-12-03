@@ -104,7 +104,7 @@ function Audit-Gps([string]$Longitude, [string]$Latitude) {
 }
 
 # La prova de rotació i pessic comparteix el mateix gest sintètic en tots els recorreguts.
-function Send-AuditMapGesture([string]$Output, [string]$Angle, [string]$Scale) {
+function Send-AuditMapGesture([string]$Output, [string]$Angle, [string]$Scale, [int]$X = 540, [int]$Y = 1000) {
     $dex = Join-Path $Output 'classes.dex'
     if (!(Test-Path -LiteralPath $dex)) {
         $platform = Get-ChildItem (Join-Path $env:ANDROID_HOME 'platforms') -Directory |
@@ -117,7 +117,7 @@ function Send-AuditMapGesture([string]$Output, [string]$Angle, [string]$Scale) {
         if ($LASTEXITCODE -ne 0) { throw 'No es pot preparar el gest per a Android.' }
     }
     Invoke-AuditAdb push $dex /data/local/tmp/terra-atlas-gesture.dex | Out-Null
-    Invoke-AuditAdb shell 'CLASSPATH=/data/local/tmp/terra-atlas-gesture.dex app_process /system/bin AtlasGesture' 540 1000 $Angle $Scale
+    Invoke-AuditAdb shell 'CLASSPATH=/data/local/tmp/terra-atlas-gesture.dex app_process /system/bin AtlasGesture' $X $Y $Angle $Scale
     Start-Sleep -Milliseconds 800
 }
 

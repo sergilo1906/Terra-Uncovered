@@ -453,6 +453,25 @@ test('supports notes, separate marker collections and persistent personal goals'
   expect(await atlas.listGoals('real')).toEqual([]);
 });
 
+test('lists markers around a wrapped viewport without recording discoveries or reading simulation markers', async () => {
+  const point = { latitude: 2, category: 'viewpoint' as const };
+  try {
+    await atlas.saveMarker('real', { ...point, longitude: 179.85, name: 'East' });
+    await atlas.saveMarker('real', { ...point, longitude: -179.9, name: 'West' });
+    await atlas.saveMarker('real', { ...point, longitude: 0, name: 'Distant' });
+    await atlas.saveMarker('simulation', { ...point, longitude: 179.85, name: 'Simulation' });
+    const window = { west: 179.7, east: 180.3, south: 1, north: 3 };
+    const visible = await atlas.listMarkers('real', window);
+    expect(visible.map(({ name }) => name).sort()).toEqual(['East', 'West']);
+    expect(await atlas.getMarker('real', visible[0].id)).toEqual(visible[0]);
+    expect(await atlas.listMarkers('real', { ...window, west: -180, east: 180 })).toHaveLength(3);
+    expect((await getStats()).cells).toBe(0);
+  } finally {
+    await eraseProgress('real', true);
+    await eraseProgress('simulation', true);
+  }
+});
+
 test('clearing exploration keeps personal markers and goals until the full privacy reset', async () => {
   await atlas.saveMarker('real', { ...position, name: 'Retained bookmark', category: 'home' });
   await atlas.saveGoal('real', { period: 'day', metric: 'meters', target: 500 });

@@ -18,6 +18,8 @@ export function mapPreferences(raw?: string | null): { view: AtlasView; filters:
       const value = saved?.filters?.[key];
       if (typeof value === 'boolean') filters[key] = value;
     }
-    return { view: saved?.view && views.includes(saved.view) ? saved.view : 'exploration', filters };
+    const view = saved?.view && views.includes(saved.view) ? saved.view : 'exploration';
+    if (view === 'physical') filters.physical = true;
+    return { view, filters };
   } catch { return { view: 'exploration', filters: { ...defaultFilters } }; }
 }

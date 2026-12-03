@@ -1,6 +1,6 @@
 // Prepara la recompensa visible i separa els avisos nous de la cartografia que ja coneixíem.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { difference } from 'polygon-clipping';
+import { difference, type MultiPolygon } from 'polygon-clipping';
 import { database } from '../database/database';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import type { Bounds, ExplorationScope } from '../types/exploration';
@@ -11,6 +11,7 @@ import { loadRewardGeometry, revealTerritories } from './unlockGeometry';
 type MapAward = { territory: string; kind: string; name_en: string; name_es: string };
 type AwardEvent = { key: string; awards: MapAward[]; previous: string[] };
 type RewardView = ReturnType<typeof revealTerritories>;
+type RewardSnapshot = { key: string; base: FogGeometry; area: MultiPolygon; view: RewardView };
 
 export function useTerritoryFog(base: FogGeometry, bounds: Bounds, zoom: number, scope: ExplorationScope, epoch: number,
   active: boolean, enabled: boolean, historical: boolean, before?: number, since?: number) {
@@ -43,19 +44,22 @@ export function useTerritoryFog(base: FogGeometry, bounds: Bounds, zoom: number,
     return () => clearTimeout(timer);
   }, [event]);
 
-  const load = useCallback(() => enabled && ids.length ? loadRewardGeometry(ids, bounds, zoom) : Promise.resolve([]), [bounds, ids, zoom, enabled]);
-  const { data: area, failed } = useAtlasQuery(key, load);
-  const [snapshot, show] = useState<{ key: string; view: RewardView }>();
+  const { west, east, south, north } = bounds;
+  const areaKey = `${key}:${zoom}:${west}:${east}:${south}:${north}:${revision}`;
+  const load = useCallback(() => ids.length ? loadRewardGeometry(ids, { west, east, south, north }, zoom) : Promise.resolve([]),
+    [west, east, south, north, ids, zoom]);
+  const { data: area, failed } = useAtlasQuery(areaKey, load, undefined, active && enabled);
+  const [snapshot, show] = useState<RewardSnapshot>();
   useEffect(() => {
     if (!enabled || !area?.length || !active) return;
     const frame = requestIdleCallback(() => {
-      try { show({ key, view: revealTerritories(base, area) }); }
+      try { show({ key: areaKey, base, area, view: revealTerritories(base, area) }); }
       catch { show(undefined); }
     }, { timeout: 100 });
     return () => cancelIdleCallback(frame);
-  }, [key, base, area, enabled, active]);
+  }, [areaKey, base, area, enabled, active]);
 
-  const [celebration, flash] = useState<{ event: AwardEvent; area: FogGeometry }>();
+  const [celebration, flash] = useState<{ event: AwardEvent; area: FogGeometry; view: string }>();
   // Quan tornem de segon pla agrupem els premis. Només animem un desbloqueig nou que ja és dins de la vista.
   useEffect(() => {
     if (!event || event.key !== key || event.awards.length !== 1 || !enabled || !active) return;
@@ -68,18 +72,19 @@ export function useTerritoryFog(base: FogGeometry, bounds: Bounds, zoom: number,
       if (cancelled || !newArea.length) return;
       const added = oldArea.length ? difference(newArea, oldArea) : newArea;
       const tint = revealTerritories(base, added).tint;
-      if (tint?.features.length) flash({ event, area: tint });
+      if (tint?.features.length) flash({ event, area: tint, view: areaKey });
     })().catch(() => undefined);
     return () => { cancelled = true; };
     // Fixem la vista en el moment de l'avís. Una panoràmica no ha de repetir el premi.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event, key]);
 
-  const open = enabled && !!area?.length && snapshot?.key === key;
+  // La màscara del premi només és vàlida si correspon a la vista i a les petjades que ara mostrem.
+  const open = enabled && !!area?.length && snapshot?.key === areaKey && snapshot.base === base && snapshot.area === area;
   return {
     ...(open ? snapshot.view : { fog: base, tint: undefined }),
-    area: enabled ? area : undefined, awarded, failed,
+    area: open ? area : undefined, awarded, failed: enabled && failed,
     event: active && event?.key === key ? event : undefined,
-    celebration: active && event && celebration?.event === event ? celebration.area : undefined,
+    celebration: enabled && active && event && celebration?.event === event && celebration.view === areaKey ? celebration.area : undefined,
   };
 }

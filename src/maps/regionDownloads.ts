@@ -9,7 +9,7 @@ import { LocalDataError } from '../database/failures';
 import { atomicWrite } from '../database/transaction';
 import type { Bounds } from '../types/exploration';
 import {
-  boundsContain, maxOfflineTileBytes, mbtilesRow, offlineByteLimit, offlineMapAgent, offlineMapProvider,
+  maxOfflineTileBytes, mbtilesRow, offlineByteLimit, offlineMapAgent, offlineMapProvider,
   offlineTileKey, offlineTransferBudget, openFreeMapRevision, planOfflineTiles, type OfflineTile,
 } from './offlineRegion';
 
@@ -72,11 +72,6 @@ export function loadOfflineRegions() {
     return result;
   })().finally(() => { reading = undefined; });
   return reading;
-}
-
-export function offlineRegionAt(items: OfflineRegion[], center: readonly [number, number]) {
-  return items.filter((region) => region.ready && boundsContain(region.bounds, center))
-    .sort((a, b) => b.zoom - a.zoom || b.edition.localeCompare(a.edition))[0];
 }
 
 export function offlineMapDiskUsage() {

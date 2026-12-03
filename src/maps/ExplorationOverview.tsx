@@ -36,7 +36,8 @@ export function ExplorationOverview({ bounds, zoom, scope, epoch, revision, befo
     }
     return { type: 'FeatureCollection', features };
   }, [active, keys, scope, before, since, segmentsVisible]);
-  const { data } = useAtlasQuery(`${scope}:${epoch}:${before}:${since}`, load, before === undefined ? revision : undefined);
+  const { data } = useAtlasQuery(`${scope}:${epoch}:${before}:${since}:${keys}:${segmentsVisible}`, load,
+    before === undefined ? revision : undefined, active && !!keys);
   if (!distant || !data?.features.length) return null;
   return <GeoJSONSource id="atlas-physical-overview" data={data}>
     <Layer id="atlas-overview-segments" type="line" minzoom={5} filter={['==', ['geometry-type'], 'LineString']}

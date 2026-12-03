@@ -2,6 +2,10 @@
 import regions from '../../assets/atlas-world-labels/positions.json';
 export const worldLabelPositions = regions;
 
+export function worldLabelBand(zoom: number) {
+  return zoom < 2.6 ? 'world' : zoom < 4.5 ? 'ocean' : 'hidden';
+}
+
 export const worldLabelImages = {
   'es-north-america': require('../../assets/atlas-world-labels/es-north-america.png'),
   'en-north-america': require('../../assets/atlas-world-labels/en-north-america.png'),

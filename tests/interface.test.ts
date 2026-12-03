@@ -38,7 +38,10 @@ test('applies unit conversions only when formatting the stored values', () => {
 test('keeps map visibility preferences separate from the default exploration mode', () => {
   expect(mapPreferences('{invalid')).toEqual({ view: 'exploration', filters: defaultFilters });
   expect(mapPreferences('{"view":"physical","filters":{"physical":false,"capitals":"false"}}')).toEqual({
-    view: 'physical', filters: { ...defaultFilters, physical: false },
+    view: 'physical', filters: defaultFilters,
+  });
+  expect(mapPreferences('{"view":"territories","filters":{"physical":false,"frontiers":false}}')).toEqual({
+    view: 'territories', filters: { ...defaultFilters, physical: false, frontiers: false },
   });
 });
 

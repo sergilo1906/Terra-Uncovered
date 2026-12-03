@@ -163,8 +163,8 @@ export function revealTerritories(base: FogGeometry, area: MultiPolygon) {
 }
 
 // Les fronteres de consulta provenen del catàleg públic. Tocar-les mai registra una visita.
-export async function atlasTerritoryAt(point: Coordinate, zoom: number) {
-  const { country, territories } = await locateTerritories({ ...point, timestamp: Date.now(), accuracy: 0 });
+export async function atlasTerritoryAt(point: Coordinate, zoom: number, accuracy = 0) {
+  const { country, territories } = await locateTerritories({ ...point, timestamp: Date.now(), accuracy });
   if (zoom < 5.5) return country?.id;
   const kinds = zoom < 8 ? ['zone', 'region'] : ['region', 'county', 'province', 'group', 'zone'];
   if (zoom >= 12) kinds.unshift('city', 'municipality', 'comarca');

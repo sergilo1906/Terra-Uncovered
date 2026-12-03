@@ -18,12 +18,14 @@ function roads(source: string): LayerSpecification[] {
     const width: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], ...sizes.flat()];
     const inset: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], ...sizes.flatMap(([zoom, size]) => [zoom, size * 0.63])];
     const filter: FilterSpecification = ['in', ['get', 'class'], ['literal', classes]];
+    const mainInk: ExpressionSpecification = ['match', ['get', 'class'], 'motorway', '#69482F', 'trunk', '#755538', '#846648'];
     return [
       { id: `atlas-roads-${id}`, type: 'line', source, 'source-layer': 'transportation', minzoom, filter, layout: round,
-        paint: { 'line-color': id === 'main' ? '#6C5339' : atlas.road, 'line-width': width,
+        paint: { 'line-color': id === 'main' ? mainInk : atlas.road, 'line-width': width,
           'line-opacity': ['interpolate', ['linear'], ['zoom'], minzoom, 0.48, minzoom + 1, 0.93] } },
       { id: `atlas-road-paper-${id}`, type: 'line', source, 'source-layer': 'transportation', minzoom: minzoom + 2, filter, layout: round,
-        paint: { 'line-color': id === 'main' ? '#E8CCA0' : atlas.light, 'line-width': inset,
+        paint: { 'line-color': id === 'main' ? ['match', ['get', 'class'], 'motorway', '#E4BD86', 'trunk', '#E8CCA0', '#EBD7B0'] : atlas.light,
+          'line-width': inset,
           'line-opacity': ['interpolate', ['linear'], ['zoom'], minzoom + 2, 0, minzoom + 4, 0.94] } },
     ];
   });
@@ -41,8 +43,8 @@ export function atlasGround(source: string): LayerSpecification[] {
     { id: 'atlas-parks', type: 'fill', source, 'source-layer': 'park', minzoom: 8.5, paint: {
       'fill-color': atlas.green, 'fill-opacity': 0.54, 'fill-outline-color': '#828369',
     } },
-    { id: 'atlas-relief', type: 'hillshade', source: 'relief', minzoom: 4.5, paint: {
-      'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 4.5, 0.18, 9, 0.63, 13, 0.6, 17, 0.34],
+    { id: 'atlas-relief', type: 'hillshade', source: 'relief', minzoom: 5.5, maxzoom: 17, paint: {
+      'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 5.5, 0.16, 9, 0.61, 12, 0.48, 15, 0.22, 17, 0],
       'hillshade-illumination-anchor': 'map', 'hillshade-illumination-direction': 315,
       'hillshade-shadow-color': '#705841', 'hillshade-highlight-color': atlas.light, 'hillshade-accent-color': atlas.relief,
     } },
@@ -70,7 +72,7 @@ export function atlasInk(source: string): LayerSpecification[] {
       'fill-opacity': ['interpolate', ['linear'], ['zoom'], 13.2, 0, 16, 0.68, 19, 0.76],
     } },
     { id: 'atlas-rail', type: 'line', source, 'source-layer': 'transportation', minzoom: 10.7,
-      filter: ['==', ['get', 'class'], 'rail'], paint: {
+      filter: ['in', ['get', 'class'], ['literal', ['rail', 'transit']]], paint: {
         'line-color': '#574E42', 'line-width': 0.9, 'line-dasharray': [3.3, 2.2], 'line-opacity': 0.73,
       } },
     ...roads(source),

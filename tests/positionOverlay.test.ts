@@ -1,7 +1,7 @@
 // L'indicador visual comprova el rumb i representa l'error del GPS, al marge del descobriment.
 import { destination } from '../src/exploration/sphere';
 import { containsTerrain } from '../src/maps/fog';
-import { accuracyCircle, courseFromFixes } from '../src/maps/positionOverlay';
+import { accuracyCircle, courseFromFixes, validMapPosition } from '../src/maps/positionOverlay';
 import type { Fix } from '../src/types/exploration';
 import type { MultiPolygon } from 'polygon-clipping';
 
@@ -34,4 +34,8 @@ test('rejects invalid coordinates, timestamps and accuracy before building a cou
     expect(accuracyCircle({ ...origin, ...invalid })).toBeUndefined();
   }
   expect(courseFromFixes(origin, { ...next, timestamp: NaN })).toBeUndefined();
+  expect(accuracyCircle({ ...origin, timestamp: -1 })).toBeUndefined();
+  expect(validMapPosition({ ...origin, timestamp: 0 })).toBe(true);
+  expect(validMapPosition({ ...origin, timestamp: 0.5 })).toBe(false);
+  expect(validMapPosition({ ...origin, accuracy: null })).toBe(true);
 });

@@ -12,7 +12,7 @@ const waterInk = { ...ink, 'text-color': atlas.waterInk };
 const worldInk = { ...ink, 'text-halo-color': '#D8C9AC', 'text-halo-width': 0.65 };
 
 function names(language: Language): ExpressionSpecification {
-  return ['coalesce', ['get', `name:${language}`], ['get', 'name:latin'], ['get', 'name'], ''];
+  return ['coalesce', ['get', `name:${language}`], ['get', `name_${language}`], ['get', 'name:latin'], ['get', 'name'], ''];
 }
 
 export function countryNames(language: Language, source: string): SymbolLayerSpecification {
@@ -49,7 +49,7 @@ export function detailNames(language: Language, source: string): SymbolLayerSpec
       }, paint: waterInk },
     { id: 'atlas-peaks', type: 'symbol', source, 'source-layer': 'mountain_peak', minzoom: 9.5,
       filter: ['has', 'ele'], layout: {
-        'icon-image': 'atlas-summit', 'icon-size': 0.22, 'icon-padding': 5, 'text-optional': true,
+        'icon-image': 'atlas-summit', 'icon-size': 0.22, 'text-optional': true,
         'text-field': ['concat', placeName, '\n', ['to-string', ['get', 'ele']], ' m'], 'text-font': serif,
         'text-size': 11, 'text-anchor': 'top', 'text-offset': [0, 0.95], 'text-max-width': 9,
         'symbol-sort-key': ['coalesce', ['get', 'rank'], 20],

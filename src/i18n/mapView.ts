@@ -13,7 +13,9 @@ export const mapViewWords = {
     measure: 'Consultar superficie física', noMeasure: 'El catálogo disponible no permite estimarla.',
     inheritedNotice: 'Revelado por', periodNew: 'Nuevos en el período', periodCumulative: 'Acumulado hasta la fecha',
     today: 'Hoy', lastWeek: 'Últimos 7 días', lastMonth: 'Último mes', lastYear: 'Último año',
-    firstMonth: 'Mi primer mes',
+    firstMonth: 'Mi primer mes', gpsAvailable: 'GPS disponible', selection: 'Territorio seleccionado',
+    official: 'Frontera oficial', zone: 'Zona de exploración', gpsSeal: 'Posición GPS',
+    legendToggle: 'Ver leyenda', legendClose: 'Ocultar leyenda',
   },
   en: {
     options: 'Atlas view', exploration: 'Exploration', physical: 'GPS tracks', territories: 'Territories',
@@ -28,6 +30,8 @@ export const mapViewWords = {
     measure: 'Check explored area', noMeasure: 'The available catalog cannot provide an estimate.',
     inheritedNotice: 'Revealed by', periodNew: 'First revealed in this period', periodCumulative: 'Cumulative to this date',
     today: 'Today', lastWeek: 'Last 7 days', lastMonth: 'Past month', lastYear: 'Past year',
-    firstMonth: 'My first month',
+    firstMonth: 'My first month', gpsAvailable: 'GPS available', selection: 'Selected territory',
+    official: 'Official boundary', zone: 'Exploration zone', gpsSeal: 'GPS position',
+    legendToggle: 'Show legend', legendClose: 'Hide legend',
   },
 };

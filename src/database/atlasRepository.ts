@@ -1,5 +1,7 @@
 // Centralitza les consultes de l'atles, les rutes, els marcadors i els objectius.
-import type { Coordinate, ExplorationScope, GoalPeriod, MarkerCategory, PersonalGoal, RoutePoint, SavedMarker } from '../types/exploration';
+import { markerCategories, type Bounds, type Coordinate, type ExplorationScope, type GoalPeriod, type MarkerCategory,
+  type PersonalGoal, type RoutePoint, type SavedMarker } from '../types/exploration';
+import { wrapLongitude } from '../utils/geo';
 import { database, write } from './database';
 
 export async function getPeriodTotals(scope: ExplorationScope, from: string, to: string) {
@@ -81,13 +83,26 @@ export async function getTripRewards(trip: { startedAt: number; endedAt: number;
   return { badges: badges.map(({ id }) => id), area: Math.max(trip.newArea, total?.area ?? 0) };
 }
 
-export async function listMarkers(scope: ExplorationScope) {
-  return (await database(scope)).getAllAsync<SavedMarker>('SELECT id, name, category, latitude, longitude FROM markers ORDER BY created_at DESC, id DESC');
+const markerFields = 'SELECT id, name, category, latitude, longitude FROM markers';
+
+export async function listMarkers(scope: ExplorationScope, bounds?: Bounds) {
+  const db = await database(scope);
+  if (!bounds) return db.getAllAsync<SavedMarker>(`${markerFields} ORDER BY created_at DESC, id DESC`);
+  // Consultem la finestra visible i admetem les dues bandes si la vista travessa els 180 graus.
+  const { south, north } = bounds;
+  const west = wrapLongitude(bounds.west), east = wrapLongitude(bounds.east);
+  if (bounds.east - bounds.west >= 360) return db.getAllAsync<SavedMarker>(`${markerFields} WHERE latitude BETWEEN ? AND ?`, south, north);
+  const range = west <= east ? 'longitude BETWEEN ? AND ?' : '(longitude >= ? OR longitude <= ?)';
+  return db.getAllAsync<SavedMarker>(`${markerFields} WHERE latitude BETWEEN ? AND ? AND ${range}`, south, north, west, east);
+}
+
+export async function getMarker(scope: ExplorationScope, id: number) {
+  return (await database(scope)).getFirstAsync<SavedMarker>(`${markerFields} WHERE id = ?`, id);
 }
 
 export function saveMarker(scope: ExplorationScope, marker: Coordinate & { id?: number; name: string; category: MarkerCategory }) {
   const name = marker.name.trim();
-  if (!name || name.length > 72 || !Number.isFinite(marker.latitude) || Math.abs(marker.latitude) > 90 ||
+  if (!name || name.length > 72 || !markerCategories.includes(marker.category) || !Number.isFinite(marker.latitude) || Math.abs(marker.latitude) > 90 ||
     !Number.isFinite(marker.longitude) || Math.abs(marker.longitude) > 180) {
     throw new Error('Invalid place marker.');
   }

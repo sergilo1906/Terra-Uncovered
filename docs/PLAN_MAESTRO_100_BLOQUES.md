@@ -26,21 +26,21 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 018 | 27 | Estados — carga, errores, ausencia, confirmaciones y reintentos | Pendiente |
 | 019 | 27 | Diseño adaptable — móviles, tabletas y orientación | Pendiente |
 | 020 | 27 | Accesibilidad — TalkBack, VoiceOver, contraste, áreas táctiles y texto | Pendiente |
-| 021 | 25 | Motor cartográfico — MapLibre, configuración, renderizado y arquitectura | Pendiente |
-| 022 | 25 | Diseño visual — atlas, colores, texturas, estilos y acabados | Pendiente |
-| 023 | 25 | Representación mundial — continentes, países, océanos, islas y entidades especiales | Parcial: corrección remota; validación local pendiente |
-| 024 | 25 | Fronteras — oficiales, administrativas y zonas de exploración | Pendiente |
-| 025 | 25 | Etiquetas — nombres geográficos | Pendiente |
-| 026 | 25 | Cámara — posición, movimiento, orientación, recuperación y encuadre | Pendiente |
-| 027 | 25 | Zoom y niveles de detalle — límites, transiciones e información | Pendiente |
-| 028 | 25 | Controles — brújula, escala, zoom, localización y botones | Parcial: corrección remota; validación local pendiente |
-| 029 | 25 | Modos de cámara — libre, seguimiento y orientación | Parcial: corrección remota; validación local pendiente |
-| 030 | 25 | Modos visuales — exploración, superficie física y territorios | Pendiente |
-| 031 | 25 | Capas y filtros — capitales, fronteras, lugares, marcadores y superficie | Pendiente |
-| 032 | 25 | Opciones — configuración, leyenda y preferencias | Pendiente |
-| 033 | 25 | Pantalla completa — entrada, salida, adaptación y controles | Pendiente |
-| 034 | 25 | Panel inferior — estado, superficie, acciones, expansión y resumen | Pendiente |
-| 035 | 25 | Marcadores — creación, edición, categorías, búsqueda, eliminación y persistencia | Pendiente |
+| 021 | 25 | Motor cartográfico — MapLibre, configuración, renderizado y arquitectura | PRUEBAS Y EMULADOR · transición MBTiles e iOS pendientes |
+| 022 | 25 | Diseño visual — atlas, colores, texturas, estilos y acabados | VERIFICADO EN EMULADOR · relieve real |
+| 023 | 25 | Representación mundial — continentes, países, océanos, islas y entidades especiales | VERIFICADO EN EMULADOR · atlas básico y en línea |
+| 024 | 25 | Fronteras — oficiales, administrativas y zonas de exploración | PRUEBAS Y EMULADOR · estilo, geometría y filtro |
+| 025 | 25 | Etiquetas — nombres geográficos | PRUEBAS Y EMULADOR · escalas y recursos locales |
+| 026 | 25 | Cámara — posición, movimiento, orientación, recuperación y encuadre | PRUEBAS Y EMULADOR · cámara durante filtros, gestos y recuperación |
+| 027 | 25 | Zoom y niveles de detalle — límites, transiciones e información | PRUEBAS Y EMULADOR · rango y carga por escala |
+| 028 | 25 | Controles — brújula, escala, zoom, localización y botones | PARCIAL · falta validar la ubicación en teléfonos |
+| 029 | 25 | Modos de cámara — libre, seguimiento y orientación | PARCIAL · rumbo mediante datos de prueba |
+| 030 | 25 | Modos visuales — exploración, superficie física y territorios | VERIFICADO EN EMULADOR · tres modos |
+| 031 | 25 | Capas y filtros — capitales, fronteras, lugares, marcadores y superficie | PARCIAL · filtros y geometría comprobados con muestras seleccionadas |
+| 032 | 25 | Opciones — configuración, leyenda y preferencias | PRUEBAS Y EMULADOR · leyenda, opciones y preferencias |
+| 033 | 25 | Pantalla completa — entrada, salida, adaptación y controles | VERIFICADO EN EMULADOR · entrada, controles y salida |
+| 034 | 25 | Panel inferior — estado, superficie, acciones, expansión y resumen | PARCIAL · panel y ficha auditados, GPS físico pendiente |
+| 035 | 25 | Marcadores — creación, edición, categorías, búsqueda, eliminación y persistencia | VERIFICADO EN EMULADOR Y SQLITE · creación, edición, consulta y borrado |
 | 036 | 23 | Sistema de niebla — generación, apariencia, opacidad y zonas desconocidas | VERIFICADO MEDIANTE PRUEBAS |
 | 037 | 23 | Revelación — física, premios, bordes y actualización | VERIFICADO MEDIANTE PRUEBAS |
 | 038 | 23 | H3 — celdas, resoluciones, geometrías, superficies y agrupaciones | VERIFICADO MEDIANTE PRUEBAS |
@@ -171,3 +171,25 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 093 | Generadores, fuentes fijadas y validadores. | Se verificaron 20 fuentes locales, el catálogo actual y cuatro archivos candidatos. Los recursos distribuidos siguen en su versión anterior. |
 
 [Informe de fase 24, inventario y pruebas](FASE_24_GEOGRAFIA_Y_DESBLOQUEOS.md)
+
+## Evidencia local de los quince bloques cartográficos
+
+| Bloque | Archivos y subapartados | Revisión, corrección y alcance |
+| --- | --- | --- |
+| 021 | `ExplorationMap.tsx`, `AtlasReferenceLayers.tsx`, `atlasStyle.ts`, `regionDownloads.ts`. | Se conservaron MapLibre 11.5.1 y sus fuentes. La capa de presentación quedó separada del estilo base. El selector regional conserva la cobertura válida. Las pruebas de MBTiles comprueban estilo y selección, y las pruebas nativas se registran en el informe. |
+| 022 | `atlasDetail.ts`, `atlasLabels.ts`, `atlasPalette.ts`, recursos originales. | Se ajustó la tinta de las carreteras y el relieve, se mantuvo el papel y se comprobó el sombreado real de los Alpes en Android. Las curvas de nivel quedan pendientes de una fuente mantenible y del preprocesamiento por escala. |
+| 023 | `atlasStyle.ts`, `WorldLabels.tsx`, `ExplorationOverview.tsx`. | La corrección remota del océano se conserva en todos los zooms del atlas básico. Se amplió la visibilidad del océano vectorial. Hay capturas de mapa mundial y línea de costa a varias escalas, con resolución distinta según la fuente. |
+| 024 | `atlasStyle.ts`, `atlasContours.ts`, `territoryGeometry.ts`, `unlockGeometry.ts`. | Se separaron trazos de fronteras oficiales, disputadas y de juego. Cambiar el filtro ya se limita a capas. Las pruebas de geometría conservan los límites de adjudicación. |
+| 025 | `atlasLabels.ts`, `atlasWorld.ts`, `WorldLabels.tsx`. | Rótulos locales con tinta original y tramos de escala. Los nombres vectoriales por idioma usan colisión nativa. Se retiró el ajuste `icon-padding` que provocaba un cierre en Android. Los topónimos detallados dependen de glyphs y teselas en línea. |
+| 026 | `ExplorationMap.tsx`, `viewport.ts`. | La cámara libre deja de autocentrarse tras interacción manual. El guardado se limita a vistas asentadas. Se probaron normalización, antimeridiano y transición de filtros. |
+| 027 | `viewport.ts`, `atlasDetail.ts`, `useFog.ts`, `fogCells.ts`. | Se conservó el rango 0–20. La lectura de 240 huellas visibles en un historial de un millón bajó de 7.098,839 a 1,196 ms en el banco SQLite alternado. |
+| 028 | `AtlasHud.tsx`, `positionOverlay.ts`. | Se verificó la validación remota y se extendió al punto mostrado. La escala evita entradas inválidas y conserva su formato. Las pruebas de orientación y controles físicos se distinguen en el informe. |
+| 029 | `ExplorationMap.tsx`, `positionOverlay.ts`. | Libre, seguimiento y rumbo utilizan flujos distintos. La detección de rumbo se probó con reposo, desplazamientos válidos, lecturas antiguas, saltos y antimeridiano. Falta marcha real en teléfonos. |
+| 030 | `mapPreferences.ts`, `useTerritoryFog.ts`, `FogLayers.tsx`. | Una composición de premio exige la geometría física y el recorte de la vista actual. Recorrido real mantiene activas las huellas. Las pruebas de recorte y las capturas distinguen superficie física y premios. |
+| 031 | `AtlasOptions.tsx`, `LandmarkLayer.tsx`, `ExplorationMap.tsx`. | Se redujeron consultas cuando la capa está oculta y se descartaron vistas antiguas. Los filtros siguen separados de SQLite del progreso. |
+| 032 | `AtlasOptions.tsx`, `mapPreferences.ts`, `offlineRegion.ts`. | Leyenda plegable, acciones y filtros según contexto. Las pruebas cubren preferencias antiguas, datos inválidos y elección de cobertura. |
+| 033 | `AtlasHud.tsx`, `ExploreScreen.tsx`. | Se mantuvieron controles y atribuciones al abrir pantalla completa. El botón Atrás cierra el modo en Android. Queda comprobar los márgenes de iPhone en ejecución. |
+| 034 | `TerritorySheet.tsx`, `CountryPlate.tsx`, panel de expedición. | Se distinguen selección y ubicación GPS. Las métricas se leen desde las reglas originales y las superficies conservan su significado. |
+| 035 | `MarkerBook.tsx`, `atlasRepository.ts`, `ExplorationMap.tsx`. | Consulta por área, grupos nativos, libro virtualizado y lectura por identificador. En Android se creó, buscó, editó y borró un marcador. Las pruebas SQLite cubren aislamiento de simulación y consulta a ambos lados de 180°. |
+
+[Informe de fase 25, capturas, rendimiento y límites](FASE_25_MOTOR_CARTOGRAFICO.md)

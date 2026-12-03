@@ -70,9 +70,8 @@ export function AtlasControls({ t, bearing, zoom, fullscreen, locating, compact,
       </View>
     </Tool>
   );
-  if (fullscreen) return <View style={styles.group}>{fullscreenControl}</View>;
   return (
-    <View style={[styles.controls, compact && styles.compactControls]}>
+    <View style={[styles.controls, compact && styles.compactControls, fullscreen && styles.fullscreenTools]}>
       <View style={group}>
         <Tool label={t.north} onPress={onNorth} compass compact={compact} value={`${degrees}°`}>
           {!compact && <Text style={styles.north}>N</Text>}
@@ -94,14 +93,16 @@ export function AtlasControls({ t, bearing, zoom, fullscreen, locating, compact,
           {locating ? <ActivityIndicator color={palette.gold} /> : <Image accessible={false} source={atlasTarget} style={styles.toolIcon} />}
         </Tool>
       </View>}
+      {fullscreen && <View style={group}>{fullscreenControl}</View>}
     </View>
   );
 }
 
-export function AtlasScale({ latitude, zoom, lang, label, units = 'metric' }: {
-  latitude: number; zoom: number; lang: Language; label: string; units?: Units;
+export function AtlasScale({ latitude, zoom, lang, label, units = 'metric', compact = false }: {
+  latitude: number; zoom: number; lang: Language; label: string; units?: Units; compact?: boolean;
 }) {
-  const { meters, width } = atlasScale(latitude, zoom);
+  const { meters, width } = atlasScale(latitude, zoom, compact ? 75 : 102);
+  if (!width) return null;
   const value = meters < 1 && units === 'metric' ? `${formatNumber(meters, lang, 2)} m` : formatDistance(meters, lang, units);
   return (
     <View accessible accessibilityLabel={`${label} · ${value}`} style={styles.scale}>
@@ -151,6 +152,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end', maxWidth: 210, marginLeft: 'auto',
     backgroundColor: palette.coal, borderRadius: radius.field, borderWidth: 1, borderColor: palette.darkBorder,
   },
+  fullscreenTools: { maxWidth: 248 },
   group: {
     backgroundColor: palette.coal, borderRadius: radius.field, borderWidth: 1, borderColor: palette.darkBorder,
     overflow: 'hidden', boxShadow: shadow.float,

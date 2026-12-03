@@ -1,7 +1,8 @@
 // Comprova l'estil cartogràfic i les operacions dels controls del mapa.
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
-import { makeAtlasStyle, makeLocalAtlasStyle, offlineFogAnchor, onlineFogAnchor } from '../src/maps/atlasStyle';
-import { worldLabelImages, worldLabelPositions } from '../src/maps/atlasWorld';
+import { atlasBoundaries, atlasCountryLabels, atlasDetailedLabels, atlasInkAnchor, atlasReferenceAnchor,
+  makeAtlasStyle, makeLocalAtlasStyle, offlineFogAnchor, onlineFogAnchor } from '../src/maps/atlasStyle';
+import { worldLabelBand, worldLabelImages, worldLabelPositions } from '../src/maps/atlasWorld';
 import { type AtlasArea, atlasScale, canReuseAtlasArea, degreesFromNorth, discoveryBounds, restoreViewport, saveableViewport,
   zoomStep } from '../src/maps/viewport';
 
@@ -41,6 +42,28 @@ test('ships offline atlas names in both languages for every public reference', (
   for (const { id } of worldLabelPositions) for (const lang of ['es', 'en']) {
     expect(worldLabelImages).toHaveProperty(`${lang}-${id}`);
   }
+  expect([0, 2.59, 2.6, 4.49, 4.5, 20].map(worldLabelBand)).toEqual([
+    'world', 'world', 'ocean', 'ocean', 'hidden', 'hidden',
+  ]);
+});
+
+test('switches language and frontiers through layers and keeps the physical mask between the named anchors', () => {
+  const managed = makeAtlasStyle('en', true);
+  expect(managed).toEqual(makeAtlasStyle('es', true));
+  const layers = managed.layers.map(({ id }) => id);
+  expect(layers.indexOf(atlasInkAnchor)).toBeLessThan(layers.indexOf(onlineFogAnchor));
+  expect(layers.indexOf(atlasReferenceAnchor)).toBeGreaterThan(layers.indexOf(onlineFogAnchor));
+  const detail = atlasDetailedLabels('es');
+  const borders = atlasBoundaries(false);
+  expect(layers).not.toContain(detail[0].id);
+  expect(layers).not.toContain(borders[0].id);
+  const displayed = [...managed.layers];
+  displayed.splice(layers.indexOf(atlasReferenceAnchor), 0, ...borders, atlasCountryLabels('es'));
+  displayed.splice(layers.indexOf(atlasInkAnchor), 0, ...detail);
+  expect(validateStyleMin({ ...managed, layers: displayed })).toEqual([]);
+  expect(managed.layers.find(({ id }) => id === 'atlas-unknown-ocean')?.maxzoom).toBeUndefined();
+  expect(borders.find(({ id }) => id === 'atlas-world-engraving')?.maxzoom)
+    .toBe(borders.find(({ id }) => id === 'atlas-country-borders')?.minzoom);
 });
 
 test('restores a saved viewpoint, normalizes wraparound, and ignores invalid preferences', () => {
@@ -70,6 +93,10 @@ test('reports a metric scale that shrinks with zoom and with distance from the e
   expect(atlasScale(0, 17).meters).toBe(50);
   expect(atlasScale(60, 16).meters).toBe(50);
   expect(atlasScale(85, 20).width).toBeLessThanOrEqual(102);
+  expect(atlasScale(85.1, 21)).toEqual(atlasScale(85.05112878, 20));
+  expect(atlasScale(30, 12, 0)).toEqual({ meters: 0, width: 0 });
+  expect(atlasScale(NaN, 12)).toEqual({ meters: 0, width: 0 });
+  expect(atlasScale(37, Infinity)).toEqual({ meters: 0, width: 0 });
 });
 
 test('pads the visible discoveries across the antimeridian', () => {

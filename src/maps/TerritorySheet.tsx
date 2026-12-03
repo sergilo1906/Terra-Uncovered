@@ -17,7 +17,9 @@ import { useAtlasQuery } from '../services/useAtlasQuery';
 import { useUnlockRevision } from '../unlock/useUnlockRevision';
 import { atlasTerritoryBounds } from './unlockGeometry';
 
-export function TerritorySheet({ id, close, fit }: { id: string; close: () => void; fit: (bounds: [number, number, number, number]) => void }) {
+export function TerritorySheet({ id, fromGps, close, fit }: {
+  id: string; fromGps?: boolean; close: () => void; fit: (bounds: [number, number, number, number]) => void;
+}) {
   const { scope, fogEpoch, lang, t } = useAtlasSession();
   const router = useRouter();
   const words = unlockWords[lang];
@@ -48,6 +50,7 @@ export function TerritorySheet({ id, close, fit }: { id: string; close: () => vo
       <View style={styles.sheet} accessibilityViewIsModal>
         <Panel style={styles.panel}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+            <Text style={typography.eyebrow}>{fromGps ? labels.here : labels.selection}</Text>
             {data ? <TerritoryRecord record={data.record} parentName={data.parent?.[lang]} /> : data === null
               ? <Text style={typography.body}>{words.missing}</Text>
               : <ReadState dark={false} loading={words.loading} failed={failed ? words.error : undefined}

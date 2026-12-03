@@ -34,16 +34,18 @@ export function canReuseAtlasArea(previous: AtlasArea, next: AtlasArea) {
 }
 
 export function zoomStep(zoom: number, direction: number) {
-  return Math.max(minZoom, Math.min(maxZoom, zoom + direction));
+  const start = Number.isFinite(zoom) ? zoom : minZoom;
+  return Math.max(minZoom, Math.min(maxZoom, start + (Number.isFinite(direction) ? direction : 0)));
 }
 
 export function degreesFromNorth(bearing: number) {
-  return ((bearing + 180) % 360 + 360) % 360 - 180;
+  return Number.isFinite(bearing) ? ((bearing + 180) % 360 + 360) % 360 - 180 : 0;
 }
 
 export function saveableViewport({ center: [longitude, latitude], zoom, bearing }: AtlasViewport) {
-  return JSON.stringify([Number(wrapLongitude(longitude).toFixed(5)), Number(latitude.toFixed(5)),
-    Number(zoom.toFixed(3)), Number(degreesFromNorth(bearing).toFixed(1))]);
+  return JSON.stringify([Number(wrapLongitude(longitude).toFixed(5)),
+    Number(Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, latitude)).toFixed(5)),
+    Number(zoomStep(zoom, 0).toFixed(3)), Number(degreesFromNorth(bearing).toFixed(1))]);
 }
 
 export function restoreViewport(value: string | null | undefined): AtlasViewport | undefined {
@@ -58,9 +60,11 @@ export function restoreViewport(value: string | null | undefined): AtlasViewport
 }
 
 export function atlasScale(latitude: number, zoom: number, maxWidth = 102) {
+  if (![latitude, zoom, maxWidth].every(Number.isFinite) || maxWidth <= 0) return { meters: 0, width: 0 };
   const clamped = Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, latitude));
-  const metersPerPoint = equatorMeters * Math.cos(clamped * Math.PI / 180) / (tilePoints * 2 ** zoom);
+  const metersPerPoint = equatorMeters * Math.cos(clamped * Math.PI / 180) / (tilePoints * 2 ** zoomStep(zoom, 0));
   const maxMeters = maxWidth * metersPerPoint;
+  if (!Number.isFinite(maxMeters) || maxMeters <= 0) return { meters: 0, width: 0 };
   const unit = 10 ** Math.floor(Math.log10(maxMeters));
   const meters = (maxMeters >= 5 * unit ? 5 : maxMeters >= 2 * unit ? 2 : 1) * unit;
   return { meters, width: meters / metersPerPoint };

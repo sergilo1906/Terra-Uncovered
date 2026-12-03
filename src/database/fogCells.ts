@@ -6,24 +6,23 @@ import type { Bounds, Coordinate } from '../types/exploration';
 import { EARTH_RADIUS_METERS, wrapLongitude } from '../utils/geo';
 import { padForCellOverlap, type SpatialTile, tilesInBounds } from '../utils/spatialTiles';
 
-function queryRegion(tile: SpatialTile, padded: Bounds, column: 'tile_key' | 'fog_key') {
+function queryRegion(tile: SpatialTile, padded: Bounds) {
   const keys = tilesInBounds(padded, tile.z).map(({ key }) => key);
-  const regions = keys.map(() => `(${column} >= ? AND ${column} < ?)`).join(' OR ');
   const west = wrapLongitude(padded.west);
   const east = wrapLongitude(padded.east);
   const longitude = west <= east ? 'longitude BETWEEN ? AND ?' : '(longitude >= ? OR longitude <= ?)';
-  const args = [...keys.flatMap((key) => [key, key + '4']), padded.south, padded.north, west, east];
-  return { where: `(${regions}) AND latitude BETWEEN ? AND ? AND ${longitude}`, args };
+  return { keys, where: `latitude BETWEEN ? AND ? AND ${longitude}`, args: [padded.south, padded.north, west, east] };
 }
 
 export async function readCellsForTile(
   db: Pick<SQLiteDatabase, 'getAllAsync'>, tile: SpatialTile, cellLimit = 4_000, before?: number,
 ) {
   // Només les cel·les històriques dibuixen territori. Les noves serveixen per a les estadístiques.
-  const { where, args } = queryRegion(tile, padForCellOverlap(tile.bounds), 'tile_key');
-  const select = `FROM cells WHERE substr(id, 2, 1) = 'b' AND ${where}${before === undefined ? '' : ' AND first_discovered_at < ?'}`;
-  if (before !== undefined) args.push(before);
-  const rows = await db.getAllAsync<{ id: string }>(`SELECT id ${select} LIMIT ?`, ...args, cellLimit + 1);
+  const { keys, where, args } = queryRegion(tile, padForCellOverlap(tile.bounds));
+  const regions = keys.map(() => '(tile_key >= ? AND tile_key < ?)').join(' OR ');
+  const rows = await db.getAllAsync<{ id: string }>(`SELECT id FROM cells WHERE substr(id, 2, 1) = 'b' AND (${regions})
+    AND ${where}${before === undefined ? '' : ' AND first_discovered_at < ?'} LIMIT ?`,
+  ...keys.flatMap((key) => [key, key + '4']), ...args, ...(before === undefined ? [] : [before]), cellLimit + 1);
 
   return { ids: rows.map(({ id }) => id), overflow: rows.length > cellLimit };
 }
@@ -71,13 +70,18 @@ type StrokeCursor = { fogKey: string; timestamp: number; tripId: number };
 
 async function readStrokePage(db: Pick<SQLiteDatabase, 'getAllAsync'>, tile: SpatialTile, before?: number,
   cursor?: StrokeCursor, limit = 192) {
-  const { where, args } = queryRegion(tile, fogQueryPadding(tile.bounds), 'fog_key');
+  const { keys, where, args } = queryRegion(tile, fogQueryPadding(tile.bounds));
+  // Llegim els prefixos primer. Amb els prefixos units per OR SQLite podia recórrer tot l'índex
+  // per satisfer l'ordre de la pàgina, fins i tot quan la vista contenia molt poques petjades.
   const rows = await db.getAllAsync<StrokeCursor & { latitude: number; longitude: number;
     fromLat: number | null; fromLng: number; radius: number }>(`SELECT trip_id AS tripId, timestamp, latitude, longitude,
-    origin_lat AS fromLat, origin_lng AS fromLng, discovery_radius AS radius, fog_key AS fogKey FROM territory_strokes
-    WHERE ${where}${before === undefined ? '' : ' AND timestamp < ?'}
+    origin_lat AS fromLat, origin_lng AS fromLng, discovery_radius AS radius, fog_key AS fogKey
+    FROM json_each(?) AS tile CROSS JOIN territory_strokes INDEXED BY territory_strokes_fog_key
+    WHERE fog_key>=${cursor ? 'MAX(tile.value, ?)' : 'tile.value'} AND fog_key<tile.value||'4'
+    AND ${where}${before === undefined ? '' : ' AND timestamp < ?'}
     ${cursor ? 'AND (fog_key, timestamp, trip_id) > (?, ?, ?)' : ''}
-    ORDER BY fog_key, timestamp, trip_id LIMIT ?`, ...args, ...(before === undefined ? [] : [before]),
+    ORDER BY fog_key, timestamp, trip_id LIMIT ?`, JSON.stringify(keys), ...(cursor ? [cursor.fogKey] : []),
+  ...args, ...(before === undefined ? [] : [before]),
   ...(cursor ? [cursor.fogKey, cursor.timestamp, cursor.tripId] : []), limit);
   const candidates: SavedStroke[] = rows.map(({ tripId, timestamp, latitude, longitude, fromLat, fromLng, radius }) => ({
     tripId, timestamp, radius, to: { latitude, longitude },

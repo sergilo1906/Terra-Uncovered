@@ -51,6 +51,19 @@ export function boundsContain(bounds: Bounds, [longitude, latitude]: readonly [n
   return longitude >= bounds.west && longitude <= bounds.east && latitude >= bounds.south && latitude <= bounds.north;
 }
 
+// Si dues regions coincideixen, mantenim la que ja es mostra fins a sortir dels seus límits.
+export function chooseOfflineRegion<T extends { id: string; uri: string; ready: boolean; bounds: Bounds; zoom: number; edition: string }>(
+  regions: T[], center: readonly [number, number], options: {
+    pinned?: string; displayed?: string; allowAutomatic: boolean; unavailable?: ReadonlySet<string>;
+  },
+) {
+  const inside = regions.filter(({ ready, bounds, uri }) => ready && boundsContain(bounds, center) && !options.unavailable?.has(uri));
+  const explicit = inside.find(({ id }) => id === options.pinned);
+  if (explicit || !options.allowAutomatic) return explicit;
+  return inside.find(({ uri }) => uri === options.displayed) ??
+    inside.sort((a, b) => b.zoom - a.zoom || b.edition.localeCompare(a.edition))[0];
+}
+
 // MBTiles numera les files des del sud. OpenFreeMap les numera des del nord.
 export const mbtilesRow = (tile: OfflineTile) => 2 ** tile.z - 1 - tile.y;
 export const offlineTileKey = ({ z, x, y }: OfflineTile) => `${z}/${x}/${y}`;
