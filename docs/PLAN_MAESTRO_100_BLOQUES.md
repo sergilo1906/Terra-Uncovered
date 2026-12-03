@@ -13,9 +13,9 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 005 | 26 | Paleta de colores — fondos, contrastes y estados | Pendiente |
 | 006 | 26 | Tipografía — fuentes, tamaños, jerarquía, legibilidad y escalado | Pendiente |
 | 007 | 26 | Iconografía — navegación, exploración, lugares y acciones | Pendiente |
-| 008 | 26 | Sistema de diseño — espaciados, bordes, proporciones y alineaciones | Pendiente |
-| 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | Pendiente |
-| 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | Pendiente |
+| 008 | 26 | Sistema de diseño — espaciados, bordes, proporciones y alineaciones | Parcial: corrección remota; validación local pendiente |
+| 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | Parcial: corrección remota; validación local pendiente |
+| 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | Parcial: corrección remota; validación local pendiente |
 | 011 | 27 | Arranque — splash, inicialización, carga y errores | Pendiente |
 | 012 | 27 | Onboarding — introducción, ilustraciones y pasos | Pendiente |
 | 013 | 27 | Primera exploración — permisos, primer descubrimiento y comprensión | Pendiente |
@@ -193,3 +193,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 035 | `MarkerBook.tsx`, `atlasRepository.ts`, `ExplorationMap.tsx`. | Consulta por área, grupos nativos, libro virtualizado y lectura por identificador. En Android se creó, buscó, editó y borró un marcador. Las pruebas SQLite cubren aislamiento de simulación y consulta a ambos lados de 180°. |
 
 [Informe de fase 25, capturas, rendimiento y límites](FASE_25_MOTOR_CARTOGRAFICO.md)
+
+- Fase 26: se normaliza el porcentaje visual finito de los indicadores y se omite el valor accesible cuando es desconocido; los selectores radio comunican checked y se evita que la consulta inicial de movimiento reducido sobrescriba un evento posterior del sistema. Prueba Jest de normalización añadida; ejecución y validación TalkBack/VoiceOver y de la carrera asíncrona pendientes. Se mantienen paleta, identidad, recursos y dependencias; no se modifica el progreso almacenado.
