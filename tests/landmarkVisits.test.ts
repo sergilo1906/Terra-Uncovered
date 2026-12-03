@@ -38,12 +38,22 @@ test('el marge incert, la carretera, el sobrevol i el GPS imprecís no creen una
 
 test('rebutja coordenades impossibles, dates no enteres i requisits de visita invàlids', () => {
   for (const extra of [{ latitude: 91 }, { latitude: -91 }, { longitude: 181 },
-    { longitude: -181 }, { timestamp: session + 0.5 }, { timestamp: NaN }]) {
+    { longitude: -181 }, { timestamp: session + 0.5 }, { timestamp: NaN }, { timestamp: -1 }, { timestamp: Infinity },
+    { speed: NaN }]) {
     expect(sample(undefined, 0, 'inside', extra)).toBeUndefined();
   }
   for (const dwell of [-1, Infinity, NaN]) {
     expect(sample(undefined, 0, 'inside', {}, { ...monument, dwell })).toBeUndefined();
   }
+  const valid = stay(190_000);
+  for (const dwell of [NaN, -1, Infinity]) expect(canConfirmVisit({ ...valid, dwell }, monument.dwell)).toBe(false);
+  expect(canConfirmVisit(valid, -1)).toBe(false);
+});
+
+test('acredita una estada anterior separada i manté el marge entre visites', () => {
+  const earlier = stay(180_000);
+  expect(canConfirmVisit(earlier, monument.dwell, earlier.sample_at + 3_600_000, earlier.sample_at + 1_800_000)).toBe(true);
+  expect(canConfirmVisit(earlier, monument.dwell, earlier.sample_at + 3_600_000, earlier.sample_at + 1_799_999)).toBe(false);
 });
 
 test('reiniciar, perdre senyal o repetir una mostra no afegeix temps sense evidència', () => {

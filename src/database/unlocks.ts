@@ -1,11 +1,13 @@
 // Consulta indicis verificats, concedeix el premi una sola vegada i publica els canvis després del COMMIT.
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { geographyManifest, landmarkManifest, packageStatus, territoryEntry } from '../geography/catalog';
+import { currentCatalogId, equivalents } from '../geography/model';
 import type { ExplorationScope } from '../types/exploration';
 import { recordBeta } from '../services/betaMetrics';
-import { equivalents, unlockDefinition, type UnlockDefinition } from '../unlock/catalog';
+import { unlockDefinition, type UnlockDefinition } from '../unlock/catalog';
 import { evaluateCountry, evaluateTerritory, unlockProgress, unlockRulesVersion, type UnlockRecord } from '../unlock/rules';
 import { database, withFreshDatabase, write } from './database';
+import { readSnapshot } from './transaction';
 import { attributeNewDistance, captureNewDistance } from './unlockDistance';
 
 type Dirty = { territory: string; observed_at: number; country: string | null };
@@ -19,7 +21,7 @@ export function subscribeUnlocks(listener: (scope: ExplorationScope, added: stri
   return () => { listeners.delete(listener); };
 }
 
-async function readProgress(db: SQLiteDatabase, definition: UnlockDefinition, includeInherited = false) {
+async function readProgress(db: SQLiteDatabase, definition: UnlockDefinition, ancestors: string[] = []) {
   const { entry, references, rules, targets, zones, territoryKeys, placeKeys } = definition;
   const inTerritory = placeholders(territoryKeys);
   const goals = [...new Set([...targets, ...references].flatMap(({ id }) => placeKeys(id)))];
@@ -30,7 +32,8 @@ async function readProgress(db: SQLiteDatabase, definition: UnlockDefinition, in
       UNION ALL SELECT 1 FROM unlock_place_links WHERE territory IN (${inTerritory}) LIMIT 1`, ...territoryKeys, ...territoryKeys),
     goals.length ? db.getAllAsync<{ place: string }>(`SELECT DISTINCT place FROM unlock_place_links
       WHERE territory IN (${inTerritory}) AND place IN (${placeholders(goals)})`, ...territoryKeys, ...goals) : [],
-    includeInherited ? inheritedAward(db, definition) : null,
+    ancestors.length ? db.getFirstAsync<{ name_en: string; name_es: string }>(`SELECT name_en,name_es FROM unlock_awards
+      WHERE territory IN (${placeholders(ancestors)}) ORDER BY unlocked_at,territory LIMIT 1`, ...ancestors) : null,
   ]);
   const visits = new Set(observed.map(({ place }) => place));
   const seen = (id: string) => placeKeys(id).some((key) => visits.has(key));
@@ -52,25 +55,29 @@ async function readProgress(db: SQLiteDatabase, definition: UnlockDefinition, in
     ...unlockProgress(methods, !!presence || !!mm || !!observed.length, saved) };
 }
 
-async function inheritedAward(db: SQLiteDatabase, { entry }: UnlockDefinition) {
-  if (entry.kind === 'country') return null;
+async function inheritedKeys({ entry }: UnlockDefinition) {
+  if (entry.kind === 'country') return [];
   const ids = new Set([`country:${entry.country}`, entry.detail.group, entry.detail.parent,
     ...Array.isArray(entry.detail.zones) ? entry.detail.zones : []].filter((id): id is string => !!id));
   let parent = entry.detail.parent;
-  for (let depth = 0; parent && depth < 4; depth++) {
+  const visited = new Set([entry.id]);
+  for (let depth = 0; parent && depth < 4 && !visited.has(parent); depth++) {
+    visited.add(parent);
     const row = await territoryEntry(parent);
     parent = row?.detail.parent;
     if (parent) ids.add(parent);
   }
-  const keys = [...new Set([...ids].flatMap((id) => equivalents(id, geographyManifest.equivalences)))];
-  return db.getFirstAsync<{ name_en: string; name_es: string }>(`SELECT name_en,name_es FROM unlock_awards
-    WHERE territory IN (${placeholders(keys)}) ORDER BY unlocked_at,territory LIMIT 1`, ...keys);
+  const aliases = geographyManifest.equivalences;
+  return [...new Set([...ids].filter((id) => currentCatalogId(id, aliases) !== entry.id)
+    .flatMap((id) => equivalents(id, aliases)))];
 }
 
 export async function territorialProgress(id: string, scope: ExplorationScope) {
   const definition = await unlockDefinition(id);
   if (!definition) return null;
-  return withFreshDatabase((db) => readProgress(db, definition, true), scope);
+  const ancestors = await inheritedKeys(definition);
+  // La fitxa llegeix una sola versió confirmada. L'avaluació de premis ja és dins una escriptura.
+  return withFreshDatabase((db) => readSnapshot(db, () => readProgress(db, definition, ancestors)), scope);
 }
 
 async function evaluateBatch(scope: ExplorationScope) {

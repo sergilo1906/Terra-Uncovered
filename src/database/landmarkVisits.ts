@@ -2,6 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { landmarkManifest } from '../geography/catalog';
 import { locateTerritories } from '../geography/locate';
+import { currentCatalogId, equivalents } from '../geography/model';
 import { type LandmarkRow, landmarkEvidence, landmarkInfo } from '../landmarks/catalog';
 import { placeSampling } from '../landmarks/rules';
 import { canConfirmVisit, nextCandidate, type VisitCandidate } from '../landmarks/visit';
@@ -12,15 +13,11 @@ import { database, write } from './database';
 
 type Sample = Fix & { trip: number; session: number; country: string | null };
 type SavedCandidate = VisitCandidate & { place: string };
+type PreviousVisit = LandmarkVisit & { firstKnown: number };
 type Observed = NonNullable<Awaited<ReturnType<typeof landmarkEvidence>>>;
 export type LandmarkVisit = { place: string; name_en: string; name_es: string; category: string;
   first_at: number; last_at: number; dwell: number; visits: number; territories: string; version: number };
 
-const aliases = new Map<string, string[]>();
-for (const [old, [current, ...others]] of Object.entries(landmarkManifest.equivalences)) {
-  if (current && !others.length && current !== old) aliases.set(current, [...aliases.get(current) ?? [], old]);
-}
-const currentIds = new Map([...aliases].flatMap(([id, old]) => old.map((previous) => [previous, id])));
 const batchSize = 16;
 const listeners = new Set<() => void>();
 
@@ -30,8 +27,9 @@ export function subscribeLandmarkEvents(listener: () => void) {
 }
 
 async function previousVisit(db: SQLiteDatabase, id: string) {
-  const keys = [id, ...aliases.get(id) ?? []];
-  return db.getFirstAsync<LandmarkVisit>(`SELECT * FROM poi_visits WHERE place IN (${keys.map(() => '?').join(',')})
+  const keys = equivalents(id, landmarkManifest.equivalences);
+  return db.getFirstAsync<PreviousVisit>(`SELECT *,MIN(first_at) OVER () AS firstKnown FROM poi_visits
+    WHERE place IN (${keys.map(() => '?').join(',')})
     ORDER BY last_at DESC, place LIMIT 1`, ...keys);
 }
 
@@ -40,13 +38,19 @@ async function confirm(db: SQLiteDatabase, place: LandmarkRow, candidate: VisitC
   const land = landmarkInfo(place).territories;
   const original: string[] = previous ? JSON.parse(previous.territories) as string[] : [];
   const territories = JSON.stringify([...new Set([...original, ...land])].sort());
-  await db.runAsync(`INSERT INTO poi_visits VALUES (?,?,?,?,?,?,?,1,?,?)
-    ON CONFLICT(place) DO UPDATE SET last_at=excluded.last_at, dwell=poi_visits.dwell+excluded.dwell,
-      visits=poi_visits.visits+1, territories=excluded.territories, version=MAX(poi_visits.version,excluded.version)`,
-  key, place.en, place.es, place.category, candidate.sample_at, candidate.sample_at,
-  candidate.dwell, territories, landmarkManifest.version);
-  // Una clau de lloc crea un avís la primera vegada. Repetir la visita no produeix cap segon avís.
-  await db.runAsync('INSERT OR IGNORE INTO poi_events (place,discovered_at) VALUES (?,?)', key, candidate.sample_at);
+  if (previous) {
+    // L'UPDATE normal respecta l'INSERT OR IGNORE dels vincles executat pel trigger.
+    await db.runAsync(`UPDATE poi_visits SET first_at=MIN(first_at,?), last_at=MAX(last_at,?),
+      dwell=dwell+?, visits=visits+1, territories=?, version=MAX(version,?) WHERE place=?`,
+    candidate.sample_at, candidate.sample_at, candidate.dwell, territories, landmarkManifest.version, key);
+  } else {
+    await db.runAsync('INSERT INTO poi_visits VALUES (?,?,?,?,?,?,?,1,?,?)',
+      key, place.en, place.es, place.category, candidate.sample_at, candidate.sample_at,
+      candidate.dwell, territories, landmarkManifest.version);
+  }
+  // Una estada anterior pot corregir la data del mateix avís. En conservem l'estat i no en creem cap altre.
+  await db.runAsync(`INSERT INTO poi_events (place,discovered_at) VALUES (?,?) ON CONFLICT(place)
+    DO UPDATE SET discovered_at=excluded.discovered_at WHERE excluded.discovered_at<poi_events.discovered_at`, key, candidate.sample_at);
 }
 
 async function saveSample(db: SQLiteDatabase, point: Sample, result: Observed, country?: string) {
@@ -69,7 +73,7 @@ async function saveSample(db: SQLiteDatabase, point: Sample, result: Observed, c
     if (!candidate) continue;
     if (area && candidate.state === 'inside' && !candidate.counted && candidate.dwell >= area.place.dwell) {
       const visit = await previousVisit(db, id);
-      if (canConfirmVisit(candidate, area.place.dwell, visit?.last_at)) {
+      if (canConfirmVisit(candidate, area.place.dwell, visit?.last_at, visit?.firstKnown)) {
         await confirm(db, area.place, candidate, visit);
         if (!visit && area.place.category !== 'city') firstLandmarks++;
         candidate.counted = 1;
@@ -144,10 +148,10 @@ export async function pendingLandmarkCatalogs() {
 
 export async function landmarkVisits(ids: string[], scope: ExplorationScope) {
   if (!ids.length || scope !== 'real') return new Map<string, LandmarkVisit>();
-  const keys = [...new Set(ids.flatMap((id) => [id, ...aliases.get(id) ?? []]))];
+  const keys = [...new Set(ids.flatMap((id) => equivalents(id, landmarkManifest.equivalences)))];
   const rows = await (await database()).getAllAsync<LandmarkVisit>(
     `SELECT * FROM poi_visits WHERE place IN (${keys.map(() => '?').join(',')}) ORDER BY last_at`, ...keys);
-  return new Map(rows.map((visit) => [currentIds.get(visit.place) ?? visit.place, visit]));
+  return new Map(rows.map((visit) => [currentCatalogId(visit.place, landmarkManifest.equivalences), visit]));
 }
 
 export async function recentLandmarkEvents(scope: ExplorationScope) {

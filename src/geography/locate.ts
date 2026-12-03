@@ -1,7 +1,7 @@
 // Identifica una ubicació sense xarxa, tant des de l'atles com des de la tasca de GPS.
 import type { Fix } from '../types/exploration';
 import { distanceMeters } from '../utils/geo';
-import { catalogCandidates, packageStatus } from './catalog';
+import { catalogCandidates, catalogRevision, packageStatus } from './catalog';
 import { matchingParts } from './contains';
 import { type GeographicMatch, type Territory, territory } from './model';
 
@@ -10,7 +10,7 @@ const basicBoundaryMargin = 60;
 const detailedBoundaryMargin = 12;
 const cacheAgeMs = 60_000;
 
-let recent: { point: Fix; clearance: number; result: GeographicMatch } | null = null;
+let recent: { point: Fix; clearance: number; result: GeographicMatch; detail: string; revision: number } | null = null;
 
 export function invalidateGeographicLookup() { recent = null; }
 
@@ -18,13 +18,14 @@ export async function locateTerritories(fix: Fix): Promise<GeographicMatch> {
   const empty = { timestamp: fix.timestamp, territories: [], ambiguousKinds: [] };
   const { latitude, longitude, accuracy, timestamp } = fix;
   if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180 ||
-    !Number.isFinite(timestamp) || timestamp < 0 || accuracy === null || !Number.isFinite(accuracy) || accuracy < 0) {
+    !Number.isSafeInteger(timestamp) || timestamp < 0 || accuracy === null || !Number.isFinite(accuracy) || accuracy < 0) {
     return { ...empty, status: 'unknown' };
   }
   if (accuracy > 65) return { ...empty, status: 'ambiguous', ambiguousKinds: ['accuracy'] };
   const worldMargin = Math.max(accuracy, basicBoundaryMargin);
-  if (recent && Math.abs(latitude) < 85 && Math.abs(timestamp - recent.point.timestamp) <= cacheAgeMs &&
-    (recent.result.status !== 'missing-detail' || !recent.result.country || packageStatus(recent.result.country.country) === 'available') &&
+  const cachedCountry = recent?.result.country?.country;
+  if (recent && cachedCountry && Math.abs(latitude) < 85 && Math.abs(timestamp - recent.point.timestamp) <= cacheAgeMs &&
+    recent.detail === packageStatus(cachedCountry) && recent.revision === catalogRevision(cachedCountry) &&
     distanceMeters(fix, recent.point) + worldMargin + 4 < recent.clearance) {
     return { ...recent.result, timestamp };
   }
@@ -44,11 +45,13 @@ export async function locateTerritories(fix: Fix): Promise<GeographicMatch> {
     const country = territory(entry);
     const contested = disputes.length > 0 || world.uncertain.has('dispute');
     const base = { ...empty, country, continent: country.detail.continent, ...(contested ? { disputes } : {}) };
+    const detail = packageStatus(country.country);
+    const revision = catalogRevision(country.country);
     const polygons = await catalogCandidates(country.country, fix, searchMeters);
     if (!polygons) {
       if (contested) return { ...base, status: 'ambiguous', ambiguousKinds: ['country'] };
       const result = { ...base, status: 'missing-detail' } as const;
-      recent = { point: fix, clearance: world.clearance, result };
+      recent = { point: fix, clearance: world.clearance, result, detail, revision };
       return result;
     }
     const local = matchingParts(fix, polygons, Math.max(accuracy, detailedBoundaryMargin), searchMeters);
@@ -68,7 +71,7 @@ export async function locateTerritories(fix: Fix): Promise<GeographicMatch> {
     // Una línia provincial dubtosa no invalida un país ni una altra capa ja confirmada.
     const result = { ...base, status: local.uncertain.size ? 'ambiguous' : 'confirmed', territories,
       ambiguousKinds: [...local.uncertain].sort() } satisfies GeographicMatch;
-    if (result.status === 'confirmed') recent = { point: fix, clearance: Math.min(world.clearance, local.clearance), result };
+    if (result.status === 'confirmed') recent = { point: fix, clearance: Math.min(world.clearance, local.clearance), result, detail, revision };
     return result;
   } catch {
     return { ...empty, status: 'unavailable' };

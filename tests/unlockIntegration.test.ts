@@ -11,6 +11,7 @@ const os = node.getBuiltinModule('node:os') as typeof import('node:os');
 const path = node.getBuiltinModule('node:path') as typeof import('node:path');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'terra-unlock-'));
 const handles = new Set<import('node:sqlite').DatabaseSync>();
+let afterFirstAwardRead: (() => void) | undefined;
 const installed = new Set(['world', 'ESP', 'IRL', 'USA', 'PRT']);
 const catalogFile = (name: string) => {
   const [, type, code] = name.match(/^(places-)?([\w-]+)-\d+-[0-9a-f]+\.db$/) ?? [];
@@ -43,7 +44,15 @@ jest.doMock('expo-sqlite', () => ({
         const result = db.prepare(sql).run(...args);
         return { changes: Number(result.changes), lastInsertRowId: Number(result.lastInsertRowid) };
       },
-      getFirstAsync: async (sql: string, ...args: import('node:sqlite').SQLInputValue[]) => db.prepare(sql).get(...args) ?? null,
+      getFirstAsync: async (sql: string, ...args: import('node:sqlite').SQLInputValue[]) => {
+        const row = db.prepare(sql).get(...args) ?? null;
+        if (!catalog && sql.includes('SELECT * FROM unlock_awards WHERE territory IN') && afterFirstAwardRead) {
+          const writer = afterFirstAwardRead;
+          afterFirstAwardRead = undefined;
+          writer();
+        }
+        return row;
+      },
       getAllAsync: async (sql: string, ...args: import('node:sqlite').SQLInputValue[]) => db.prepare(sql).all(...args),
       closeAsync: async () => { db.close(); handles.delete(db); },
     };
@@ -70,6 +79,8 @@ const { searchAtlas } = require('../src/services/discoverAtlas') as typeof impor
 const { passportLedger, countStamps, discoveriesAfter, progressInPeriod, expeditionDiscoveries, postcardCountries } =
   require('../src/database/discoveryLedger') as typeof import('../src/database/discoveryLedger');
 const { countryPreview } = require('../src/geography/catalog') as typeof import('../src/geography/catalog');
+const { removeDownloadedCatalog } = require('../src/geography/catalog') as typeof import('../src/geography/catalog');
+const { unlockDefinition } = require('../src/unlock/catalog') as typeof import('../src/unlock/catalog');
 const { estimateRevealedArea } = require('../src/maps/revealedArea') as typeof import('../src/maps/revealedArea');
 const { getFinishedTrip } = require('../src/database/explorationRepository') as typeof import('../src/database/explorationRepository');
 
@@ -127,6 +138,32 @@ async function seedVisits(code: string, ids: string[], timestamp = time) {
       place.category, timestamp, timestamp, place.dwell, JSON.stringify(landmarkInfo(place).territories)), 'simulation');
   }
 }
+
+test('reads awards and distance from one snapshot even when another connection writes between queries', async () => {
+  const id = 'group:IRL:CORK';
+  await seedDistance(id, km);
+  const writer = new sqlite.DatabaseSync(path.join(dir, 'terra-uncovered-simulation.db'));
+  try {
+    afterFirstAwardRead = () => {
+      writer.exec('BEGIN IMMEDIATE');
+      writer.prepare('UPDATE unlock_totals SET mm=? WHERE territory=?').run(50 * km, id);
+      writer.prepare(`INSERT INTO unlock_awards(territory,kind,name_en,name_es,unlocked_at,method,rules_version,catalog_version,requirements)
+        VALUES(?,'group','Cork','Cork',?,'traveler',2,1,'{}')`).run(id, time);
+      writer.exec('COMMIT');
+    };
+    expect(await territorialProgress(id, 'simulation')).toMatchObject({ saved: null, mm: km });
+    expect(await territorialProgress(id, 'simulation')).toMatchObject({ saved: { method: 'traveler' }, mm: 50 * km });
+  } finally { afterFirstAwardRead = undefined; writer.close(); }
+});
+
+test('does not reuse territorial objectives after a package operation with the same visible status', async () => {
+  const id = 'country:USA';
+  const initial = await unlockDefinition(id);
+  expect(initial).not.toBeNull();
+  expect(await unlockDefinition(id)).toBe(initial);
+  await removeDownloadedCatalog('USA', 'landmarks');
+  expect(await unlockDefinition(id)).not.toBe(initial);
+});
 
 async function recordRoute(trip: number, a: Coordinate, b: Coordinate, start: number, step = 85) {
   const steps = Math.ceil(distanceMeters(a, b) / step);

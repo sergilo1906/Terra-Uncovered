@@ -6,9 +6,11 @@ import type { TerritoryRow } from './model';
 
 type Candidate = BoundaryPart & TerritoryRow;
 
-const partQuery = `SELECT DISTINCT p.id AS part, e.*, s.west, s.east, p.rings
-  FROM spatial s JOIN polygons p ON p.id = s.part JOIN entities e ON e.id = p.entity_id
-  WHERE s.band BETWEEN ? AND ? AND s.south <= ? AND s.north >= ? AND s.west <= ? AND s.east >= ?`;
+// Dues bandes poden contenir el mateix polígon. Traiem duplicats abans de llegir el BLOB dels anells.
+const partQuery = `SELECT s.part, e.*, s.west, s.east, p.rings FROM (
+    SELECT DISTINCT part,west,east FROM spatial
+    WHERE band BETWEEN ? AND ? AND south <= ? AND north >= ? AND west <= ? AND east >= ?
+  ) s JOIN polygons p ON p.id = s.part JOIN entities e ON e.id = p.entity_id`;
 
 export async function readNearbyPolygons(db: Pick<SQLiteDatabase, 'getAllAsync'>, point: Coordinate, horizon: number) {
   const latitudeMargin = horizon / 110_500;

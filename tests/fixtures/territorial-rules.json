@@ -1,0 +1,21 @@
+{
+  "rulesVersion": 2,
+  "distance": [
+    { "id": "zone:TST:A", "kind": "zone", "area": 10000, "expected": [3, 40, 80] },
+    { "id": "zone:TST:A", "kind": "zone", "area": 10000.001, "expected": [3, 60, 120] },
+    { "id": "zone:TST:A", "kind": "zone", "area": 50000, "expected": [3, 60, 120] },
+    { "id": "zone:TST:A", "kind": "zone", "area": 50000.001, "expected": [3, 80, 160] },
+    { "id": "zone:TST:A", "kind": "zone", "area": 150000, "expected": [3, 80, 160] },
+    { "id": "zone:TST:A", "kind": "zone", "area": 150000.001, "expected": [3, 100, 200] },
+    { "id": "zone:VAT:WHOLE", "kind": "zone", "area": 0.51, "expected": [1, 0.7, 1.4] },
+    { "id": "zone:TST:TINY", "kind": "zone", "area": 0.001, "expected": [1, 0.05, 0.1] },
+    { "id": "group:IRL:CORK", "kind": "group", "area": 7504, "expected": [3, 25, 50] },
+    { "id": "region:ESP:CT", "kind": "region", "area": 32113, "expected": [3, 60, 120] },
+    { "id": "comarca:ESP:08", "kind": "comarca", "area": 2000, "expected": [2, 10, 20] },
+    { "id": "district:TST:D", "kind": "district", "area": 2000, "expected": [2, 10, 20] },
+    { "id": "village:TST:A", "kind": "village", "area": 6, "expected": [1, 1, 2] }
+  ],
+  "zoneLimits": [[1000, 1, 2], [10000, 2, 3], [50000, 3, 4], [100000, 4, 5], [250000, 5, 6],
+    [500000, 6, 8], [1000000, 8, 12], [3000000, 12, 16], [7000000, 16, 24]],
+  "national": [[1, null], [2, 2], [4, 3], [5, 4], [6, 4], [8, 6], [12, 8], [16, 11], [24, 16]]
+}

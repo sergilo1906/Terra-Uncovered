@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { geographyManifest, worldZones } from '../geography/catalog';
 import { locateTerritories } from '../geography/locate';
-import type { GeographicMatch } from '../geography/model';
+import { currentCatalogId, type GeographicMatch } from '../geography/model';
 import type { ExplorationScope } from '../types/exploration';
 import { interpolateOnSphere } from '../exploration/sphere';
 import { alreadyTraveled, nearbyBuckets, splitDistance, type Line } from '../unlock/distance';
@@ -34,11 +34,14 @@ export async function captureNewDistance(scope: ExplorationScope) {
       const nearby = await db.getAllAsync<SavedLine>(`SELECT from_lat,from_lon,to_lat,to_lon FROM unlock_lines
         WHERE bucket IN (${buckets.map(() => '?').join(',')})`, ...buckets);
       const history = nearby.map(line);
-      for (const { from, to, millimeters, bucket } of pieces.filter((piece) => piece.millimeters && !alreadyTraveled(piece, history))) {
-        await db.runAsync(`INSERT INTO unlock_lines(bucket,timestamp,from_lat,from_lon,to_lat,to_lon,mm) VALUES(?,?,?,?,?,?,?)`,
-          bucket, point.timestamp, from.latitude, from.longitude, to.latitude, to.longitude, millimeters);
-        added += millimeters;
-      }
+      const newLines = pieces.filter((piece) => piece.millimeters && !alreadyTraveled(piece, history));
+      if (!newLines.length) continue;
+      // Escrivim tot el pas junt. El següent pas ja veu aquests trams dins de la mateixa transacció.
+      await db.runAsync(`INSERT INTO unlock_lines(bucket,timestamp,from_lat,from_lon,to_lat,to_lon,mm)
+        VALUES ${newLines.map(() => '(?,?,?,?,?,?,?)').join(',')}`,
+      ...newLines.flatMap(({ from, to, millimeters, bucket }) =>
+        [bucket, point.timestamp, from.latitude, from.longitude, to.latitude, to.longitude, millimeters]));
+      added += newLines.reduce((total, { millimeters }) => total + millimeters, 0);
     }
     const last = rows.at(-1)!;
     // El cursor es confirma amb els trams. Si la transacció es desfà, el lot es pot tornar a llegir.
@@ -57,7 +60,9 @@ async function attribute(db: SQLiteDatabase, credits: Credit, point: PendingLine
   const updated = await db.runAsync('UPDATE unlock_lines SET pending=?,credited_zone=COALESCE(?,credited_zone) WHERE id=? AND timestamp=? AND pending IS ?',
     pending, worldZone ?? null, point.id, point.timestamp, point.pending);
   if (!updated.changes || !country || (point.pending && point.pending !== country.country)) return;
-  const ids = match.territories.map(({ id }) => id).filter((id) => id !== point.credited_zone);
+  const canonical = (id: string) => currentCatalogId(id, geographyManifest.equivalences);
+  const alreadyCredited = point.credited_zone && canonical(point.credited_zone);
+  const ids = match.territories.map(({ id }) => canonical(id)).filter((id) => id !== alreadyCredited);
   if (!point.pending) {
     ids.push(country.id);
     if (worldZone) ids.push(worldZone);

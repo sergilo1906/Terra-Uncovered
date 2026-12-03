@@ -18,33 +18,27 @@ from tools.geography.zones import Territory, country_requirements, make_zones, t
 
 rules = load_config("rules.json")
 output = Path(os.environ.get("TERRA_GEOGRAPHY_CATALOG", "catalogs/geography"))
+shared_rules = json.loads((Path(__file__).resolve().parents[3] / "tests/fixtures/territorial-rules.json").read_text(encoding="utf-8"))
 
 
 class DivisionTests(unittest.TestCase):
     def test_each_threshold_on_both_sides(self):
-        expected = (1, 2, 3, 4, 5, 6, 8, 12, 16, 24)
-        limits = (1000, 10000, 50000, 100000, 250000, 500000, 1000000, 3000000, 7000000)
-        for index, limit in enumerate(limits):
+        for limit, inside, outside in shared_rules["zoneLimits"]:
             with self.subTest(limit=limit):
-                self.assertEqual(target_zones(limit, rules), expected[index])
-                self.assertEqual(target_zones(limit + 1, rules), expected[index + 1])
+                self.assertEqual(target_zones(limit, rules), inside)
+                self.assertEqual(target_zones(limit + 0.001, rules), outside)
 
     def test_unlock_configuration_uses_actual_zone_count(self):
-        for zones, needed in [(1, None), (4, 3), (5, 4), (6, 4), (8, 6), (12, 8), (16, 11), (24, 16)]:
+        for zones, needed in shared_rules["national"]:
             self.assertEqual(country_requirements(zones), {"withCapital": needed, "withoutCapital": zones})
         self.assertLess(unlock_requirements("zone", 0.4, rules)["distanceOnlyKm"], 2)
 
     def test_unlock_metadata_matches_mobile_distance_bands_and_overrides(self):
-        for area, km in [(10000, 40), (10001, 60), (50000, 60), (50001, 80),
-                         (150000, 80), (150001, 100)]:
-            with self.subTest(area=area):
-                requirement = unlock_requirements("zone", area, rules)
-                self.assertEqual(requirement["withReferenceKm"], km)
-                self.assertEqual(requirement["distanceOnlyKm"], km * 2)
-                self.assertEqual(requirement["rulesVersion"], rules["territorialUnlock"]["version"])
-        cork = unlock_requirements("group", 7504, rules, "group:IRL:CORK")
-        self.assertEqual((cork["withReferenceKm"], cork["distanceOnlyKm"]), (25, 50))
-        self.assertEqual(unlock_requirements("district", 2000, rules)["distanceOnlyKm"], 20)
+        for case in shared_rules["distance"]:
+            with self.subTest(territory=case["id"], area=case["area"]):
+                requirement = unlock_requirements(case["kind"], case["area"], rules, case["id"])
+                self.assertEqual([requirement[key] for key in ("landmarks", "withReferenceKm", "distanceOnlyKm")], case["expected"])
+                self.assertEqual(requirement["rulesVersion"], shared_rules["rulesVersion"])
         self.assertIsNone(unlock_requirements("zone", 0, rules))
 
     def test_polygon_repair_and_hole_encoding(self):

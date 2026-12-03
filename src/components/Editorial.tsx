@@ -1,6 +1,6 @@
 // Les files, els encapçalaments i els segells comparteixen la tinta i les mesures de l'atles.
 import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { FieldIcon, type FieldIconName } from './FieldIcon';
 import { dimensions, foundation, palette, radius, space, typography } from './theme';
 import { Action } from './ui';
@@ -31,10 +31,13 @@ export function EntryRow({ title, detail, end, icon, onPress, dark = false }: {
 
 export function Ledger({ items, dark = false }: { items: { label: string; value: string }[]; dark?: boolean }) {
   const { width, fontScale } = useWindowDimensions();
-  // En una pantalla estreta amb lletra gran, el valor i la unitat poden quedar junts en una sola columna.
-  const singleColumn = width / fontScale < 245;
-  return <View style={styles.ledger}>{items.map(({ label, value }) => <View key={label}
-    style={[styles.ledgerLine, singleColumn && styles.ledgerWide, dark && styles.darkRow]}>
+  const [availableWidth, measure] = useState<number>();
+  // La fitxa pot ser més estreta que la pantalla, sobretot quan té marges o s'obre al mapa.
+  const singleColumn = (availableWidth ?? width) / fontScale < 320;
+  return <View style={[styles.ledger, singleColumn && styles.ledgerStack]}
+    onLayout={({ nativeEvent }) => measure(nativeEvent.layout.width)}>
+    {items.map(({ label, value }) => <View key={label}
+    style={[styles.ledgerLine, !singleColumn && styles.ledgerColumn, dark && styles.darkRow]}>
     <Text style={[styles.ledgerValue, dark && styles.onDark]}>{value}</Text>
     <Text style={dark ? typography.bodyLight : typography.small}>{label}</Text>
   </View>)}</View>;
@@ -81,9 +84,10 @@ const styles = StyleSheet.create({
   rowEnd: { ...typography.small, maxWidth: '38%', fontVariant: ['tabular-nums'] },
   chevron: { color: palette.muted, fontSize: 23, lineHeight: 25 },
   ledger: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg },
-  ledgerLine: { flexGrow: 1, flexBasis: '43%', borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border,
+  ledgerStack: { flexDirection: 'column', flexWrap: 'nowrap' },
+  ledgerLine: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.border,
     gap: space.xs, paddingVertical: space.sm },
-  ledgerWide: { flexBasis: '100%' },
+  ledgerColumn: { flexGrow: 1, flexBasis: '43%' },
   ledgerValue: { ...typography.title, fontVariant: ['tabular-nums'] },
   stamp: { padding: 3, borderWidth: 1 },
   stampInner: { flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },

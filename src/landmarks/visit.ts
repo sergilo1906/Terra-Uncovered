@@ -21,13 +21,12 @@ export interface VisitCandidate {
 type Rule = Pick<LandmarkRow, 'dwell' | 'elevation' | 'category'>;
 
 function groundEvidence(fix: Fix, previous: VisitCandidate | undefined, rule: Rule) {
-  if (fix.accuracy === null || fix.accuracy < 0 || fix.accuracy > placeSampling.maxAccuracy) return false;
   const speed = rule.category === 'city' ? placeSampling.citySpeed : placeSampling.landmarkSpeed;
-  if (fix.speed != null && fix.speed > speed) return false;
+  if (fix.speed != null && (!Number.isFinite(fix.speed) || fix.speed > speed)) return false;
   if (rule.elevation !== null && fix.altitude != null && fix.altitudeAccuracy != null && fix.altitudeAccuracy > 0 &&
     fix.altitudeAccuracy <= 35 && fix.altitude - rule.elevation - fix.altitudeAccuracy > placeSampling.maxHeightAboveSite) return false;
   if (previous && fix.timestamp - previous.sample_at <= placeSampling.countedGapMs) {
-    const movement = distanceMeters(previous, fix) - previous.accuracy - fix.accuracy;
+    const movement = distanceMeters(previous, fix) - previous.accuracy - fix.accuracy!;
     if (movement > speed * (fix.timestamp - previous.sample_at) / 1000) return false;
   }
   return true;
@@ -36,7 +35,7 @@ function groundEvidence(fix: Fix, previous: VisitCandidate | undefined, rule: Ru
 export function nextCandidate(previous: VisitCandidate | undefined, fix: Fix, session: number,
   approach: Approach, rule: Rule): VisitCandidate | undefined {
   if (previous && fix.timestamp <= previous.sample_at) return;
-  if (!Number.isSafeInteger(fix.timestamp) || fix.timestamp < 0 || fix.timestamp < session ||
+  if (!Number.isSafeInteger(session) || session < 0 || !Number.isSafeInteger(fix.timestamp) || fix.timestamp < session ||
     !Number.isFinite(fix.latitude) || Math.abs(fix.latitude) > 90 ||
     !Number.isFinite(fix.longitude) || Math.abs(fix.longitude) > 180 ||
     fix.accuracy === null || !Number.isFinite(fix.accuracy) || fix.accuracy > placeSampling.maxAccuracy || fix.accuracy < 0 ||
@@ -63,8 +62,12 @@ export function nextCandidate(previous: VisitCandidate | undefined, fix: Fix, se
   };
 }
 
-export function canConfirmVisit(candidate: VisitCandidate, dwellRequired: number, lastVisit?: number) {
-  return candidate.state === 'inside' && !candidate.counted && candidate.dwell >= dwellRequired &&
-    candidate.samples >= placeSampling.minSamples &&
-    (lastVisit === undefined || candidate.sample_at >= lastVisit + placeSampling.repeatMs);
+export function canConfirmVisit(candidate: VisitCandidate, dwellRequired: number, lastVisit?: number, firstVisit?: number) {
+  if (candidate.state !== 'inside' || candidate.counted || !Number.isSafeInteger(candidate.sample_at) ||
+    !Number.isSafeInteger(candidate.first_at) || candidate.first_at < 0 || candidate.sample_at < candidate.first_at ||
+    !Number.isFinite(dwellRequired) || dwellRequired <= 0 || !Number.isFinite(candidate.dwell) || candidate.dwell < dwellRequired ||
+    !Number.isSafeInteger(candidate.samples) || candidate.samples < placeSampling.minSamples) return false;
+  // El catàleg pot arribar després. Només comptem una estada anterior si queda separada de tot l'historial agregat.
+  return lastVisit === undefined || candidate.sample_at >= lastVisit + placeSampling.repeatMs ||
+    (firstVisit !== undefined && candidate.sample_at <= firstVisit - placeSampling.repeatMs);
 }

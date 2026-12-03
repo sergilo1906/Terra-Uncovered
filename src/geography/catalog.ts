@@ -22,6 +22,11 @@ const landmarkAssets = {
 };
 const directory = new Directory(Paths.document, 'terra-geography');
 const preparing = new Map<string, Promise<void>>();
+const revisions = new Map<string, number>();
+
+export function catalogRevision(code: string, kind: CatalogKind = 'geography') {
+  return revisions.get(`${kind}:${code}`) ?? 0;
+}
 
 export function catalogManifest(kind: CatalogKind) {
   return kind === 'landmarks' ? landmarkManifest : geographyManifest;
@@ -140,7 +145,13 @@ export function removeDownloadedCatalog(code: string, kind: CatalogKind) {
 function catalogFileChange(code: string, kind: CatalogKind, change: () => Promise<void>) {
   const key = `${kind}:${code}`;
   const operation = (installing.get(key)?.catch(() => undefined) ?? Promise.resolve())
-    .then(change)
+    .then(async () => {
+      try { await change(); }
+      finally {
+        // Reinstal·lar un paquet pot deixar el mateix estat visible i canviar les lectures pendents.
+        if (catalogManifest(kind).packs[code]) revisions.set(key, catalogRevision(code, kind) + 1);
+      }
+    })
     .finally(() => { if (installing.get(key) === operation) installing.delete(key); });
   installing.set(key, operation);
   return operation;

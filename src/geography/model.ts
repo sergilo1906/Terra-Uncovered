@@ -59,6 +59,26 @@ export function territory({ detail, id, kind, country, name, en, es, area, level
   return { id, kind, country, name, en, es, area, level, source, lon, lat, detail: JSON.parse(detail) as Territory['detail'] };
 }
 
+// Seguim només canvis d'identitat inequívocs. Una divisió o un cicle conserva la clau històrica.
+export function currentCatalogId(id: string, source: CatalogManifest['equivalences']) {
+  if (!Object.hasOwn(source, id)) return id;
+  const visited = new Set<string>();
+  let current = id;
+  while (Object.hasOwn(source, current)) {
+    const [next, ...others] = source[current];
+    if (!next || others.length || visited.has(current)) return id;
+    if (next === current) break;
+    visited.add(current);
+    current = next;
+  }
+  return current;
+}
+
+export function equivalents(id: string, source: CatalogManifest['equivalences']) {
+  const current = currentCatalogId(id, source);
+  return [current, ...Object.keys(source).filter((old) => old !== current && currentCatalogId(old, source) === current)];
+}
+
 export interface GeographicMatch {
   status: 'confirmed' | 'ambiguous' | 'unknown' | 'missing-detail' | 'unavailable';
   timestamp: number;

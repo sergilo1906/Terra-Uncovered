@@ -1,7 +1,10 @@
 // Cobreix les vies alternatives, els llindars i la tolerància espacial del recorregut.
 import { alreadyTraveled, splitDistance } from '../src/unlock/distance';
 import { exploreFix } from '../src/exploration/engine';
-import { evaluateCountry, evaluateTerritory, mmPerKm, rulesForTerritory, unlockProgress } from '../src/unlock/rules';
+import { currentCatalogId, equivalents } from '../src/geography/model';
+import { evaluateCountry, evaluateTerritory, mmPerKm, rulesForTerritory, unlockProgress, unlockRulesVersion } from '../src/unlock/rules';
+import config from '../tools/geography/config/rules.json';
+import sharedRules from './fixtures/territorial-rules.json';
 
 const catalonia = rulesForTerritory('region:ESP:CT', 'region', 32_113, 10, 4)!;
 const empty = { mm: 0, landmarks: 0, subdivisions: 0, references: 1, referenceVisited: false };
@@ -25,13 +28,37 @@ test('a permanent award stays at 100% after the rules and sites change', () => {
     rules_version: 1, catalog_version: 1, requirements: '{}' })).toMatchObject({ state: 'unlocked', percent: 100 });
 });
 
-test.each([[10000, 40], [10001, 60], [50000, 60], [50001, 80], [150000, 80], [150001, 100]])(
-  'uses the configured distance band at %i km²', (area, newKm) => {
-    const rule = rulesForTerritory('zone:IRL:X', 'zone', area, 3, 2)!;
-    expect(rule.explorerMm).toBe(newKm * mmPerKm);
-    expect(rule.travelerMm).toBe(2 * newKm * mmPerKm);
+test.each(sharedRules.distance)(
+  'matches the shared base requirements for $id at $area km²', ({ id, kind, area, expected: [landmarks, explorer, traveler] }) => {
+    expect(rulesForTerritory(id, kind, area, 100, 100)).toMatchObject({
+      landmarkCount: landmarks, explorerMm: explorer * mmPerKm, travelerMm: traveler * mmPerKm,
+    });
+    expect(unlockRulesVersion).toBe(sharedRules.rulesVersion);
   },
 );
+
+test('shares the zone boundaries and national thresholds with the generator', () => {
+  const zonesFor = (area: number) => config.zoneThresholds.find(([limit]) => area <= limit)?.[1] ?? config.largestZoneCount;
+  for (const [limit, inside, outside] of sharedRules.zoneLimits) {
+    expect(zonesFor(limit)).toBe(inside);
+    expect(zonesFor(limit + 0.001)).toBe(outside);
+  }
+  for (const [zones, capitalThreshold] of sharedRules.national) {
+    if (zones === null) throw new Error('Missing number of zones');
+    const result = evaluateCountry(zones, 0, false, 1);
+    expect(result.methods[0].available ? result.required : null).toBe(capitalThreshold);
+  }
+});
+
+test('follows consecutive renames, while a split or a cycle keeps the historical identity', () => {
+  const names = { old: ['middle'], middle: ['current'], current: ['current'],
+    beforeSplit: ['split'], split: ['north', 'south'], loopA: ['loopB'], loopB: ['loopA'] };
+  expect(currentCatalogId('old', names)).toBe('current');
+  expect(equivalents('old', names)).toEqual(['current', 'old', 'middle']);
+  expect(equivalents('north', names)).toEqual(['north']);
+  expect(currentCatalogId('beforeSplit', names)).toBe('beforeSplit');
+  expect(currentCatalogId('loopA', names)).toBe('loopA');
+});
 
 test('adapts small areas, poorly documented sites and the Cork group without disabling the traveler method', () => {
   const small = rulesForTerritory('zone:VAT:WHOLE', 'zone', .51, 0, 0)!;
@@ -75,6 +102,19 @@ test('matches a short return path across the antimeridian', () => {
   const first = splitDistance(a, b);
   expect(distance(first)).toBeGreaterThan(40);
   expect(splitDistance(b, a).every((line) => alreadyTraveled(line, first))).toBe(true);
+});
+
+test('keeps the measured 11 m tolerance and recognizes repeated curved routes in both directions', () => {
+  const road = splitDistance(at(0, 0), at(100, 0));
+  expect(splitDistance(at(0, 10), at(100, 10)).every((line) => alreadyTraveled(line, road))).toBe(true);
+  expect(splitDistance(at(0, 12), at(100, 12)).every((line) => !alreadyTraveled(line, road))).toBe(true);
+  const circle = Array.from({ length: 13 }, (_, index) => {
+    const radians = index * Math.PI / 6;
+    return at(22 * Math.cos(radians), 22 * Math.sin(radians));
+  });
+  const route = (points: typeof circle) => points.slice(1).flatMap((point, index) => splitDistance(points[index], point));
+  const roundabout = route(circle);
+  expect(route([...circle].reverse()).every((line) => alreadyTraveled(line, roundabout))).toBe(true);
 });
 
 test('allows a consistent fast ground segment with precise speed and altitude evidence', () => {

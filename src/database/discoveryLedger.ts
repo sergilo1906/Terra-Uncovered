@@ -1,8 +1,8 @@
 // Agrupa els descobriments confirmats per a les pantalles. Consultar el quadern no dona cap premi.
 import { geographyManifest, landmarkManifest, worldCountries } from '../geography/catalog';
+import { currentCatalogId, equivalents } from '../geography/model';
 import { nationalCapitals } from '../landmarks/catalog';
 import type { ExplorationScope, Trip } from '../types/exploration';
-import { equivalents } from '../unlock/catalog';
 import { dayKey } from '../utils/calendar';
 import { getPeriodTotals } from './atlasRepository';
 import { database } from './database';
@@ -65,8 +65,7 @@ export async function passportLedger(scope: ExplorationScope) {
   }
   const ownAwards = new Map<string, Award>();
   for (const award of awards) {
-    const ids = geographyManifest.equivalences[award.territory];
-    const id = ids?.length === 1 ? ids[0] : award.territory;
+    const id = currentCatalogId(award.territory, geographyManifest.equivalences);
     const old = ownAwards.get(id);
     if (!old || award.unlocked_at < old.unlocked_at) ownAwards.set(id, award);
   }

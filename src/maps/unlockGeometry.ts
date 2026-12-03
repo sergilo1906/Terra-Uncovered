@@ -4,6 +4,7 @@ import { difference, intersection, type MultiPolygon, type Polygon } from 'polyg
 import { sumDiscoveredArea } from '../database/passport';
 import { catalogPreview, geographyManifest, readPublicCatalog } from '../geography/catalog';
 import { locateTerritories } from '../geography/locate';
+import { currentCatalogId } from '../geography/model';
 import type { Bounds, Coordinate, ExplorationScope } from '../types/exploration';
 import { MERCATOR_LIMIT, wrapLongitude } from '../utils/geo';
 import { atlasContours, contourBounds, overlaps } from './atlasContours';
@@ -95,10 +96,7 @@ async function readPrecise(code: string, ids: string[], view: Bounds[], perTerri
 export async function loadRewardGeometry(ids: string[], bounds: Bounds, zoom = 9): Promise<MultiPolygon> {
   if (!ids.length) return [];
   const view = boxes(bounds);
-  const current = new Set(ids.map((id) => {
-    const next = geographyManifest.equivalences[id];
-    return next?.length === 1 ? next[0] : id;
-  }));
+  const current = new Set(ids.map((id) => currentCatalogId(id, geographyManifest.equivalences)));
   const countries = [...new Set([...current].map((id) => id.split(':')[1]).filter(Boolean))];
   const visible = await readPublicCatalog('world', async (db) => {
     const codes = new Set<string>();

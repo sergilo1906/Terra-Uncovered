@@ -9,8 +9,11 @@ jest.mock('../src/geography/catalog', () => {
   const { resolve } = process.getBuiltinModule('node:path') as typeof import('node:path');
   const { readNearbyPolygons } = jest.requireActual<typeof import('../src/geography/spatial')>('../src/geography/spatial');
   const installed = new Set(['world', 'IRL', 'ESP']);
+  const revisions = new Map<string, number>();
   return {
     installed,
+    revisions,
+    catalogRevision: (code: string) => revisions.get(code) ?? 0,
     packageStatus: (code: string) => installed.has(code) ? 'installed' : 'available',
     catalogCandidates: async (code: string, point: { latitude: number; longitude: number }, horizon: number) => {
       if (!installed.has(code)) return null;
@@ -59,6 +62,18 @@ test('recognizes an offline country before the detailed pack is installed and lo
     expect(detail.country?.id).toBe('country:GBR');
     expect(detail.territories.some(({ kind }) => kind === 'zone')).toBe(true);
   } finally { installed.delete('GBR'); }
+  expect(await locateTerritories(fix(-5.9301, 54.5973))).toMatchObject({ status: 'missing-detail', territories: [] });
+});
+
+test('invalidates a confirmed answer when the detailed package is reinstalled with the same status', async () => {
+  const { revisions } = jest.requireMock('../src/geography/catalog') as { revisions: Map<string, number> };
+  const point = fix(-8.4756, 51.8985);
+  const first = await locateTerritories(point);
+  expect(first.status).toBe('confirmed');
+  expect((await locateTerritories(point)).territories).toBe(first.territories);
+  revisions.set('IRL', 1);
+  try { expect((await locateTerritories(point)).territories).not.toBe(first.territories); }
+  finally { revisions.delete('IRL'); }
 });
 
 test('returns an unknown ocean and an ambiguous coarse GPS fix', async () => {
@@ -69,6 +84,13 @@ test('returns an unknown ocean and an ambiguous coarse GPS fix', async () => {
 test('recognizes Russian land on both sides of the real antimeridian', async () => {
   for (const longitude of [179.99, -179.99, 180, -180]) {
     expect(await locateTerritories(fix(longitude, 66))).toMatchObject({ country: { id: 'country:RUS' } });
+  }
+});
+
+test('distinguishes the Pyrenean enclave and nearby countries using the published polygons', async () => {
+  for (const [longitude, latitude, id] of [[1.98, 42.4643, 'ESP'], [1.5218, 42.5078, 'AND'],
+    [2.7514, 42.4887, 'FRA'], [-9.1393, 38.7223, 'PRT']] as const) {
+    expect(await locateTerritories(fix(longitude, latitude))).toMatchObject({ country: { id: `country:${id}` } });
   }
 });
 

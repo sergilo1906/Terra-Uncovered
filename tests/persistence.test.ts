@@ -750,6 +750,22 @@ test('resumes several batches of landmark evidence and saves a single visit even
   expect((await recentLandmarkEvents('real'))[0].shown).toBe(0);
   await markLandmarkEventSeen(market.id);
   expect((await recentLandmarkEvents('real'))[0].shown).toBe(1);
+
+  // El paquet arriba quan ja coneixem una visita posterior. L'expedició antiga conserva la seva data.
+  const db = await database();
+  const earlyStart = start - 3_600_000;
+  const earlier = await db.runAsync(`INSERT INTO trips(started_at,ended_at,mode,recording_since,profile)
+    VALUES(?,?,'background',?,'background')`, earlyStart, earlyStart + 180_000, earlyStart);
+  for (let index = 0; index <= 18; index++) {
+    await db.runAsync(`INSERT INTO poi_evidence VALUES(?,?,?,?,?,?,0,NULL,NULL,'IRL')`,
+      earlier.lastInsertRowId, earlyStart + index * 10_000, earlyStart, fix.latitude, fix.longitude, fix.accuracy);
+  }
+  await Promise.all([resolveLandmarkSamples({ country: 'IRL', drain: true }), resolveLandmarkSamples({ country: 'IRL', drain: true })]);
+  expect((await landmarkVisits([market.id], 'real')).get(market.id)).toMatchObject({
+    dwell: 360_000, visits: 2, first_at: earlyStart + 180_000, last_at: start + 180_000,
+  });
+  expect(await recentLandmarkEvents('real')).toEqual([expect.objectContaining({ place: market.id, shown: 1, discovered_at: earlyStart + 180_000 })]);
+  expect(await db.getFirstAsync('SELECT COUNT(*) AS count FROM poi_evidence')).toEqual({ count: 0 });
 });
 
 test('drains multiple pages of pending territorial lookups after the catalog becomes available', async () => {

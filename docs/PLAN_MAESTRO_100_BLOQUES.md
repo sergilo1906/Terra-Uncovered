@@ -51,20 +51,20 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 043 | 23 | Exploración automática — inicio, perfiles, inactividad y recuperación | VERIFICADO MEDIANTE PRUEBAS |
 | 044 | 23 | Segundo plano — permisos, pantalla bloqueada, batería y restricciones | VERIFICADO MEDIANTE PRUEBAS |
 | 045 | 23 | Procesamiento persistente — cola, transacciones, errores, recuperación y pendientes | VERIFICADO MEDIANTE PRUEBAS |
-| 046 | 24 | Jerarquía geográfica — continentes, países, regiones, provincias, municipios y localidades | Pendiente |
-| 047 | 24 | División escalable — superficie, número de zonas y equilibrio | Pendiente |
-| 048 | 24 | Modelo territorial — IDs, nombres, áreas, coordenadas, fuentes y relaciones | Pendiente |
-| 049 | 24 | Identificación — consultas espaciales, polígonos, pertenencia, ambigüedades y disputas | Pendiente |
-| 050 | 24 | Estados y progreso — desconocido, explorando, desbloqueado, presencia y porcentajes | Pendiente |
-| 051 | 24 | Aventurero — lugares, diversidad, requisitos y validación | Pendiente |
-| 052 | 24 | Explorador — distancia nueva, referencias y requisitos | Parcial: corrección remota; validación local pendiente |
-| 053 | 24 | Viajero — distancia, superficie y dificultad | Parcial: corrección remota; validación local pendiente |
-| 054 | 24 | Desbloqueo nacional — dos tercios más capital o todas las zonas y excepciones | Pendiente |
-| 055 | 24 | Distancias únicas y recompensas — duplicados, evidencia y registro | Pendiente |
+| 046 | 24 | Jerarquía geográfica — continentes, países, regiones, provincias, municipios y localidades | VERIFICADO MEDIANTE PRUEBAS |
+| 047 | 24 | División escalable — superficie, número de zonas y equilibrio | VERIFICADO MEDIANTE PRUEBAS |
+| 048 | 24 | Modelo territorial — IDs, nombres, áreas, coordenadas, fuentes y relaciones | VERIFICADO MEDIANTE PRUEBAS |
+| 049 | 24 | Identificación — consultas espaciales, polígonos, pertenencia, ambigüedades y disputas | VERIFICADO MEDIANTE PRUEBAS |
+| 050 | 24 | Estados y progreso — desconocido, explorando, desbloqueado, presencia y porcentajes | VERIFICADO EN EMULADOR |
+| 051 | 24 | Aventurero — lugares, diversidad, requisitos y validación | VERIFICADO MEDIANTE PRUEBAS |
+| 052 | 24 | Explorador — distancia nueva, referencias y requisitos | VERIFICADO MEDIANTE PRUEBAS |
+| 053 | 24 | Viajero — distancia, superficie y dificultad | VERIFICADO MEDIANTE PRUEBAS |
+| 054 | 24 | Desbloqueo nacional — dos tercios más capital o todas las zonas y excepciones | VERIFICADO MEDIANTE PRUEBAS |
+| 055 | 24 | Distancias únicas y recompensas — duplicados, evidencia y registro | VERIFICADO MEDIANTE PRUEBAS |
 | 056 | 28 | Directorio territorial — búsqueda, listado, clasificación, filtros e historial | Pendiente |
 | 057 | 28 | Ficha territorial — información, objetivos, requisitos, recompensas y mapa | Pendiente |
-| 058 | 24 | Catálogo de lugares — capitales, monumentos, categorías, iconos y calidad | Pendiente |
-| 059 | 24 | Motor de visitas — evidencia, proximidad, confirmación, persistencia y errores | Parcial: corrección remota; validación local pendiente |
+| 058 | 24 | Catálogo de lugares — capitales, monumentos, categorías, iconos y calidad | PARCIAL · catálogo validado y cobertura desigual |
+| 059 | 24 | Motor de visitas — evidencia, proximidad, confirmación, persistencia y errores | VERIFICADO EN EMULADOR |
 | 060 | 28 | Pantalla de lugares — filtros, distancias, categorías, estados y ficha | Pendiente |
 | 061 | 28 | Buscador general — territorios, lugares, marcadores y resultados | Pendiente |
 | 062 | 28 | Recomendaciones — cercanía, próximos territorios, región y utilidad | Pendiente |
@@ -98,7 +98,7 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 090 | 31 | Privacidad y control — eliminación, reinicio, permisos e información; auditoría específica de seguridad aplazada | Pendiente |
 | 091 | 22 | Arquitectura — estructura, tecnologías, dependencias, módulos, estado y mantenibilidad | VERIFICADO MEDIANTE PRUEBAS |
 | 092 | 22 | Base de datos — SQLite, tablas, índices, transacciones, migraciones, relaciones e integridad | VERIFICADO EN EMULADOR |
-| 093 | 24 | Generadores y fuentes geográficas — Python, división, lugares, licencias y calidad | Parcial: corrección remota; validación local pendiente |
+| 093 | 24 | Generadores y fuentes geográficas — Python, división, lugares, licencias y calidad | VERIFICADO MEDIANTE PRUEBAS |
 | 094 | 22 | Calidad de código — duplicidades, obsolescencia, funciones sin uso, documentación y deuda | VERIFICADO MEDIANTE PRUEBAS |
 | 095 | 22 | Rendimiento — RAM, CPU, batería, carga, geometrías, caché y grandes volúmenes | VERIFICADO MEDIANTE PRUEBAS |
 | 096 | Aplazado | Seguridad — auditoría de vulnerabilidades, cifrado, manipulación del progreso, dependencias y protección | Aplazado |
@@ -149,3 +149,23 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 045 | Cola GPS y pruebas SQLite | Duplicados pendientes, cursor irreversible, aislamiento real/simulación y ensayo con un millón de entradas. | Medición de escritura y memoria en móvil pendiente. |
 
 [Informe de fase 23, bancos de pruebas y protocolo físico](FASE_23_GPS_NIEBLA_Y_EXPLORACION.md)
+
+## Evidencia local de los trece bloques geográficos
+
+| Bloque | Archivos y comprobación | Resultado y límite |
+| --- | --- | --- |
+| 046 | `prepare.py`, `zones.py`, paquetes IRL y ESP. | Se conservaron las divisiones oficiales y el grupo Cork. Belfast queda en GBR. Los tipos administrativos y de juego varían por país. |
+| 047 | `zones.py`, casos compartidos y geometría publicada. | Se comprobaron los umbrales de superficie. Hay 1.189 zonas de 1.248 objetivo. En 19 unidades sigue faltando detalle para alcanzar el número previsto. |
+| 048 | `geography/model.ts`, fichas, premios y pasaporte. | Renombres transitivos probados. Los candidatos conservan identificadores y geometría. Las bifurcaciones conservan la identidad histórica. |
+| 049 | `locate.ts`, `spatial.ts`, `catalog.ts`, pruebas de frontera. | Invalidación al cambiar paquetes, antimeridiano y enclaves. La consulta de banda en Irlanda bajó de 4,928 a 2,618 ms en SQLite. El límite de resolución costero sigue dependiendo de la fuente. |
+| 050 | `unlocks.ts`, `transaction.ts`, ficha territorial. | Instantánea comprobada con escritura concurrente. Se abrió la ficha de Cork con el premio existente en Android. |
+| 051 | `rules.ts`, `unlock/catalog.ts`, objetivos IRL y ESP. | Se probaron requisitos de Cork y diversidad catalana. En 880 zonas falta algún objetivo para habilitar Aventurero. |
+| 052 | `config/rules.json`, `zones.py`, `unlock/catalog.ts`. | Se validó la corrección remota con distancias y referencias compartidas entre Python y TypeScript. Hay 71 zonas sin referencia válida para esta vía. |
+| 053 | `rules.ts`, `distance.ts`, requisitos por área. | Umbrales y topes de microestados comprobados. La viabilidad de las rutas en teléfonos y caminos reales queda por medir. |
+| 054 | `unlocks.ts`, evaluación nacional y pruebas de Irlanda. | Se probaron dos tercios con capital, todas las zonas, una sola zona y cero zonas. El premio superior mantiene separados los objetivos propios. |
+| 055 | `database/unlockDistance.ts`, `unlock/distance.ts`. | Inserción agrupada, deduplicación y atribución comprobadas. Lectura indexada mediana de 0,196 ms con un millón de líneas sintéticas dispersas. |
+| 058 | `coverage.py`, manifiestos y validador de lugares. | Se comprobaron 259 archivos y 12.498 fichas con condiciones de descubrimiento. Queda ampliar la cobertura demostrable y revisar el acceso a candidatos. |
+| 059 | `visit.ts`, `landmarkVisits.ts`, pruebas de permanencia y reprocesamiento. | La corrección remota rechaza entradas inválidas. En Android se recuperaron evidencias anteriores y se conservó el aviso único. Queda medir el GPS físico. |
+| 093 | Generadores, fuentes fijadas y validadores. | Se verificaron 20 fuentes locales, el catálogo actual y cuatro archivos candidatos. Los recursos distribuidos siguen en su versión anterior. |
+
+[Informe de fase 24, inventario y pruebas](FASE_24_GEOGRAFIA_Y_DESBLOQUEOS.md)
