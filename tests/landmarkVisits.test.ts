@@ -36,6 +36,16 @@ test('el marge incert, la carretera, el sobrevol i el GPS imprecís no creen una
   expect(sample(stay(0), 10_000, 'inside', { longitude: -8.46, speed: null })?.state).toBe('uncertain');
 });
 
+test('rebutja coordenades impossibles, dates no enteres i requisits de visita invàlids', () => {
+  for (const extra of [{ latitude: 91 }, { latitude: -91 }, { longitude: 181 },
+    { longitude: -181 }, { timestamp: session + 0.5 }, { timestamp: NaN }]) {
+    expect(sample(undefined, 0, 'inside', extra)).toBeUndefined();
+  }
+  for (const dwell of [-1, Infinity, NaN]) {
+    expect(sample(undefined, 0, 'inside', {}, { ...monument, dwell })).toBeUndefined();
+  }
+});
+
 test('reiniciar, perdre senyal o repetir una mostra no afegeix temps sense evidència', () => {
   const before = JSON.parse(JSON.stringify(stay(60_000))) as VisitCandidate;
   expect(sample(before, 60_000)).toBeUndefined();

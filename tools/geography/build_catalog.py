@@ -23,7 +23,7 @@ def enrich(regions, zones, cities, rules):
         point = region.geometry.representative_point()
         hits = tree.query(point, predicate="within")
         region.metadata["zones"] = sorted(zones[i].id for i in hits)
-        region.metadata["unlock"] = unlock_requirements(region.kind, region.area, rules)
+        region.metadata["unlock"] = unlock_requirements(region.kind, region.area, rules, region.id)
         if reference_name := region.metadata.get("referenceName"):
             plausible = [place for place in cities if place.name == reference_name and region.geometry.covers(place.geometry)]
             if len(plausible) == 1:

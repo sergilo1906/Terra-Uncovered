@@ -57,14 +57,14 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 049 | 24 | Identificación — consultas espaciales, polígonos, pertenencia, ambigüedades y disputas | Pendiente |
 | 050 | 24 | Estados y progreso — desconocido, explorando, desbloqueado, presencia y porcentajes | Pendiente |
 | 051 | 24 | Aventurero — lugares, diversidad, requisitos y validación | Pendiente |
-| 052 | 24 | Explorador — distancia nueva, referencias y requisitos | Pendiente |
-| 053 | 24 | Viajero — distancia, superficie y dificultad | Pendiente |
+| 052 | 24 | Explorador — distancia nueva, referencias y requisitos | Parcial: corrección remota; validación local pendiente |
+| 053 | 24 | Viajero — distancia, superficie y dificultad | Parcial: corrección remota; validación local pendiente |
 | 054 | 24 | Desbloqueo nacional — dos tercios más capital o todas las zonas y excepciones | Pendiente |
 | 055 | 24 | Distancias únicas y recompensas — duplicados, evidencia y registro | Pendiente |
 | 056 | 28 | Directorio territorial — búsqueda, listado, clasificación, filtros e historial | Pendiente |
 | 057 | 28 | Ficha territorial — información, objetivos, requisitos, recompensas y mapa | Pendiente |
 | 058 | 24 | Catálogo de lugares — capitales, monumentos, categorías, iconos y calidad | Pendiente |
-| 059 | 24 | Motor de visitas — evidencia, proximidad, confirmación, persistencia y errores | Pendiente |
+| 059 | 24 | Motor de visitas — evidencia, proximidad, confirmación, persistencia y errores | Parcial: corrección remota; validación local pendiente |
 | 060 | 28 | Pantalla de lugares — filtros, distancias, categorías, estados y ficha | Pendiente |
 | 061 | 28 | Buscador general — territorios, lugares, marcadores y resultados | Pendiente |
 | 062 | 28 | Recomendaciones — cercanía, próximos territorios, región y utilidad | Pendiente |
@@ -98,7 +98,7 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 090 | 31 | Privacidad y control — eliminación, reinicio, permisos e información; auditoría específica de seguridad aplazada | Pendiente |
 | 091 | 22 | Arquitectura — estructura, tecnologías, dependencias, módulos, estado y mantenibilidad | Parcial: revisión remota |
 | 092 | 22 | Base de datos — SQLite, tablas, índices, transacciones, migraciones, relaciones e integridad | Parcial: cambios remotos |
-| 093 | 24 | Generadores y fuentes geográficas — Python, división, lugares, licencias y calidad | Pendiente |
+| 093 | 24 | Generadores y fuentes geográficas — Python, división, lugares, licencias y calidad | Parcial: corrección remota; validación local pendiente |
 | 094 | 22 | Calidad de código — duplicidades, obsolescencia, funciones sin uso, documentación y deuda | Parcial: cambios remotos |
 | 095 | 22 | Rendimiento — RAM, CPU, batería, carga, geometrías, caché y grandes volúmenes | Parcial: SQL; medición móvil pendiente |
 | 096 | Aplazado | Seguridad — auditoría de vulnerabilidades, cifrado, manipulación del progreso, dependencias y protección | Aplazado |
@@ -116,3 +116,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - En cada fase, ampliar los subapartados con archivos, problemas, acción, entorno (GitHub o VSC), prueba y resultado. Conservar los identificadores. Mantener aparte los bloqueos físicos y externos.
 
 - Fase 23: revisión remota de GPS, cadencia, cola, geometría y niebla. Se prioriza la observación utilizable de mayor precisión entre duplicados del mismo lote y se rechazan fechas nativas no enteras, negativas o no finitas. Dos pruebas de regresión añadidas; ejecución Jest y validación física pendientes. No se modifican los umbrales de GPS, radio, permisos ni esquema SQLite. La deduplicación entre lotes y la detección de vuelos requieren revisión adicional. La cadencia nativa sigue adaptándose desde primer plano; medir batería con pantalla bloqueada y no asumir adaptación continua.
+
+- Fase 24: se alinean los umbrales base de distancia y la versión de reglas de los metadatos generados en Python con el motor móvil (incluido el grupo Cork y district/comarca). Se rechazan coordenadas, fechas y duraciones de visita inválidas. Se añaden pruebas Python y Jest. No se regeneran los catálogos binarios ni se alteran los requisitos del motor móvil, los premios o los datos personales. Validar y regenerar de forma controlada desde VSC; comprobar el contrato de versiones y hashes antes de distribuir.

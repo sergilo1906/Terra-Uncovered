@@ -36,8 +36,11 @@ function groundEvidence(fix: Fix, previous: VisitCandidate | undefined, rule: Ru
 export function nextCandidate(previous: VisitCandidate | undefined, fix: Fix, session: number,
   approach: Approach, rule: Rule): VisitCandidate | undefined {
   if (previous && fix.timestamp <= previous.sample_at) return;
-  if (!Number.isFinite(fix.timestamp) || fix.timestamp < session || !Number.isFinite(fix.latitude) || !Number.isFinite(fix.longitude) ||
-    fix.accuracy === null || !Number.isFinite(fix.accuracy) || fix.accuracy > placeSampling.maxAccuracy || fix.accuracy < 0 || !rule.dwell) return;
+  if (!Number.isSafeInteger(fix.timestamp) || fix.timestamp < 0 || fix.timestamp < session ||
+    !Number.isFinite(fix.latitude) || Math.abs(fix.latitude) > 90 ||
+    !Number.isFinite(fix.longitude) || Math.abs(fix.longitude) > 180 ||
+    fix.accuracy === null || !Number.isFinite(fix.accuracy) || fix.accuracy > placeSampling.maxAccuracy || fix.accuracy < 0 ||
+    !Number.isFinite(rule.dwell) || rule.dwell <= 0) return;
   const evidence = approach === 'inside' && !groundEvidence(fix, previous, rule) ? 'uncertain' : approach;
   if (!previous && evidence !== 'inside') return;
   const sameSession = previous?.session === session;
