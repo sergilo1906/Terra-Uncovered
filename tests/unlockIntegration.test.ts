@@ -276,16 +276,52 @@ test('period, expedition and return summary read the same separately verified ne
   await finishTrip(trip, scope);
   const closed = (await getFinishedTrip(trip, scope))!;
   expect((await expeditionDiscoveries(scope, { ...closed, endedAt: closed.endedAt! })).newMeters).toBeUndefined();
+  await seedVisits('IRL', ['place:IRL:Q1761', 'poi:Q3054294'], time + 1);
+  await write((db) => db.runAsync('INSERT INTO poi_events(place,discovered_at) SELECT place,first_at FROM poi_visits'), scope);
   while (await captureNewDistance(scope)) { /* Acabem de reduir els trams desats abans de comparar xifres. */ }
   const findings = await expeditionDiscoveries(scope, { ...closed, endedAt: closed.endedAt! });
   const after = await discoveriesAfter(scope, time, end + 1);
   expect(findings.newMeters).toBeGreaterThan(150);
+  expect(findings.places).toEqual(expect.arrayContaining([
+    expect.objectContaining({ place: 'place:IRL:Q1761', capital: 1 }),
+    expect.objectContaining({ place: 'poi:Q3054294', capital: 0 }),
+  ]));
   expect(after.newMeters).toBe(findings.newMeters);
   expect(after.area).toBeGreaterThan(0);
   const totals = await progressInPeriod(scope, new Date(time - 86_400_000), new Date(time + 86_400_000));
   expect(totals.newMeters).toBe(findings.newMeters);
   expect(totals.meters).toBeCloseTo(closed.meters, 2);
   expect(await discoveriesAfter(scope, end + 10_000, end + 20_000)).toEqual({ area: 0, newMeters: 0, awards: 0, places: 0 });
+});
+
+test('withholds ambiguous findings at a shared expedition boundary and awards only marginal XP', async () => {
+  const scope = 'simulation';
+  const { getTripRewards } = require('../src/database/atlasRepository') as typeof import('../src/database/atlasRepository');
+  await write(async (db) => {
+    await db.runAsync(`INSERT INTO trips(id,started_at,ended_at,mode,new_cells,area_cells,new_area) VALUES
+      (1,?,?, 'foreground',1,1,400),(2,?,?, 'foreground',0,0,0)`, time, time + 10, time + 10, time + 20);
+    await db.runAsync(`INSERT INTO cells(id, latitude, longitude, area, first_discovered_at) VALUES
+      ('old',28,-15,900,NULL),('trip-one',28,-15,400,?),('later',28,-15,3000,?)`, time + 1, time + 30);
+    await db.runAsync('UPDATE statistics SET area=4300 WHERE id=1');
+    await db.runAsync('INSERT INTO achievements VALUES (?,?), (?,?)', 'boundary', time + 10, 'inside', time + 8);
+    await db.runAsync(`INSERT INTO unlock_awards VALUES
+      ('zone:IRL:MUNSTER','zone','Munster','Munster',?,'traveler',1,1,'{}',0)`, time + 10);
+    await db.runAsync(`INSERT INTO territory_strokes VALUES (1,?,28,-15,40,28,-15.001,'test'),
+      (2,?,28,-15,40,28,-15.001,'test')`, time + 10, time + 10);
+    await db.runAsync("UPDATE unlock_distance SET trip=2,timestamp=?,millimeters=1000 WHERE id=1", time + 10);
+    await db.runAsync("INSERT INTO unlock_lines(bucket,timestamp,from_lat,from_lon,to_lat,to_lon,mm) VALUES('123456789012345',?,28,-15,28,-15.001,1000)", time + 10);
+  }, scope);
+  for (const id of [1, 2]) {
+    const closed = (await getFinishedTrip(id, scope))!;
+    const trip = { ...closed, endedAt: closed.endedAt! };
+    const findings = await expeditionDiscoveries(scope, trip);
+    expect(findings).toMatchObject({ awards: [], newMeters: undefined });
+    expect(await getTripRewards(trip, scope)).toEqual(id === 1 ? { badges: ['inside'], xp: 1 } : { badges: [], xp: 0 });
+  }
+  const old = (await getFinishedTrip(1, scope))!;
+  expect((await getTripRewards({ ...old, endedAt: old.endedAt!, areaCells: 0 }, scope)).xp).toBeUndefined();
+  expect(await (await database(scope)).getFirstAsync('SELECT territory FROM unlock_awards'))
+    .toMatchObject({ territory: 'zone:IRL:MUNSTER' });
 });
 
 test('draws the real Irish country outline and never double-counts a zone inside an awarded country', async () => {

@@ -78,14 +78,14 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 070 | 29 | Logros — 52 logros, categorías, requisitos, obtención y persistencia | Auditoría individual y persistencia comprobadas, validación parcial |
 | 071 | 29 | Pantalla de logros — diseño, destacados, filtros, animaciones y claridad | Vista instalada comprobada, pendientes pruebas hápticas y físicas |
 | 072 | 29 | Objetivos personales — diarios, semanales, mensuales, edición y seguimiento | Conversión, validación SQLite y periodos comprobados, validación parcial |
-| 073 | 30 | Motor de expediciones — creación, inicio, pausa, reanudación, finalización y recuperación | Pendiente |
-| 074 | 30 | Datos de expedición — distancias, duración, puntos, superficie y descubrimientos | Pendiente |
-| 075 | 30 | Resumen — recorrido, estadísticas, recompensas, hallazgos y acciones | Pendiente |
-| 076 | 30 | Diario — listado, tarjetas, filtros, países y paginación | Pendiente |
-| 077 | 30 | Ficha de expedición — información, recorrido, nombre, notas y eliminación | Pendiente |
-| 078 | 30 | Fotografías — selección, almacenamiento, límites, visualización y eliminación | Pendiente |
-| 079 | 30 | Historial cartográfico — fechas, periodos, comparación y acumulación | Pendiente |
-| 080 | 30 | Exportación y compartición — postales, imágenes, GPX, GeoJSON, privacidad y compatibilidad | Pendiente |
+| 073 | 30 | Motor de expediciones — creación, inicio, pausa, reanudación, finalización y recuperación | Implementado, pendiente de verificación física |
+| 074 | 30 | Datos de expedición — distancias, duración, puntos, superficie y descubrimientos | Completado y verificado en SQLite y Jest |
+| 075 | 30 | Resumen — recorrido, estadísticas, recompensas, hallazgos y acciones | Completado y verificado en Android y Jest |
+| 076 | 30 | Diario — listado, tarjetas, filtros, países y paginación | Completado y verificado en Android y Jest |
+| 077 | 30 | Ficha de expedición — información, recorrido, nombre, notas y eliminación | Completado y verificado en Android y Jest |
+| 078 | 30 | Fotografías — selección, almacenamiento, límites, visualización y eliminación | Parcial. Selección de la galería y HEIC pendientes en dispositivos |
+| 079 | 30 | Historial cartográfico — fechas, periodos, comparación y acumulación | Completado y verificado en Android y SQLite |
+| 080 | 30 | Exportación y compartición — postales, imágenes, GPX, GeoJSON, privacidad y compatibilidad | Implementado, pendiente de verificación nativa en iOS |
 | 081 | 31 | Configuración general — menú, categorías, navegación, organización y claridad | Pendiente |
 | 082 | 31 | Configuración de exploración — perfiles, precisión, permisos, seguimiento y diagnóstico | Pendiente |
 | 083 | 31 | Preferencias — idiomas, unidades, movimiento reducido, háptica y mapa | Pendiente |
@@ -261,3 +261,9 @@ Fase 29, cambio remoto `ab4f998`. Los objetivos convierten las unidades de edici
 | 072 | `PersonalGoals`, `goals`, `format`, `atlasRepository` | Guardado base SI, separación por periodo, edición imperial y validación de SQLite. La conversión remota conserva las propuestas. | Prueba continua durante el cambio de día en teléfono. |
 
 [Informe, capturas y resultados](FASE_29_PASAPORTE_Y_GAMIFICACION.md) · [Auditoría de gamificación](SISTEMA_DE_GAMIFICACION.md)
+
+## Evidencia local de la fase 30
+
+El merge `49ba8a0` conserva la base local de fase 29 e incorpora `055bbeb8`. Las pruebas cubren ventanas GPS interrumpidas, extremos de tramos, expediciones solapadas, paginación, restauración de notas y fotos y exportaciones completas. El emulador Android aporta capturas del diario, el resumen, el historial y los selectores de compartición.
+
+[Informe y estado de los bloques 073–080](FASE_30_EXPEDICIONES_DIARIO_E_HISTORIAL.md)

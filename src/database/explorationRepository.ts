@@ -74,6 +74,7 @@ export async function latestRecordedFix(scope: ExplorationScope) {
 }
 
 export type JournalCursor = Pick<Trip, 'id' | 'startedAt'>;
+export type JournalTrip = Trip & { countryEn: string | null; countryEs: string | null; countryCount: number };
 const journalPageSize = 24;
 
 export async function readJournalPage(scope: ExplorationScope, country: string, range?: [number, number], cursor?: JournalCursor) {
@@ -92,8 +93,19 @@ export async function readJournalPage(scope: ExplorationScope, country: string, 
     args.push(cursor.startedAt, cursor.id);
   }
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-  const rows = await withFreshDatabase((db) => db.getAllAsync<Trip>(`SELECT ${tripColumns} FROM trips
-    ${where} ORDER BY started_at DESC, id DESC LIMIT ?`, ...args, journalPageSize + 1), scope);
+  const rows = await withFreshDatabase((db) => db.getAllAsync<JournalTrip>(`WITH page AS (
+    SELECT ${tripColumns} FROM trips ${where} ORDER BY started_at DESC, id DESC LIMIT ?
+  ), countries AS (
+    SELECT v.trip_id, v.place_id, MIN(v.first_at) AS first, p.name_en, p.name_es
+    FROM page JOIN place_visits v ON v.trip_id=page.id AND v.kind='country'
+    JOIN visited_places p ON p.kind=v.kind AND p.id=v.place_id
+    GROUP BY v.trip_id,v.place_id
+  ), ranked AS (
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY trip_id ORDER BY first,place_id) AS position,
+      COUNT(*) OVER (PARTITION BY trip_id) AS total FROM countries
+  )
+  SELECT page.*, ranked.name_en AS countryEn, ranked.name_es AS countryEs, COALESCE(ranked.total,0) AS countryCount
+  FROM page LEFT JOIN ranked ON trip_id=page.id AND position=1 ORDER BY startedAt DESC, id DESC`, ...args, journalPageSize + 1), scope);
   return { trips: rows.slice(0, journalPageSize), hasNext: rows.length > journalPageSize };
 }
 

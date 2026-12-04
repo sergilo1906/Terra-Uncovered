@@ -1,6 +1,6 @@
 // Presenta els viatges, els recorreguts i les notes que l'usuari hi ha desat.
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { type ComponentRef, memo, useCallback, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { type ComponentRef, memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, FlatList, type ListRenderItemInfo, Modal, Pressable, StyleSheet, Text, type TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AtlasInput, atlasFields } from '../components/AtlasFields';
@@ -11,8 +11,8 @@ import { FieldIcon } from '../components/FieldIcon';
 import { RoutePreview } from '../components/RoutePreview';
 import { foundation, palette, space, typography } from '../components/theme';
 import { Action, EmptyState, Page, Panel } from '../components/ui';
-import { listTripPreview, listTripRoute } from '../database/atlasRepository';
-import { getFinishedTrip, readJournalPage, type JournalCursor } from '../database/explorationRepository';
+import { listTripPreview } from '../database/atlasRepository';
+import { getFinishedTrip, readJournalPage, type JournalCursor, type JournalTrip } from '../database/explorationRepository';
 import { expeditionDiscoveries } from '../database/discoveryLedger';
 import { listPassport } from '../database/passport';
 import { placesAt } from '../exploration/places';
@@ -26,6 +26,8 @@ import type { RouteFormat } from '../services/routeFormats';
 import { shareRoute } from '../services/shareExports';
 import { shareExpeditionImage } from '../services/shareAtlas';
 import type { RoutePoint, Trip } from '../types/exploration';
+import { useUnlockRevision } from '../unlock/useUnlockRevision';
+import { useLandmarkRevision } from '../landmarks/useLandmarkRevision';
 import { formatArea, formatDate, formatDuration, formatKilometers, formatNumber, type Units } from '../utils/format';
 import { periodRange } from '../utils/calendar';
 import { routeRecordId } from '../utils/routeParams';
@@ -73,11 +75,11 @@ export function JournalScreen() {
     if (openTrip) router.setParams({ openTrip: '' });
   }, [openTrip, router]);
   const openEntry = useCallback((id: number) => setSelection({ scope, epoch: fogEpoch, id }), [scope, fogEpoch]);
-  const render = useCallback(({ item }: ListRenderItemInfo<Trip>) => <JourneyLeaf trip={item} open={openEntry} />, [openEntry]);
+  const render = useCallback(({ item }: ListRenderItemInfo<JournalTrip>) => <JourneyLeaf trip={item} open={openEntry} />, [openEntry]);
   const hasEntry = !!selected;
   useFocusEffect(useCallback(() => {
     setNow(Date.now());
-    if (!hasEntry && !hasLink) return;
+    if (hasEntry || !hasLink) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       closeEntry();
       return true;
@@ -159,13 +161,15 @@ function JourneyMetrics({ trip, newMeters }: { trip: Trip; newMeters?: number })
   ]} />;
 }
 
-const JourneyLeaf = memo(function JourneyLeaf({ trip, open }: { trip: Trip; open: (id: number) => void }) {
+const JourneyLeaf = memo(function JourneyLeaf({ trip, open }: { trip: JournalTrip; open: (id: number) => void }) {
   const { t, lang, scope, fogEpoch, units } = useAtlasSession();
   const load = useCallback(() => listTripPreview(trip.id, scope), [scope, trip.id]);
   const route = useAtlasQuery(`${scope}:${fogEpoch}:${trip.id}`, load, trip.endedAt ?? Math.floor(trip.meters / 120));
   const label = trip.title || (trip.automatic ? experience[lang].automaticTrip : t.untitledTrip);
   const date = formatDate(trip.startedAt, lang);
-  const place = route.data ? startPlace(route.data[0], lang, t.placeUnknown) : undefined;
+  const confirmed = lang === 'es' ? trip.countryEs : trip.countryEn;
+  const place = confirmed ? `${confirmed}${trip.countryCount > 1 ? ` +${trip.countryCount - 1}` : ''}`
+    : route.data?.length ? startPlace(route.data[0], lang, t.placeUnknown) : undefined;
   return (
     <Pressable onPress={() => open(trip.id)} accessibilityRole="button" accessibilityHint={t.openJourney}
       accessibilityLabel={`${label} · ${date}${place ? ` · ${place}` : ''} · ${formatKilometers(trip.meters, lang, units)} · ${newArea(trip, lang, units)} · ${formatDuration(elapsed(trip), lang)}`}
@@ -180,7 +184,8 @@ const JourneyLeaf = memo(function JourneyLeaf({ trip, open }: { trip: Trip; open
         </View>
         {place && <Text style={typography.body}>{place}</Text>}
         <JourneyMetrics trip={trip} />
-        {route.data?.length ? <RoutePreview label={t.routePreview} singleLabel={t.singleFix} points={route.data} />
+        {route.data?.length ? route.data.length > 512 ? <Text style={typography.small}>{fieldTrips[lang].openFullRoute}</Text>
+          : <RoutePreview label={t.routePreview} singleLabel={t.singleFix} points={route.data} />
           : <Text style={typography.small}>{route.failed ? t.databaseError : route.data ? t.noRoute : t.loadingRecords}</Text>}
         {!!trip.notes && <Text numberOfLines={2} style={styles.noteExcerpt}>{trip.notes}</Text>}
       </Panel>
@@ -192,23 +197,59 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
   const { t, lang, scope, fix, busy, updateJournal, removeJournal } = useExploration();
   const words = fieldTrips[lang];
   const copy = experience[lang];
+  const navigation = useNavigation();
   const revision = trip.endedAt === null ? fix?.timestamp : trip.endedAt;
   const load = useCallback(() => listTripPreview(trip.id, scope, 768), [trip.id, scope]);
   const { data, failed, refresh } = useAtlasQuery(scope + ':' + trip.id, load, revision);
   const loadFinds = useCallback(() => trip.endedAt === null ? Promise.resolve(undefined)
     : expeditionDiscoveries(scope, { ...trip, endedAt: trip.endedAt }), [scope, trip]);
-  const finds = useAtlasQuery(`${scope}:${trip.id}:${trip.endedAt}`, loadFinds);
+  const unlockRevision = useUnlockRevision(scope);
+  const landmarkRevision = useLandmarkRevision();
+  const finds = useAtlasQuery(`${scope}:${trip.id}:${trip.endedAt}`, loadFinds, `${unlockRevision}:${landmarkRevision}`, trip.endedAt !== null);
   const [editing, setEditing] = useState(startEditing);
   const [name, setName] = useState(trip.title ?? '');
   const [notes, setNotes] = useState(trip.notes);
   const [exporting, setExporting] = useState(false);
+  const saving = useRef(false);
+  const sharing = useRef(false);
   const notesInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const dirty = editing && (name !== (trip.title ?? '') || notes !== trip.notes);
+  const leave = useCallback(() => {
+    if (saving.current) return;
+    if (!dirty) return back();
+    Alert.alert(words.unsavedNotes, undefined, [
+      { text: t.cancel, style: 'cancel' }, { text: words.discardNotes, style: 'destructive', onPress: back },
+    ]);
+  }, [back, dirty, t.cancel, words]);
+  useFocusEffect(useCallback(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { leave(); return true; });
+    return () => subscription.remove();
+  }, [leave]));
+  useEffect(() => {
+    if (!dirty) return;
+    navigation.setOptions({ gestureEnabled: false });
+    return () => navigation.setOptions({ gestureEnabled: true });
+  }, [dirty, navigation]);
+  async function saveNotes() {
+    if (saving.current) return;
+    saving.current = true;
+    try { if (await updateJournal(trip.id, name, notes)) setEditing(false); }
+    finally { saving.current = false; }
+  }
+  async function exportFile(prepare: () => Promise<void>) {
+    if (sharing.current) return;
+    sharing.current = true;
+    setExporting(true);
+    try { await prepare(); }
+    catch { Alert.alert(words.shareError); }
+    finally {
+      sharing.current = false;
+      setExporting(false);
+    }
+  }
   async function exportJourney(format: RouteFormat) {
     if (!data?.length) return;
-    setExporting(true);
-    try { await shareRoute(await listTripRoute(trip.id, scope), trip.title || t.untitledTrip, format, words.exportRoute); }
-    catch { Alert.alert(words.shareError); }
-    finally { setExporting(false); }
+    await exportFile(() => shareRoute(trip.id, scope, trip.title || t.untitledTrip, format, words.exportRoute));
   }
 
   function confirmRouteExport(format: RouteFormat) {
@@ -220,18 +261,15 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
   function confirmImage() {
     if (!data?.length) return;
     Alert.alert(copy.detailedShare, copy.detailedShareHelp, [{ text: t.cancel, style: 'cancel' },
-      { text: t.continue, onPress: () => {
-        setExporting(true);
-        void shareExpeditionImage(data, trip.title || copy.journal).catch(() => Alert.alert(words.shareError))
-          .finally(() => setExporting(false));
-      } }]);
+      { text: t.continue, onPress: () => { void exportFile(() => shareExpeditionImage(data, trip.title || copy.journal)); } }]);
   }
   return (
-    <Page title={trip.title || (trip.automatic ? copy.automaticTrip : t.untitledTrip)} standalone profile={false} back={back}>
+    <Page title={trip.title || (trip.automatic ? copy.automaticTrip : t.untitledTrip)} standalone profile={false} back={leave}>
       <Panel textured style={styles.leaf}>
         <Text style={typography.eyebrow}>{formatDate(trip.startedAt, lang)}</Text>
         {data && <Text style={typography.title}>{startPlace(data[0], lang, t.placeUnknown)}</Text>}
         <JourneyMetrics trip={trip} newMeters={finds.data?.newMeters} />
+        {finds.data && finds.data.newMeters === undefined && <Text style={typography.small}>{words.newDistanceUnavailable}</Text>}
         {trip.durationMs > 0 && <Text style={typography.body}>{t.explorationTime} · {formatDuration(trip.durationMs, lang)}</Text>}
         <Text style={typography.body}>
           {formatNumber(trip.newCells, lang)} {t.newCells.toLowerCase()}
@@ -239,7 +277,10 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
         {trip.areaCells < trip.newCells && <Text style={typography.body}>{t.partialArea}</Text>}
       </Panel>
       <SectionHeading title={t.journeyMap} />
-      {data?.length ? <JourneyMap points={data} /> : (
+      {data?.length ? <>
+        <JourneyMap points={data} />
+        <Text style={typography.bodyLight}>{words.routeSample}</Text>
+      </> : (
         <Panel>
           <Text style={typography.body}>{failed ? t.databaseError : data ? t.noRoute : t.loadingRecords}</Text>
           {failed && <Action compact label={t.retry} onPress={refresh} />}
@@ -257,10 +298,8 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
             <AtlasInput ref={notesInput} label={t.journeyNotes}
               value={notes} onChangeText={setNotes} maxLength={5_000} multiline style={styles.notes} />
             <View style={atlasFields.actions}>
-              <Action label={t.save} disabled={busy} compact onPress={async () => {
-                if (await updateJournal(trip.id, name, notes)) setEditing(false);
-              }} />
-              <Action label={t.cancel} compact secondary onPress={() => setEditing(false)} />
+              <Action label={t.save} disabled={busy} compact onPress={saveNotes} />
+              <Action label={t.cancel} disabled={busy} compact secondary onPress={() => setEditing(false)} />
             </View>
           </>
         ) : (

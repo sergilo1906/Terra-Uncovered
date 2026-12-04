@@ -12,6 +12,7 @@ param(
     [switch]$NavigationEvidence,
     [switch]$DiscoveryEvidence,
     [switch]$ReferenceDiscovery,
+    [switch]$ExpeditionEvidence,
     [switch]$ProgressEvidence,
     [switch]$ReferenceProgress
 )
@@ -450,9 +451,67 @@ try {
     Check 'Expedition notebook and a journal entry' {
         Visit 'journal' 'Journal' '16-diario'
         Tap 'Exploration trip|Automatic expedition|Cork' -Scroll
-        Capture 'Journey map|Expedition map|Rename|Notes' '17-expedicion'
+        Capture 'Journey route|Journey map|Expedition map|Rename|Notes' '17-expedicion'
+        Invoke-AuditAdb shell input keyevent 4
     }
     Check 'Finished expedition' { Visit 'summary/1' 'Expedition complete' '18-resumen-expedicion' }
+    if ($ExpeditionEvidence) {
+        Check 'Complete route files open native sharing' {
+            Visit 'journal' 'Journal' '16-diario'
+            Tap 'Exploration trip|Automatic expedition|Cork' -Scroll
+            Wait-AuditLabel 'Journey route|Journey map|Expedition map' | Out-Null
+            for ($i = 0; $i -lt 3; $i++) { Audit-Swipe 27 2060 27 900; Start-Sleep -Milliseconds 375 }
+            foreach ($format in @('gpx','geojson')) {
+                Tap "^$format$" -Scroll
+                Wait-AuditLabel 'route coordinates|precise route|Export route' | Out-Null
+                Tap '^Continue$'
+                Wait-AuditLabel 'Sharing file|Quick Share|Bluetooth|Save to' 16 | Out-Null
+                Save-AuditScreen (Join-Path $Output "share-route-$format.png")
+                $file = (Invoke-AuditAdb shell "ls -1t '$homeDir/cache/terra-share'/Terra-Uncovered-*-ruta.$format | head -1") -join ''
+                Assert-Audit ($file -like "$homeDir/cache/terra-share/Terra-Uncovered-*-ruta.$format") "El fitxer $format és al directori temporal."
+                Invoke-AuditAdb pull $file (Join-Path $Output "ruta.$format") | Out-Null
+                Invoke-AuditAdb shell input keyevent 4
+                Invoke-AuditAdb shell "rm -f '$file'"
+            }
+            Assert-Audit ((Counts) -eq $before) 'Exportar la ruta conserva el progrés.'
+            Invoke-AuditAdb shell input keyevent 4
+        }
+        Check 'Journal photo picker and local deletion' {
+            # La foto sintètica només s'afegeix al perfil de laboratori i es comprova també el camí de cancel·lació.
+            Add-Type -AssemblyName System.Drawing
+            $bitmap = [Drawing.Bitmap]::new(12, 12)
+            $bytes = [IO.MemoryStream]::new()
+            try {
+                for ($i = 0; $i -lt 12; $i++) {
+                    for ($j = 0; $j -lt 12; $j++) { $bitmap.SetPixel($i, $j, [Drawing.Color]::DarkGoldenrod) }
+                }
+                $bitmap.Save($bytes, [Drawing.Imaging.ImageFormat]::Png)
+                $base64 = [Convert]::ToBase64String($bytes.ToArray())
+            } finally { $bitmap.Dispose(); $bytes.Dispose() }
+            $tripId = Sql 'SELECT id FROM trips ORDER BY started_at DESC,id DESC LIMIT 1;'
+            $encoded = ([regex]::Matches($base64, '.{1,60}') | ForEach-Object {
+                'char(' + ([int[]]([char[]]$_.Value) -join ',') + ')'
+            }) -join '||'
+            Sql "INSERT INTO trip_photos(trip_id,base64) VALUES($tripId,$encoded);" | Out-Null
+            Visit 'journal' 'Journal' '16-diario'
+            Tap 'Exploration trip|Automatic expedition|Cork' -Scroll
+            Wait-AuditLabel 'Journey route' | Out-Null
+            for ($i = 0; $i -lt 3; $i++) { Audit-Swipe 27 2060 27 900; Start-Sleep -Milliseconds 375 }
+            Capture 'Photographs|Add photo' 'journey-photo'
+            Tap '^Add photo$' -Scroll
+            Capture 'No photos yet|Photo picker|Albums' 'journey-photo-picker'
+            Invoke-AuditAdb shell input keyevent 4
+            Wait-AuditLabel 'Delete photo' | Out-Null
+            Assert-Audit ((Sql "SELECT count(*) FROM trip_photos WHERE trip_id=$tripId;") -eq '1') 'Cancel·lar el selector conserva la foto.'
+            Tap '^Delete photo( 1)?$' -Scroll
+            Tap '^Delete$|^Erase$'
+            Start-Sleep -Milliseconds 500
+            Assert-Audit ((Sql "SELECT count(*) FROM trip_photos WHERE trip_id=$tripId;") -eq '0') 'La foto s’elimina de SQLite.'
+            Assert-Audit ((Counts) -eq $before) 'Eliminar una fotografia conserva el progrés.'
+            Capture 'There are no photos yet' 'journey-photo-deleted'
+            Invoke-AuditAdb shell input keyevent 4
+        }
+    }
     Check 'Achievements collection' { Visit 'achievements' 'Achievements' '19-logros' }
     if ($DesignEvidence) {
         Check 'Design map returns from background' {
@@ -731,7 +790,7 @@ try {
             Wait-AuditLabel 'Sharing image|Quick Share|Bluetooth' 16 | Out-Null
             Save-AuditScreen (Join-Path $Output '39-postal-nativa.png')
             $file = (Invoke-AuditAdb shell "ls -1t '$homeDir/cache/terra-share'/Terra-Uncovered-*-atlas.png | head -1") -join ''
-            if ($file -notmatch ('^' + [regex]::Escape($homeDir) + '/cache/terra-share/Terra-Uncovered-\d+-atlas\.png$')) {
+            if ($file -notmatch ('^' + [regex]::Escape($homeDir) + '/cache/terra-share/Terra-Uncovered-(\d+|[a-f0-9-]{36})-atlas\.png$')) {
                 throw 'No es troba la postal temporal esperada.'
             }
             $script:exported = $file
@@ -770,7 +829,9 @@ try {
         }
     }
     Check 'Native upgrade preserves the old progress' {
-        Assert-Audit (((Sql 'PRAGMA user_version;') -eq '13') -and ((Counts) -eq $before)) 'Els recomptes originals coincideixen després de la migració.'
+        $schemaSource = Get-Content -Raw (Join-Path $PSScriptRoot '../../src/database/schema.ts')
+        $schemaVersion = [regex]::Match($schemaSource, 'currentSchemaVersion = (\d+)').Groups[1].Value
+        Assert-Audit (((Sql 'PRAGMA user_version;') -eq $schemaVersion) -and ((Counts) -eq $before)) 'Els recomptes originals coincideixen després de la migració.'
         Assert-Audit ((Sql 'PRAGMA quick_check;') -eq 'ok') 'SQLite conserva la integritat.'
     }
     if (Test-Path -LiteralPath (Join-Path $Fixtures '17-return.db')) {

@@ -11,11 +11,13 @@ import { expeditionDiscoveries } from '../database/discoveryLedger';
 import { getFinishedTrip } from '../database/explorationRepository';
 import { experience } from '../i18n/experience';
 import { fieldTrips } from '../i18n/passport';
+import { useLandmarkRevision } from '../landmarks/useLandmarkRevision';
 import { JourneyMap } from '../maps/JourneyMap';
-import { achievements, experienceForArea } from '../services/achievements';
+import { achievements } from '../services/achievements';
 import { useAtlasSession } from '../services/ExplorationProvider';
 import { shareExpeditionImage } from '../services/shareAtlas';
 import { useAtlasQuery } from '../services/useAtlasQuery';
+import { useUnlockRevision } from '../unlock/useUnlockRevision';
 import { formatArea, formatDate, formatDuration, formatKilometers, formatNumber } from '../utils/format';
 import { routeRecordId } from '../utils/routeParams';
 
@@ -31,14 +33,18 @@ export function ExpeditionSummaryScreen() {
     const trip = id === undefined ? null : await getFinishedTrip(id, scope);
     if (!trip || trip.endedAt === null) return null;
     const closed = { ...trip, endedAt: trip.endedAt };
-    const [points, rewards, finds] = await Promise.all([
-      listTripPreview(trip.id, scope, 768), getTripRewards(closed, scope), expeditionDiscoveries(scope, closed),
+    const [points, rewards] = await Promise.all([
+      listTripPreview(trip.id, scope, 768), getTripRewards(closed, scope),
     ]);
-    return { trip: closed, points, rewards, finds };
+    return { trip: closed, points, rewards };
   }, [id, scope]);
   const query = useAtlasQuery(`${scope}:${fogEpoch}:${id}`, load);
   const record = query.data;
   const trip = record?.trip;
+  const loadFinds = useCallback(() => trip ? expeditionDiscoveries(scope, trip) : Promise.resolve(undefined), [scope, trip]);
+  const unlockRevision = useUnlockRevision(scope);
+  const landmarkRevision = useLandmarkRevision();
+  const finds = useAtlasQuery(`${scope}:${fogEpoch}:${id}`, loadFinds, `${unlockRevision}:${landmarkRevision}`, !!trip);
   const title = trip?.title || (trip?.automatic ? copy.automaticTrip : t.untitledTrip);
   const badges = record ? achievements.filter((badge) => record.rewards.badges.includes(badge.id)) : [];
   function share() {
@@ -60,16 +66,22 @@ export function ExpeditionSummaryScreen() {
         <Text accessibilityRole="header" style={typography.title}>{title}</Text>
         <Ledger items={[
           { label: copy.totalDistance, value: formatKilometers(trip.meters, lang, units) },
-          ...(record.finds.newMeters === undefined ? [] : [{ label: copy.newDistance, value: formatKilometers(record.finds.newMeters, lang, units) }]),
+          ...(finds.data?.newMeters === undefined ? [] : [{ label: copy.newDistance, value: formatKilometers(finds.data.newMeters, lang, units) }]),
           { label: t.durationShort, value: formatDuration(trip.endedAt - trip.startedAt, lang) },
-          ...(trip.newCells && !trip.areaCells ? [] : [{ label: t.territoryShort, value: formatArea(trip.newArea, lang, units) },
-            { label: 'XP', value: formatNumber(experienceForArea(record.rewards.area) - experienceForArea(record.rewards.area - trip.newArea), lang) }]),
+          ...(trip.newCells && !trip.areaCells ? [] : [{ label: t.territoryShort, value: formatArea(trip.newArea, lang, units) }]),
+          ...(record.rewards.xp === undefined ? [] : [{ label: 'XP', value: formatNumber(record.rewards.xp, lang) }]),
         ]} />
+        {finds.data && finds.data.newMeters === undefined && <Text style={typography.small}>{words.newDistanceUnavailable}</Text>}
+        {trip.areaCells < trip.newCells && <Text style={typography.small}>{t.partialArea}</Text>}
         {!!trip.notes && <Text style={typography.body}>{trip.notes}</Text>}
         {trip.durationMs > 0 && <Text style={typography.small}>{t.explorationTime} · {formatDuration(trip.durationMs, lang)}</Text>}
       </Panel>
-      {record.points.length ? <JourneyMap points={record.points} /> : <EmptyState icon="trail" message={t.noRoute} />}
-      <ExpeditionFinds discoveries={record.finds} />
+      {record.points.length ? <>
+        <JourneyMap points={record.points} />
+        <Text style={typography.bodyLight}>{words.routeSample}</Text>
+      </> : <EmptyState icon="trail" message={t.noRoute} />}
+      {finds.data && <ExpeditionFinds discoveries={finds.data} />}
+      {finds.failed && <ReadState loading={t.loadingRecords} failed={t.databaseError} retry={{ label: t.retry, onPress: finds.refresh }} />}
       {!!badges.length && <>
         <SectionHeading title={words.unlockedThisTrip} />
         <Panel>{badges.map((badge) => <EntryRow key={badge.id} title={badge.title[lang]}
@@ -77,6 +89,7 @@ export function ExpeditionSummaryScreen() {
       </>}
       <View style={foundation.actions}>
         <Action icon="journal" label={copy.notes} onPress={() => router.dismissTo({ pathname: '/journal', params: { openTrip: String(trip.id) } })} />
+        <Action icon="map" label={t.map} secondary onPress={() => router.dismissTo('/explore')} />
         {!!record.points.length && <Action icon="map" label={words.shareMap} secondary disabled={sharing} onPress={share} />}
       </View>
     </>}

@@ -160,7 +160,7 @@ const landmarkSchema = `
   ) WITHOUT ROWID;
 `;
 
-export const currentSchemaVersion = 13;
+export const currentSchemaVersion = 14;
 
 export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion) {
   await db.execAsync('PRAGMA busy_timeout = 2500; PRAGMA journal_mode = WAL');
@@ -216,5 +216,9 @@ export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion)
     if (target >= 13 && version < 13) await transaction.execAsync(`
       CREATE INDEX unlock_lines_date ON unlock_lines(timestamp);
       PRAGMA user_version = 13`);
+    // Detectem hores compartides entre viatges sense repassar totes les petjades del mapa.
+    if (target >= 14 && version < 14) await transaction.execAsync(`
+      CREATE INDEX territory_strokes_date ON territory_strokes(timestamp);
+      PRAGMA user_version = 14`);
   });
 }

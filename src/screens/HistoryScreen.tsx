@@ -1,7 +1,7 @@
 // Permet veure la boira de dates anteriors amb una consulta de només lectura.
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { BackHandler, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, BackHandler, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { AtlasChoices } from '../components/AtlasFields';
 import { CalendarFilter, fullCalendar } from '../components/CalendarFilter';
 import { foundation, space, typography } from '../components/theme';
@@ -41,7 +41,8 @@ export function HistoryScreen() {
   const [selection, setSelection] = useState(fullCalendar);
   const [shortcut, setShortcut] = useState<Shortcut>();
   const [onlyNew, setOnlyNew] = useState(false);
-  const [now] = useState(Date.now);
+  const [now, setNow] = useState(Date.now);
+  const [selectedAt, setSelectedAt] = useState<number>();
   const [compare, setCompare] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [filters, setFilters] = useState(false);
@@ -51,6 +52,12 @@ export function HistoryScreen() {
     else return false;
     return true;
   }, [fullscreen, filters]);
+  // Quan tornem, actualitzem el present i deixem intacta la data de la consulta oberta.
+  useFocusEffect(useCallback(() => {
+    setNow(Date.now());
+    const foreground = AppState.addEventListener('change', (state) => { if (state === 'active') setNow(Date.now()); });
+    return () => foreground.remove();
+  }, []));
   // El gest d'Android tanca el calendari o la pantalla completa abans de sortir del mapa històric.
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', closeOverlay);
@@ -60,11 +67,12 @@ export function HistoryScreen() {
     'SELECT MIN(first_discovered_at) AS at FROM cells WHERE first_discovered_at IS NOT NULL'), [scope]);
   const first = useAtlasQuery(`${scope}:${fogEpoch}`, firstDay).data?.at;
   const firstMonth = first != null ? periodRange('month', first) : undefined;
-  const range = selection.period === 'all' ? undefined : periodRange(selection.period, now, selection.offset);
-  const cutoff = shortcut === 'firstMonth' ? firstMonth?.end.getTime() : shortcut ? now + 1 :
-    range ? Math.min(now + 1, range.end.getTime()) : undefined;
+  const anchor = selectedAt ?? now;
+  const range = selection.period === 'all' ? undefined : periodRange(selection.period, anchor, selection.offset);
+  const cutoff = shortcut === 'firstMonth' && firstMonth ? Math.min(anchor + 1, firstMonth.end.getTime()) : shortcut ? anchor + 1 :
+    range ? Math.min(anchor + 1, range.end.getTime()) : undefined;
   const before = compare ? undefined : cutoff;
-  const since = compare ? undefined : shortcut === 'firstMonth' ? firstMonth?.start.getTime() : shortcut ? shortcutStart(shortcut, now) :
+  const since = compare ? undefined : shortcut === 'firstMonth' ? firstMonth?.start.getTime() : shortcut ? shortcutStart(shortcut, anchor) :
     onlyNew ? range?.start.getTime() : undefined;
   return <ExplorationMap historical before={before} since={since} compact={width < 355 || height < 610 || width / fontScale < 275}
     fullscreen={fullscreen} onFullscreen={() => setFullscreen((value) => !value)}
@@ -85,9 +93,13 @@ export function HistoryScreen() {
           <Text style={typography.body}>{words.historyAsOf}</Text>
           <AtlasChoices label={copy.periodNew} options={shortcuts.filter((value) => value !== 'firstMonth' || !!firstMonth)
             .map((value) => ({ value, label: copy[value] }))}
-            selected={shortcut ?? ''} onChange={(value) => { if (value) { setShortcut(value); setCompare(false); } }} />
-          <CalendarFilter selection={selection} change={(value) => { setShortcut(undefined); setSelection(value); setCompare(false); }}
-            now={now} label={words.historicalMap} allLabel={words.allHistory} />
+            selected={shortcut ?? ''} onChange={(value) => { if (value) { setShortcut(value); setSelectedAt(Date.now()); setCompare(false); } }} />
+          <CalendarFilter selection={selection} change={(value) => {
+            if (value.offset === 0 || !selectedAt) setSelectedAt(Date.now());
+            setShortcut(undefined);
+            setSelection(value);
+            setCompare(false);
+          }} now={shortcut ? now : anchor} label={words.historicalMap} allLabel={words.allHistory} />
           {!shortcut && range && <Action compact secondary label={onlyNew ? copy.periodCumulative : copy.periodNew}
             onPress={() => setOnlyNew((value) => !value)} />}
           <Text style={typography.small}>{words.historyHint}</Text>

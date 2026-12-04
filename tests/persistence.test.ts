@@ -235,11 +235,17 @@ test.each([[28.126, -15.436], [57.1, -7.5], [81.25, 179.999]])(
 test('restores a real SQLite snapshot twice and rolls back if the final check fails', async () => {
   const { openDatabaseAsync, backupDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');
   const { restoreSnapshot } = require('../src/database/restore') as typeof import('../src/database/restore');
+  const { migrate } = require('../src/database/schema') as typeof import('../src/database/schema');
   const imported = await openDatabaseAsync('phase18-import.sqlite');
   const original = await openDatabaseAsync('phase18-current.sqlite');
   const recovery = await openDatabaseAsync('phase18-recovery.sqlite');
   try {
     await imported.execAsync("CREATE TABLE history(id INTEGER PRIMARY KEY, record TEXT); INSERT INTO history VALUES (3,'imported')");
+    await migrate(imported, 13);
+    await imported.runAsync("INSERT INTO trips(id,started_at,ended_at,mode,notes) VALUES(1,10,20,'foreground','Atlas')");
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==';
+    await imported.runAsync('INSERT INTO trip_photos(trip_id,base64) VALUES(1,?)', png);
+    await migrate(imported);
     await original.execAsync("CREATE TABLE history(id INTEGER PRIMARY KEY, record TEXT); INSERT INTO history VALUES (1,'original')");
     await backupDatabaseAsync({ sourceDatabase: original, destDatabase: recovery });
     const rollback = () => backupDatabaseAsync({ sourceDatabase: recovery, destDatabase: original });
@@ -250,6 +256,8 @@ test('restores a real SQLite snapshot twice and rolls back if the final check fa
     await restoreSnapshot(imported, original, verify, rollback);
     await restoreSnapshot(imported, original, verify, rollback);
     expect(await original.getAllAsync('SELECT * FROM history')).toEqual([{ id: 3, record: 'imported' }]);
+    expect(await original.getAllAsync('SELECT notes,base64 FROM trips JOIN trip_photos ON trip_id=trips.id'))
+      .toEqual([{ notes: 'Atlas', base64: png }]);
   } finally {
     await Promise.all([imported.closeAsync(), original.closeAsync(), recovery.closeAsync()]);
   }
@@ -321,6 +329,35 @@ test('keeps short route segments and both endpoints in sampled diary previews', 
   expect(points.map(({ segment }) => segment)).toEqual([0, 0, 1, 1, 2, 2]);
   await expect(atlas.listTripPreview(trip, 'simulation', 0)).rejects.toThrow('Invalid route sample size.');
   await finishTrip(trip, 'simulation');
+});
+
+test('keeps isolated fixes across thousands of segments and streams every original point', async () => {
+  const trip = await createTrip('foreground', 'simulation');
+  const db = await database('simulation');
+  const start = (await activeTrip('simulation'))!.startedAt;
+  await db.runAsync(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<2300)
+    INSERT INTO route_points(trip_id,timestamp,latitude,longitude,accuracy,segment)
+    SELECT ?,?+i*10,28,-15,5,i FROM seq`, trip, start);
+  const preview = await atlas.listTripPreview(trip, 'simulation', 48);
+  expect(preview).toHaveLength(2300);
+  const pages: number[][] = [];
+  await atlas.readTripRoutePages(trip, 'simulation', async (points) => { pages.push(points.map(({ segment }) => segment)); });
+  expect(pages.map((page) => page.length)).toEqual([1024, 1024, 252]);
+  expect(pages.flat()).toEqual(preview.map(({ segment }) => segment));
+});
+
+test('paginates the journal without duplicating entries when a later trip is inserted', async () => {
+  const scope = 'simulation';
+  const db = await database(scope);
+  await db.runAsync(`WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM seq WHERE i<50)
+    INSERT INTO trips(id,started_at,ended_at,mode) SELECT i,?1+i,?1+i+1,'foreground' FROM seq`, 1_790_000_000_000);
+  const first = await readJournalPage(scope, '');
+  expect(first.trips.map(({ id }) => id)).toEqual(Array.from({ length: 24 }, (_, i) => 50 - i));
+  await db.runAsync("INSERT INTO trips(id,started_at,ended_at,mode) VALUES(51,1790000000051,1790000000052,'foreground')");
+  const second = await readJournalPage(scope, '', undefined, first.trips.at(-1));
+  const third = await readJournalPage(scope, '', undefined, second.trips.at(-1));
+  expect([...first.trips, ...second.trips, ...third.trips].map(({ id }) => id)).toEqual(Array.from({ length: 50 }, (_, i) => 50 - i));
+  expect(third.hasNext).toBe(false);
 });
 
 test('finds persisted footprints across the antimeridian near the Mercator limit', async () => {
@@ -619,8 +656,12 @@ test('keeps its passport history, earned XP and fog after an expedition and its 
     expect(await storedStrokes(tile, madrid.timestamp)).toHaveLength(0);
     expect(await storedStrokes(tile, madrid.timestamp + 1)).toHaveLength(1);
     expect(await storedStrokes(tile)).toHaveLength(2);
-    await atlas.saveTripPhoto(id, '/9j/', 'real');
-    expect(await atlas.listTripPhotos(id, 'real')).toHaveLength(1);
+    const writes = await Promise.all(Array.from({ length: 5 }, () => atlas.saveTripPhoto(id, '/9j/', 'real')));
+    expect(writes.map(({ changes }) => changes)).toEqual([1, 1, 1, 1, 0]);
+    const photos = await atlas.listTripPhotos(id, 'real');
+    expect(photos).toHaveLength(4);
+    await atlas.deleteTripPhoto(id, photos[0].id, 'real');
+    expect(await atlas.listTripPhotos(id, 'real')).toEqual(photos.slice(1));
     await atlas.saveGoal('real', { period: 'month', metric: 'trips', target: 3 });
     expect(await atlas.listGoals('real')).toContainEqual({ period: 'month', metric: 'trips', target: 3 });
     expect((await atlas.getPeriodTotals('real', '2026-11-01', '2026-12-01')).trips).toBe(1);
@@ -749,9 +790,11 @@ test('opens a v7 backup and migrates it without replacing progress or inventing 
     expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'cells_overview_tile'"))
       .toEqual({ name: 'cells_overview_tile' });
     await migrate(old);
-    expect(await backupVersion(old)).toBe(13);
+    expect(await backupVersion(old)).toBe(14);
     expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'unlock_lines_date'"))
       .toEqual({ name: 'unlock_lines_date' });
+    expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'territory_strokes_date'"))
+      .toEqual({ name: 'territory_strokes_date' });
     expect(await old.getAllAsync('SELECT trip_id, timestamp FROM route_points')).toEqual([{ trip_id: 12, timestamp: 2000 }]);
     expect(await old.getAllAsync('SELECT * FROM preferences')).toEqual([{ key: 'language', value: 'es' }]);
     expect(await old.getAllAsync('SELECT * FROM geography_visits')).toEqual([]);

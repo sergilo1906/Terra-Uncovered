@@ -4,10 +4,11 @@ import { journeyGeometry } from '../src/maps/journeyGeometry';
 import { shareAtlasStyle } from '../src/maps/exportStyle';
 import { achievementProgress, achievements, experienceForArea, explorationLevel, levels, validExperienceArea } from '../src/services/achievements';
 import { formatSquareKilometers, goalUnitScale } from '../src/utils/format';
-import { formatRoute } from '../src/services/routeFormats';
+import { createRouteWriter, formatRoute } from '../src/services/routeFormats';
 import { calendarIdentity, periodRange, splitByDay } from '../src/utils/calendar';
 import { chartAreas, chartPeriods, chartValue } from '../src/utils/chartPeriods';
 import { goalDraft, parseGoalTarget, validGoal } from '../src/utils/goals';
+import { photoMimeType } from '../src/utils/photoFormat';
 
 test('recognizes Madrid, Spain and Germany from local polygons and leaves an ocean position unclassified', () => {
   expect(placesAt({ longitude: -3.685297, latitude: 40.401972 })).toEqual([
@@ -146,4 +147,36 @@ test('rejects invalid route points instead of exporting malformed GPX or GeoJSON
     expect(() => formatRoute([{ ...point, ...invalid }], 'Atlas', 'gpx')).toThrow('Invalid route point.');
     expect(() => formatRoute([{ ...point, ...invalid }], 'Atlas', 'geojson')).toThrow('Invalid route point.');
   }
+});
+
+test('writes full route files across batches with precise polar positions and decimal GPX coordinates', () => {
+  const points = [
+    { latitude: 89, longitude: 179.9999, timestamp: 1000, segment: 0 },
+    { latitude: 90, longitude: 180, timestamp: 2000, segment: 0 },
+    { latitude: 89.9, longitude: -179, timestamp: 3000, segment: 0 },
+    { latitude: 1.2e-8, longitude: -180, timestamp: 4000, segment: 12 },
+  ];
+  const title = 'Àtles & <Cim> 🌍' + 'x'.repeat(48);
+  for (const format of ['gpx', 'geojson'] as const) {
+    const writer = createRouteWriter(title, format);
+    const file = writer.header + points.slice(0, 2).map(writer.point).join('')
+      + points.slice(2).map(writer.point).join('') + writer.footer();
+    expect(file).toBe(formatRoute(points, title, format));
+    if (format === 'gpx') {
+      expect(file).toContain('lat="90" lon="-180"');
+      expect(file).toContain('lat="0.000000012" lon="-180"');
+      expect(file.match(/<trkpt /g)).toHaveLength(4);
+    } else {
+      const { features } = JSON.parse(file);
+      expect(features.at(-1)).toMatchObject({ properties: { name: title }, geometry: { type: 'Point', coordinates: [-180, 1.2e-8] } });
+      expect(features[0].geometry.coordinates[0]).toEqual([179.9999, 89]);
+      expect(features[1].geometry.coordinates).toContainEqual([-180, 90]);
+    }
+  }
+});
+
+test('recognizes the photo data format without changing the existing backup contents', () => {
+  expect(photoMimeType('/9j/4AAQSkZJRg')).toBe('image/jpeg');
+  expect(photoMimeType('iVBORw0KGgoAAAANSUhEUg')).toBe('image/png');
+  expect(photoMimeType('not an image')).toBeUndefined();
 });

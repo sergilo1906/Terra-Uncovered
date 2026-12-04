@@ -191,23 +191,35 @@ export async function recentVisitedTerritories(scope: ExplorationScope) {
 }
 
 export async function expeditionDiscoveries(scope: ExplorationScope, trip: Trip & { endedAt: number }) {
-  const db = await database(scope);
-  const [distance, awards, places] = await Promise.all([
-    // El motor desa els metres amb l'hora del tram. Si dos viatges antics comparteixen aquella hora, no els assignem a la força.
-    db.getFirstAsync<{ meters: number | null; recorded: number }>(`SELECT
+  const capitals = await capitalKeys();
+  return withFreshDatabase((connection) => readSnapshot(connection, async (db) => {
+    const [distance, awards, places] = await Promise.all([
+      // Si dos viatges comparteixen l'hora d'un tram, no podem confirmar els metres de cadascun.
+      db.getFirstAsync<{ meters: number | null; recorded: number }>(`SELECT
       (SELECT SUM(l.mm)/1000.0 FROM unlock_lines l WHERE l.timestamp>=? AND l.timestamp<?
         AND EXISTS(SELECT 1 FROM territory_strokes s WHERE s.trip_id=? AND s.timestamp=l.timestamp)
         AND NOT EXISTS(SELECT 1 FROM territory_strokes s WHERE s.trip_id<>? AND s.timestamp=l.timestamp)) AS meters,
       EXISTS(SELECT 1 FROM territory_strokes s WHERE s.trip_id=? AND s.origin_lat IS NOT NULL)
       AND NOT EXISTS(SELECT 1 FROM territory_strokes s CROSS JOIN unlock_distance d
-        WHERE s.trip_id=? AND (s.trip_id,s.timestamp)>(d.trip,d.timestamp)) AS recorded`,
-    trip.startedAt, trip.endedAt + 1, trip.id, trip.id, trip.id, trip.id),
-    db.getAllAsync<Award>(`SELECT * FROM unlock_awards WHERE unlocked_at BETWEEN ? AND ?
-      ORDER BY unlocked_at,territory`, trip.startedAt, trip.endedAt),
-    db.getAllAsync<LandmarkVisit>(`SELECT v.* FROM poi_visits v JOIN poi_events e USING(place)
-      WHERE v.category<>'city' AND e.discovered_at BETWEEN ? AND ? ORDER BY e.discovered_at,v.place`, trip.startedAt, trip.endedAt),
-  ]);
-  return { newMeters: distance?.recorded ? distance.meters ?? 0 : undefined, awards, places };
+        WHERE s.trip_id=? AND (s.trip_id,s.timestamp)>(d.trip,d.timestamp))
+      AND NOT EXISTS(SELECT 1 FROM territory_strokes s JOIN territory_strokes other USING(timestamp)
+        WHERE s.trip_id=? AND s.origin_lat IS NOT NULL AND other.trip_id<>s.trip_id) AS recorded`,
+      trip.startedAt, trip.endedAt + 1, trip.id, trip.id, trip.id, trip.id, trip.id),
+      // Si l'hora cau en més d'una expedició, el premi continua al passaport.
+      db.getAllAsync<Award>(`SELECT * FROM unlock_awards a WHERE unlocked_at BETWEEN ? AND ?
+      AND NOT EXISTS(SELECT 1 FROM trips t WHERE t.id<>? AND t.started_at<=a.unlocked_at
+        AND (t.ended_at IS NULL OR t.ended_at>=a.unlocked_at))
+      ORDER BY unlocked_at,territory`, trip.startedAt, trip.endedAt, trip.id),
+      db.getAllAsync<LandmarkVisit & { capital: number }>(`WITH capitals AS (SELECT value AS id FROM json_each(?))
+      SELECT v.*, capitals.id IS NOT NULL AS capital FROM poi_visits v JOIN poi_events e USING(place)
+      LEFT JOIN capitals ON capitals.id=v.place
+      WHERE (v.category<>'city' OR capitals.id IS NOT NULL) AND e.discovered_at BETWEEN ? AND ?
+      AND NOT EXISTS(SELECT 1 FROM trips t WHERE t.id<>? AND t.started_at<=e.discovered_at
+        AND (t.ended_at IS NULL OR t.ended_at>=e.discovered_at))
+      ORDER BY e.discovered_at,v.place`, JSON.stringify([...capitals.keys()]), trip.startedAt, trip.endedAt, trip.id),
+    ]);
+    return { newMeters: distance?.recorded ? distance.meters ?? 0 : undefined, awards, places };
+  }), scope);
 }
 
 export async function discoveriesAfter(scope: ExplorationScope, start: number, until: number) {

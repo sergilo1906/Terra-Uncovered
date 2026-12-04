@@ -1,9 +1,11 @@
 // Centralitza les consultes de l'atles, les rutes, els marcadors i els objectius.
 import { markerCategories, type Bounds, type Coordinate, type ExplorationScope, type GoalPeriod, type MarkerCategory,
-  type PersonalGoal, type RoutePoint, type SavedMarker } from '../types/exploration';
+  type PersonalGoal, type RoutePoint, type SavedMarker, type Trip } from '../types/exploration';
+import { experienceForArea } from '../services/achievements';
 import { wrapLongitude } from '../utils/geo';
 import { validGoal } from '../utils/goals';
-import { database, write } from './database';
+import { database, withFreshDatabase, write } from './database';
+import { readSnapshot } from './transaction';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 export async function getPeriodTotals(scope: ExplorationScope, from: string, to: string, connection?: SQLiteDatabase) {
@@ -24,6 +26,23 @@ export async function getDailyAreas(scope: ExplorationScope, from: string, to: s
 export async function listTripRoute(id: number, scope: ExplorationScope) {
   return (await database(scope)).getAllAsync<RoutePoint>(`
     SELECT timestamp, latitude, longitude, segment FROM route_points WHERE trip_id = ? ORDER BY timestamp`, id);
+}
+
+// L'exportació llegeix una ruta estable en blocs petits. L'índex (trip_id, timestamp) evita repassar els punts anteriors.
+export function readTripRoutePages(id: number, scope: ExplorationScope, consume: (points: RoutePoint[]) => Promise<void>) {
+  const pageSize = 1_024;
+  return withFreshDatabase((connection) => readSnapshot(connection, async (db) => {
+    let after = -Number.MAX_SAFE_INTEGER;
+    for (;;) {
+      const points = await db.getAllAsync<RoutePoint>(`
+        SELECT timestamp, latitude, longitude, segment FROM route_points
+        WHERE trip_id = ? AND timestamp > ? ORDER BY timestamp LIMIT ?`, id, after, pageSize);
+      if (!points.length) return;
+      await consume(points);
+      if (points.length < pageSize) return;
+      after = points[points.length - 1].timestamp;
+    }
+  }), scope);
 }
 
 // Conservem els extrems de cada tram, fins i tot si és massa curt per al mostreig global.
@@ -78,16 +97,24 @@ export function deleteTripPhoto(trip: number, photo: number, scope: ExplorationS
   }, scope);
 }
 
-export async function getTripRewards(trip: { startedAt: number; endedAt: number; newArea: number }, scope: ExplorationScope) {
-  const db = await database(scope);
-  const [badges, total] = await Promise.all([
-    db.getAllAsync<{ id: string }>('SELECT id FROM achievements WHERE unlocked_at BETWEEN ? AND ? ORDER BY unlocked_at, id',
-      trip.startedAt, trip.endedAt),
-    // El resum acabat de tancar només necessita el total. Per a un d'antic, restem el terreny posterior.
-    db.getFirstAsync<{ area: number }>(`SELECT area - COALESCE(
-      (SELECT SUM(area) FROM cells WHERE first_discovered_at > ?), 0) AS area FROM statistics WHERE id = 1`, trip.endedAt),
-  ]);
-  return { badges: badges.map(({ id }) => id), area: Math.max(trip.newArea, total?.area ?? 0) };
+export function getTripRewards(trip: Trip & { endedAt: number }, scope: ExplorationScope) {
+  return withFreshDatabase((connection) => readSnapshot(connection, async (db) => {
+    const badges = await db.getAllAsync<{ id: string }>(`SELECT id FROM achievements a WHERE unlocked_at BETWEEN ? AND ?
+      AND NOT EXISTS (SELECT 1 FROM trips t WHERE t.id <> ? AND t.started_at <= a.unlocked_at
+        AND (t.ended_at IS NULL OR t.ended_at >= a.unlocked_at)) ORDER BY unlocked_at, id`, trip.startedAt, trip.endedAt, trip.id);
+    if (!trip.newCells) return { badges: badges.map(({ id }) => id), xp: 0 };
+    const totals = await db.getFirstAsync<{ after: number; during: number; area: number }>(`SELECT
+      COALESCE(SUM(CASE WHEN first_discovered_at > ? THEN area ELSE 0 END), 0) AS after,
+      COALESCE(SUM(CASE WHEN first_discovered_at <= ? THEN area ELSE 0 END), 0) AS during,
+      (SELECT area FROM statistics WHERE id = 1) AS area
+      FROM cells WHERE first_discovered_at >= ?`, trip.endedAt, trip.endedAt, trip.startedAt);
+    // Els viatges antics poden tenir cel·les sense data. Només calculem XP si quadra tota la superfície del viatge.
+    const confirmed = totals && trip.areaCells === trip.newCells &&
+      Math.abs(totals.during - trip.newArea) < 0.0001 && totals.area - totals.after >= trip.newArea - 0.0001;
+    const xp = confirmed ? experienceForArea(totals.area - totals.after)
+      - experienceForArea(totals.area - totals.after - totals.during) : undefined;
+    return { badges: badges.map(({ id }) => id), xp };
+  }), scope);
 }
 
 const markerFields = 'SELECT id, name, category, latitude, longitude FROM markers';

@@ -23,7 +23,8 @@ export function ExpeditionFinds({ discoveries }: { discoveries: Awaited<ReturnTy
     {discoveries.places.length > 0 && <View>
       <Text accessibilityRole="header" style={typography.subheading}>{words.firstVisits}</Text>
       {discoveries.places.map((visit) => <EntryRow key={visit.place} title={lang === 'es' ? visit.name_es : visit.name_en}
-        icon={<AtlasStamp tone="landmark" size={36} />}
+        detail={visit.capital ? words.capitalVisited : undefined}
+        icon={<AtlasStamp tone={visit.capital ? 'country' : 'landmark'} size={36} />}
         onPress={() => {
           const country = (JSON.parse(visit.territories) as string[]).find((id) => id.startsWith('country:'))?.split(':')[1];
           router.push({ pathname: '/places', params: { placeId: visit.place, country } });
