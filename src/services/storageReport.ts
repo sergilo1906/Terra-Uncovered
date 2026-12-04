@@ -11,8 +11,9 @@ import { pruneShareExports } from './shareExports';
 
 export async function storageReport() {
   const db = await database();
+  // SQLite llegeix la mida del text directament del registre sense carregar la fotografia.
   const photos = await db.getFirstAsync<{ bytes: number }>(
-    'SELECT COALESCE(SUM(length(base64)),0) AS bytes FROM trip_photos');
+    'SELECT COALESCE(SUM(octet_length(base64)),0) AS bytes FROM trip_photos');
   const personal = sqliteDiskBytes(db);
   const catalogs = catalogDiskUsage();
   const maps = offlineMapDiskUsage();
@@ -21,11 +22,10 @@ export async function storageReport() {
     const folder = new Directory(Paths.cache, name);
     return folder.exists ? folder.size ?? 0 : 0;
   };
-  const disposable = temporaryBackupBytes() + folderBytes('terra-catalog-transfers') + folderBytes('terra-share') +
-    catalogs.temporary + maps.temporary;
+  const disposable = temporaryBackupBytes() + folderBytes('terra-catalog-transfers') + folderBytes('terra-share') + catalogs.temporary;
   const backups = scheduledBackupBytes() + localRecoveryFiles().reduce((total, file) => total + file.size, 0);
   return { personal, photos: photos?.bytes ?? 0, catalogs, maps, cache, disposable, backups, free: Paths.availableDiskSpace,
-    total: personal + catalogs.downloaded + catalogs.embedded + maps.downloaded + (cache ?? 0) + disposable + backups };
+    total: personal + catalogs.downloaded + catalogs.embedded + maps.downloaded + maps.temporary + (cache ?? 0) + disposable + backups };
 }
 
 export async function cleanWorkingFiles() {

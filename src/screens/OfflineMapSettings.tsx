@@ -40,6 +40,7 @@ export function OfflineMapSettings({ initialArea }: { initialArea?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, showError] = useState('');
   const estimateRequest = useRef<AbortController>(null);
+  const choice = useRef(0);
   const review = useCallback(() => loadOfflineRegions(), []);
   const inventory = useAtlasQuery('offline-maps', review);
   const search = useCallback(() => term.trim().length >= 2 ? searchTerritories(term.trim()) : Promise.resolve([]), [term]);
@@ -50,9 +51,12 @@ export function OfflineMapSettings({ initialArea }: { initialArea?: string }) {
   useEffect(() => () => estimateRequest.current?.abort(), []);
 
   async function choose(id: string, name: string, lon: number) {
+    if (busy || estimateRequest.current) return;
+    const request = ++choice.current;
     setEstimate(undefined);
     showError('');
     const bounds = await atlasTerritoryBounds(id, lon).catch(() => undefined);
+    if (request !== choice.current) return;
     if (!bounds) { showError(copy.failedMap); return; }
     const [west, south, east, north] = bounds;
     setArea({ name, bounds: { west, south, east, north } });
@@ -60,7 +64,9 @@ export function OfflineMapSettings({ initialArea }: { initialArea?: string }) {
   }
 
   async function measure() {
-    if (!area || !tiles || localAtlasOnly || busy) return;
+    if (!area || !tiles || localAtlasOnly || busy || estimateRequest.current) return;
+    // Una cerca anterior no pot substituir l'àrea de la qual ja mesurem una tessel·la.
+    choice.current++;
     setBusy(true);
     showError('');
     const controller = new AbortController();
@@ -152,7 +158,7 @@ export function OfflineMapSettings({ initialArea }: { initialArea?: string }) {
         {region.ready ? <>
           <Action label={copy.localView} compact onPress={() => open(region, Date.now())} />
           <Action label={copy.replace} compact secondary disabled={busy || localAtlasOnly}
-            onPress={() => { setArea({ ...region, replacement: region }); setZoom(region.zoom); setEstimate(undefined); }} />
+            onPress={() => { choice.current++; setArea({ ...region, replacement: region }); setZoom(region.zoom); setEstimate(undefined); }} />
         </> : selectedPack === region.id ? <Action label={copy.pause} compact secondary onPress={() => pauseOfflineRegion(region.id)} />
           : <Action label={copy.resume} compact secondary disabled={busy || !!selectedPack || localAtlasOnly}
             onPress={() => { void download({ id: region.id }); }} />}

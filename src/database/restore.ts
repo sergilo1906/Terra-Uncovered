@@ -3,6 +3,11 @@ import { backupDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 export async function restoreSnapshot(sourceDatabase: SQLiteDatabase, destDatabase: SQLiteDatabase,
   verify: () => Promise<void>, rollback: () => Promise<void>) {
-  await backupDatabaseAsync({ sourceDatabase, destDatabase });
-  try { await verify(); } catch (error) { await rollback(); throw error; }
+  try {
+    await backupDatabaseAsync({ sourceDatabase, destDatabase });
+    await verify();
+  } catch (error) {
+    await rollback();
+    throw error;
+  }
 }

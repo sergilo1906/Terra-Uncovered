@@ -13,6 +13,7 @@ param(
     [switch]$DiscoveryEvidence,
     [switch]$ReferenceDiscovery,
     [switch]$ExpeditionEvidence,
+    [switch]$StorageEvidence,
     [switch]$ProgressEvidence,
     [switch]$ReferenceProgress
 )
@@ -124,13 +125,13 @@ function Tap([string]$label, [switch]$Scroll) {
     }
     throw "Control no localitzat $label"
 }
-function Check([string]$case, [scriptblock]$action) {
+function Check([string]$case, [scriptblock]$action, [switch]$Private) {
     if ($Only.Count -and $case -notin $Only) { return }
     try { & $action; $script:results += [pscustomobject]@{ case = $case; passed = $true }; Write-Host "OK  $case" }
     catch {
         $script:results += [pscustomobject]@{ case = $case; passed = $false; error = $_.Exception.Message }
         Write-Host "FAIL  $case $($_.Exception.Message)"
-        try { Save-AuditScreen (Join-Path $Output ('failed-' + ($case -replace '\W+', '-') + '.png')) } catch { }
+        if (!$Private) { try { Save-AuditScreen (Join-Path $Output ('failed-' + ($case -replace '\W+', '-') + '.png')) } catch { } }
     }
 }
 
@@ -685,6 +686,68 @@ try {
         }
     }
     Check 'Settings groups' { Visit 'settings' 'Privacy and data' '21-ajustes' }
+    if ($StorageEvidence) {
+        Check 'Storage measurements and cleanup' {
+            # Només deixem un fitxer artificial al directori temporal del perfil de proves.
+            $work = "$homeDir/cache/terra-uncovered-export"
+            $sample = "$work/phase31-test.txt"
+            Visit 'settings?section=storage' 'Measured Terra Uncovered space' 'storage-overview'
+            $context = (((Invoke-AuditAdb shell "ls -Zd $homeDir/cache") -join '').Trim() -split '\s+')[0]
+            Assert-Audit ($context -match '^u:object_r:app_data_file:s0(:c\d+(,c\d+)*)?$') 'Context de fitxers del perfil de proves confirmat.'
+            Invoke-AuditAdb shell "mkdir -p $work && echo 'phase31' > $sample && chown $owner $work $sample && chcon $context $work $sample"
+            $present = (Invoke-AuditAdb shell "test -e $sample && echo present || echo removed") -join ''
+            Assert-Audit ($present -eq 'present') 'Hi ha un fitxer temporal abans de netejar.'
+            Audit-Swipe 27 2060 27 1030 340
+            Tap '^Clear temporary files$' -Scroll
+            Wait-AuditLabel 'working files that are no longer in use' | Out-Null
+            Tap '^Continue$'
+            Start-Sleep -Milliseconds 750
+            $test = (Invoke-AuditAdb shell "test -e $sample && echo present || echo removed") -join ''
+            Assert-Audit ($test -eq 'removed') 'La neteja només treu el fitxer temporal de prova.'
+            Assert-Audit ((Counts) -eq $before) 'Netejar el cau conserva el progrés.'
+            Capture 'Refresh measurements' 'storage-cleaned'
+        }
+        Check 'Manual encrypted backup to a local folder' {
+            # La carpeta i el fitxer són de laboratori. No capturem el diàleg que conté la clau.
+            $folder = 'TerraPhase31-' + ([guid]::NewGuid().ToString('n')).Substring(0,8)
+            $destination = "/data/media/$user/Download/$folder"
+            $preferences = "$homeDir/shared_prefs/SecureStore.xml"
+            $previous = "/data/local/tmp/$folder.xml"
+            $hadPreferences = ((Invoke-AuditAdb shell "if [ -f $preferences ]; then cp -p $preferences $previous && echo yes; fi") -join '') -eq 'yes'
+            Invoke-AuditAdb shell "mkdir -p $destination && chown 1023:1023 $destination && chmod 775 $destination && restorecon $destination"
+            try {
+                Open-Route 'settings?section=backups' | Out-Null
+                Wait-AuditLabel 'Latest generated backup' | Out-Null
+                Tap '^Export encrypted backup$'
+                Wait-AuditLabel 'I saved the key' | Out-Null
+                Tap '^I saved the key$'
+                Wait-AuditLabel 'Use this folder' | Out-Null
+                Save-AuditScreen (Join-Path $Output 'manual-backup-picker.png')
+                if (!((Get-AuditLabels) -match $folder)) {
+                    if (!((Get-AuditLabels) -match '^Downloads?$')) {
+                        $drawer = (Get-AuditUi).SelectSingleNode('//*[@content-desc="Show roots" or @content-desc="Show locations"]')
+                        if ($drawer) { Invoke-AuditNode $drawer }
+                    }
+                    Tap '^Downloads?$'
+                }
+                Tap "^$folder$" -Scroll
+                Tap '^Use this folder$'
+                Tap '^Allow$'
+                Wait-AuditLabel 'Backup saved' 20 | Out-Null
+                $bytes = (Invoke-AuditAdb shell "stat -c '%s' $destination/Terra-Uncovered-*.terra") -join ''
+                Assert-Audit ([long]$bytes -gt 29) 'El selector manual ha desat una còpia .terra.'
+                Assert-Audit ((Counts) -eq $before) 'Exportar una còpia conserva el progrés.'
+                Save-AuditScreen (Join-Path $Output 'manual-backup-saved.png')
+                Invoke-AuditAdb shell input keyevent 4
+            } finally {
+                Invoke-AuditAdb shell am force-stop --user $user $AuditPackage
+                if ($hadPreferences) { Invoke-AuditAdb shell "cp -p $previous $preferences && restorecon $preferences" }
+                else { Invoke-AuditAdb shell "rm -f $preferences" }
+                Invoke-AuditAdb shell "rm -f $destination/Terra-Uncovered-*.terra && rmdir $destination"
+                Invoke-AuditAdb shell "rm -f $AuditUiPath $previous"
+            }
+        } -Private
+    }
     Check 'Privacy controls' { Visit 'settings?section=privacy' 'Encrypted|Import local backup|Personal data|Export' '22-privacidad' }
     Check 'GPS diagnostics' {
         Visit 'settings?gps=1' 'Automatic exploration' '23-seguimiento'
@@ -777,7 +840,7 @@ try {
             Tap '^Download catalog$' -Scroll
             Capture 'This public file' '36-confirmar-catalogo'
             Tap '^Continue$'
-            Capture 'Detailed data is available|Japan · Installed' '37-catalogo-instalado'
+            Capture 'Detailed data is available|Japan.*Installed' '37-catalogo-instalado'
             $checksum = (Invoke-AuditAdb shell "sha256sum '$file'") -join ''
             Assert-Audit ($checksum -like "$($pack.sha256)*") 'El fitxer instal·lat té el SHA-256 del manifest.'
         }

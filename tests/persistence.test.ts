@@ -245,10 +245,21 @@ test('restores a real SQLite snapshot twice and rolls back if the final check fa
     await imported.runAsync("INSERT INTO trips(id,started_at,ended_at,mode,notes) VALUES(1,10,20,'foreground','Atlas')");
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==';
     await imported.runAsync('INSERT INTO trip_photos(trip_id,base64) VALUES(1,?)', png);
+    await imported.runAsync('INSERT INTO route_points(trip_id,timestamp,latitude,longitude,accuracy,segment) VALUES(1,11,64.8,-147.7,4,0)');
+    await imported.runAsync("UPDATE geography_pending SET country='USA' WHERE trip_id=1 AND timestamp=11");
+    await imported.runAsync("INSERT INTO poi_evidence VALUES(1,11,10,64.8,-147.7,4,NULL,NULL,NULL,'USA')");
+    await imported.runAsync("INSERT INTO personal_goals VALUES('week','area',1000)");
     await migrate(imported);
     await original.execAsync("CREATE TABLE history(id INTEGER PRIMARY KEY, record TEXT); INSERT INTO history VALUES (1,'original')");
     await backupDatabaseAsync({ sourceDatabase: original, destDatabase: recovery });
     const rollback = () => backupDatabaseAsync({ sourceDatabase: recovery, destDatabase: original });
+    const bridge = jest.requireMock('expo-sqlite') as typeof import('expo-sqlite');
+    const failure = jest.spyOn(bridge, 'backupDatabaseAsync').mockRejectedValueOnce(new Error('simulated transfer failure'));
+    const recoverTransfer = jest.fn(rollback);
+    try {
+      await expect(restoreSnapshot(imported, original, async () => undefined, recoverTransfer)).rejects.toThrow('simulated transfer failure');
+      expect(recoverTransfer).toHaveBeenCalledTimes(1);
+    } finally { failure.mockRestore(); }
     await expect(restoreSnapshot(imported, original, async () => { throw Error('simulated check failure'); }, rollback))
       .rejects.toThrow('simulated check failure');
     expect(await original.getAllAsync('SELECT * FROM history')).toEqual([{ id: 1, record: 'original' }]);
@@ -258,6 +269,11 @@ test('restores a real SQLite snapshot twice and rolls back if the final check fa
     expect(await original.getAllAsync('SELECT * FROM history')).toEqual([{ id: 3, record: 'imported' }]);
     expect(await original.getAllAsync('SELECT notes,base64 FROM trips JOIN trip_photos ON trip_id=trips.id'))
       .toEqual([{ notes: 'Atlas', base64: png }]);
+    expect(await original.getAllAsync(`SELECT trip_id,timestamp,g.country AS geography,p.country AS places
+      FROM geography_pending g JOIN poi_evidence p USING(trip_id,timestamp)`))
+      .toEqual([{ trip_id: 1, timestamp: 11, geography: 'USA', places: 'USA' }]);
+    expect(await original.getAllAsync('SELECT period,metric,target FROM personal_goals'))
+      .toEqual([{ period: 'week', metric: 'area', target: 1000 }]);
   } finally {
     await Promise.all([imported.closeAsync(), original.closeAsync(), recovery.closeAsync()]);
   }

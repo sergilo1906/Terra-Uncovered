@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Apk,
     [Parameter(Mandatory)][string]$Fixture,
     [Parameter(Mandatory)][string]$Output,
+    [switch]$VerifyRemoval,
     [string]$Serial = 'emulator-5558'
 )
 $ErrorActionPreference = 'Stop'
@@ -85,6 +86,7 @@ try {
     $inserted = $true
     $report.before = Counts
     $originalMaps = @(Map-Files)
+    if ($VerifyRemoval -and $originalMaps.Count) { throw 'Per provar l’eliminació cal que el perfil de laboratori comenci sense mapes locals.' }
     $area = [Uri]::EscapeDataString('{"west":-8.508,"east":-8.440,"south":51.877,"north":51.919}')
     Open "settings?section=offlineMaps&area=$area"
     Screen '01-zona' 'Planned tiles'
@@ -131,7 +133,17 @@ try {
     Start-Sleep -Seconds 2
     Assert-Audit ((Counts) -eq $report.before) 'La memòria cau no canvia les dades personals.'
     Assert-Audit ((Map-Files) -contains $archive) 'El mapa desat es manté després de netejar la memòria cau.'
+    if ($VerifyRemoval) {
+        Open 'settings?section=offlineMaps'
+        Find-Label 'Region saved on this device' -Scroll | Out-Null
+        Tap '^Remove region$' -Scroll
+        Tap '^(Erase|Delete)$'
+        Start-Sleep -Seconds 1
+        Assert-Audit ((Map-Files) -notcontains $archive) 'Eliminar la regió treu el seu mapa local.'
+        $report.removed = $true
+    }
     $report.after = Counts
+    Assert-Audit ($report.after -eq $report.before) 'El progrés de prova coincideix amb l’original.'
     $report | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $Output 'result.json')
 } finally {
     Invoke-AuditAdb shell am force-stop --user $user $AuditPackage

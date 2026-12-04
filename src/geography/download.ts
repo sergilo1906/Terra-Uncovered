@@ -26,6 +26,7 @@ const folder = new Directory(Paths.cache, 'terra-catalog-transfers');
 const listeners = new Set<() => void>();
 const jobs = new Map<string, CatalogTransfer>();
 const active = new Map<string, { controller: AbortController; work: Promise<void> }>();
+const cancelling = new Set<string>();
 let snapshot: CatalogTransfer[] = [];
 let store: Promise<SQLiteDatabase> | undefined;
 const keyOf = (kind: CatalogKind, code: string) => `${kind}:${code}`;
@@ -100,15 +101,19 @@ export async function cancelCatalogTransfer(code: string, kind: CatalogKind) {
     code, kind, mode: 'automatic' as const, state: 'waiting' as const, id: randomUUID(),
     hash: entry.sha256, total: entry.bytes, received: 0, failures: 0, retryAt: 0,
   } : undefined);
-  if (!job || job.state === 'checking') return;
+  if (!job || cancelling.has(key)) return;
   const running = active.get(key);
   const cancelled = { ...job, state: 'cancelled' as const, received: 0 };
-  publish(cancelled, key);
-  running?.controller.abort();
-  await save(cancelled);
-  await running?.work.catch(() => undefined);
-  const partial = transferFile(job);
-  if (partial?.exists) partial.delete();
+  cancelling.add(key);
+  try {
+    publish(cancelled, key);
+    running?.controller.abort();
+    // Qualsevol escriptura de la feina acaba abans de confirmar la cancel·lació.
+    await running?.work.catch(() => undefined);
+    await save(cancelled);
+    const partial = transferFile(job);
+    if (partial?.exists) partial.delete();
+  } finally { cancelling.delete(key); }
 }
 
 export async function clearCatalogTransfers() {
@@ -129,6 +134,7 @@ type Options = { signal?: AbortSignal; progress?: (received: number, total: numb
 
 export function downloadGeographicPack(code: string, address: string, kind: CatalogKind = 'geography', options?: Options) {
   const key = keyOf(kind, code);
+  if (cancelling.has(key)) return Promise.reject(Error('Catalog interrupted.'));
   const current = active.get(key);
   if (current) return current.work;
   const controller = new AbortController();
@@ -147,6 +153,7 @@ async function perform(code: string, address: string, kind: CatalogKind, signal:
   const url = new URL(address);
   if (!entry || url.protocol !== 'https:' || url.username || url.password || signal.aborted) throw Error('Invalid catalog request.');
   await loadCatalogTransfers();
+  if (signal.aborted) throw Error('Catalog interrupted.');
   const key = keyOf(kind, code);
   if (['installed', 'bundled'].includes(packageStatus(code, kind))) { await forget(key); return; }
   const previous = jobs.get(key);
@@ -159,10 +166,12 @@ async function perform(code: string, address: string, kind: CatalogKind, signal:
   await save(job);
   const file = transferFile(job)!;
   try {
-    if (Paths.availableDiskSpace < entry.bytes * 2 + 16_777_216) throw new LocalDataError('storageFull');
+    if (signal.aborted) throw Error('Catalog interrupted.');
+    const complete = file.exists && file.size === entry.bytes;
+    if (Paths.availableDiskSpace < entry.bytes * (complete ? 1 : 2) + 16_777_216) throw new LocalDataError('storageFull');
     folder.create({ idempotent: true, intermediates: true });
     // Si el sistema es va aturar després de rebre l'últim bloc, només queda verificar-lo.
-    if (!file.exists || file.size !== entry.bytes) {
+    if (!complete) {
       if (file.exists) file.delete();
       await save({ ...job, state: 'downloading' });
       await receive(url.href, file, entry.bytes, signal, (received) => {
@@ -172,10 +181,11 @@ async function perform(code: string, address: string, kind: CatalogKind, signal:
     }
     if (signal.aborted) throw Error('Catalog interrupted.');
     await save({ ...job, state: 'checking', received: entry.bytes });
-    await installPackage(code, file, kind);
+    if (signal.aborted) throw Error('Catalog interrupted.');
+    await installPackage(code, file, kind, signal);
     await forget(key);
   } catch (error) {
-    if (jobs.get(key)?.state !== 'cancelled') {
+    if (!cancelling.has(key)) {
       const paused = signal.aborted;
       const failures = job.failures + Number(!paused);
       const problem = localDataFailure(error) === 'storageFull' ? 'storageFull' : paused ? 'interrupted' : 'invalid';
@@ -184,8 +194,8 @@ async function perform(code: string, address: string, kind: CatalogKind, signal:
     }
     throw error;
   } finally {
-    // Un paquet petit torna a començar si en falta algun byte. La feina queda desada fins que s'acaba.
-    if (file.exists) file.delete();
+    // Si només hem pausat una verificació, conservem els bytes complets per al següent intent.
+    if (file.exists && (!signal.aborted || cancelling.has(key) || file.size !== entry.bytes)) file.delete();
   }
 }
 

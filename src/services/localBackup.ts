@@ -45,6 +45,12 @@ export function eraseRecoveryFiles() {
   if (!backupInUse) for (const file of localRecoveryFiles()) file.delete();
 }
 
+export function deleteLocalRecovery(file: File) {
+  if (backupInUse) throw Error('A backup is in use.');
+  // Només es pot esborrar una de les còpies de recuperació de l'app.
+  if (localRecoveryFiles().some((entry) => entry.uri === file.uri)) file.delete();
+}
+
 export function requireBackupSpace(bytes: number) {
   if (Paths.availableDiskSpace < bytes + reserveBytes) throw new LocalDataError('storageFull');
 }

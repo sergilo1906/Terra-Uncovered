@@ -6,6 +6,7 @@ param(
     [string]$TestCopy,
     [string]$TestKey,
     [string]$FreshTestApk,
+    [switch]$VerifyManualKey,
     [string]$Serial = 'emulator-5558'
 )
 $ErrorActionPreference = 'Stop'
@@ -66,11 +67,21 @@ function Button([string]$name) {
     } | Select-Object -Last 1
     Invoke-AuditNode $node
 }
-function Read-Ui([string]$label, [int]$tries = 12) {
+function Read-Ui([string]$label, [int]$tries = 12, [switch]$Scroll) {
     for ($attempt = 0; $attempt -lt $tries; $attempt++) {
         try {
             $result = Get-AuditLabels
             if ($result -match $label) { return $result }
+            if ($Scroll) {
+                $view = (Get-AuditUi).SelectSingleNode('//*[@scrollable="true"]')
+                if ($view -and $view.GetAttribute('bounds') -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]') {
+                    $x = ([int]$Matches[1] + [int]$Matches[3]) / 2
+                    $height = [int]$Matches[4] - [int]$Matches[2]
+                    $from = [int]([int]$Matches[2] + $height * 0.78)
+                    $to = [int]([int]$Matches[2] + $height * 0.39)
+                    Invoke-AuditAdb shell input swipe ([int]$x) $from ([int]$x) $to 360
+                }
+            }
         } catch {
             # El selector del sistema pot trigar a donar una finestra accessible.
         }
@@ -100,7 +111,8 @@ $sourceSettings = "/data/user/$sender/$AuditPackage/shared_prefs/SecureStore.xml
 $download = "Terra-$($job.Substring(0, 8)).terra"
 $document = "/data/media/$receiver/Download/$download"
 $tables = @('cells','territory_strokes','route_points','trips','trip_photos','geography_visits','poi_visits','unlock_awards',
-    'expedition_archive','markers','achievements','statistics','unlock_distance','geography_pending','poi_evidence')
+    'expedition_archive','markers','achievements','statistics','unlock_distance','geography_pending','poi_evidence',
+    'visited_places','place_visits','personal_goals','daily_exploration')
 $copy = $null
 $savedSettings = $false
 $trackedSettings = $false
@@ -120,9 +132,18 @@ try {
         $savedSettings = ((Invoke-AuditAdb shell "if [ -f $sourceSettings ]; then cp -p $sourceSettings $remote-prefs.xml && echo saved; fi") -join '') -eq 'saved'
         $trackedSettings = $true
         Open-Backups $sender
-        $labels = Get-AuditLabels
-        if (!($labels -match 'Weekly')) { Invoke-AuditAdb shell input swipe 430 760 430 310 430 }
-        Read-Ui 'Weekly' 7 | Out-Null
+        if ($VerifyManualKey) {
+            # Deixem que l'app resolgui les mostres amb catàleg local abans de comparar instantànies.
+            $deadline = (Get-Date).AddSeconds(65)
+            do {
+                $pending = Db $sender 'SELECT (SELECT count(*) FROM geography_pending WHERE country IS NULL)+(SELECT count(*) FROM poi_evidence WHERE country IS NULL);'
+                if ($pending -eq '0') { break }
+                Start-Sleep -Seconds 2
+            } while ((Get-Date) -lt $deadline)
+            Assert-Audit ($pending -eq '0') 'Les cues que es poden resoldre en local han acabat abans de la còpia.'
+            Start-Sleep -Seconds 3
+        }
+        Read-Ui 'Weekly' 7 -Scroll | Out-Null
         Button 'Weekly'
         $labels = Read-Ui 'I saved the key' 9
         $key = [regex]::Match(($labels -join ' '), '(?i)\b[a-f0-9]{8}(?:-[a-f0-9]{8}){7}\b').Value
@@ -137,6 +158,21 @@ try {
             Start-Sleep -Seconds 2
         } while ((Get-Date) -lt $deadline)
         Assert-Audit ([bool]$copy) 'La còpia periòdica xifrada és al contenidor de proves.'
+        if ($VerifyManualKey) {
+            # Comparem les claus només en memòria. No fem cap captura del diàleg.
+            Read-Ui 'Export scheduled backup' 12 -Scroll | Out-Null
+            Read-Ui 'Manual' | Out-Null
+            Button 'Manual'
+            Read-Ui 'Recovery key' 12 -Scroll | Out-Null
+            Button 'Recovery key'
+            $labels = Read-Ui 'I saved the key'
+            $retained = [regex]::Match(($labels -join ' '), '(?i)\b[a-f0-9]{8}(?:-[a-f0-9]{8}){7}\b').Value
+            Assert-Audit ($retained -eq $key) 'Desactivar la programació conserva la clau anterior.'
+            Button 'I saved the key'
+            $retained = $null
+            $labels = $null
+            Invoke-AuditAdb shell "rm -f $AuditUiPath"
+        }
     }
     $copyBytes = [long]((Invoke-AuditAdb shell "stat -c '%s' $copy") -join '')
     foreach ($table in $tables) { $comparison[$table] = @{ count = Db $sender "SELECT COUNT(*) FROM $table;"; hash = Signature $sender $table } }
@@ -192,13 +228,15 @@ try {
     Read-Ui 'Progress imported' 15 | Out-Null
     Save-AuditScreen (Join-Path $Output 'restaurada.png')
     foreach ($table in $tables) {
-        Assert-Audit ((Db $receiver "SELECT COUNT(*) FROM $table;") -eq $comparison[$table].count -and
-            (Signature $receiver $table) -eq $comparison[$table].hash) "Mateixos registres i valors de $table."
+        $count = Db $receiver "SELECT COUNT(*) FROM $table;"
+        $same = $count -eq $comparison[$table].count -and (Signature $receiver $table) -eq $comparison[$table].hash
+        Assert-Audit $same "Mateixos registres i valors de $table ($($comparison[$table].count) → $count)."
     }
     Assert-Audit ((Db $receiver 'SELECT paused FROM gps_runtime WHERE id=1;') -eq '1') 'GPS aturat després de la importació.'
     Assert-Audit ((Db $receiver 'PRAGMA quick_check;') -eq 'ok') 'Integritat SQLite confirmada.'
     [ordered]@{ encryptedBytes=$copyBytes; source=$(if ($TestCopy) {'reference-fixture'} else {'android-scheduled'});
         freshInstallation=[bool]$FreshTestApk;
+        recoveryKeyRetained=[bool]($VerifyManualKey -and !$TestCopy);
         paused=$true; tables=$comparison } | ConvertTo-Json -Depth 3 |
         Set-Content -Encoding utf8 (Join-Path $Output 'result.json')
 } finally {

@@ -86,16 +86,16 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 078 | 30 | Fotografías — selección, almacenamiento, límites, visualización y eliminación | Parcial. Selección de la galería y HEIC pendientes en dispositivos |
 | 079 | 30 | Historial cartográfico — fechas, periodos, comparación y acumulación | Completado y verificado en Android y SQLite |
 | 080 | 30 | Exportación y compartición — postales, imágenes, GPX, GeoJSON, privacidad y compatibilidad | Implementado, pendiente de verificación nativa en iOS |
-| 081 | 31 | Configuración general — menú, categorías, navegación, organización y claridad | Pendiente |
-| 082 | 31 | Configuración de exploración — perfiles, precisión, permisos, seguimiento y diagnóstico | Pendiente |
-| 083 | 31 | Preferencias — idiomas, unidades, movimiento reducido, háptica y mapa | Pendiente |
-| 084 | 31 | Notificaciones — descubrimientos, desbloqueos, avisos GPS, permisos y frecuencia | Pendiente |
-| 085 | 31 | Mapas offline — descarga, selección, estimación, pausa, reanudación y eliminación | Pendiente |
-| 086 | 31 | Catálogos geográficos offline — instalación, descarga, validación y actualización | Pendiente |
-| 087 | 31 | Catálogos de lugares offline — capitales, lugares, paquetes y reprocesamiento | Pendiente |
-| 088 | 31 | Almacenamiento y caché — espacio, temporales, fotos y limpieza | Pendiente |
-| 089 | 31 | Copias — exportar, importar, programación y restauración; auditoría criptográfica aplazada | Pendiente |
-| 090 | 31 | Privacidad y control — eliminación, reinicio, permisos e información; auditoría específica de seguridad aplazada | Pendiente |
+| 081 | 31 | Configuración general — menú, categorías, navegación, organización y claridad | Verificado en Android, pendiente en iPhone |
+| 082 | 31 | Configuración de exploración — perfiles, precisión, permisos, seguimiento y diagnóstico | Implementado, pendiente de verificación física |
+| 083 | 31 | Preferencias — idiomas, unidades, movimiento reducido, háptica y mapa | Verificado en automatización, háptica física pendiente |
+| 084 | 31 | Notificaciones — descubrimientos, desbloqueos, avisos GPS, permisos y frecuencia | Verificado en automatización, entrega física pendiente |
+| 085 | 31 | Mapas offline — descarga, selección, estimación, pausa, reanudación y eliminación | Verificado en Android, pendiente en iPhone |
+| 086 | 31 | Catálogos geográficos offline — instalación, descarga, validación y actualización | Verificados manifiestos, cancelación y descarga nativa |
+| 087 | 31 | Catálogos de lugares offline — capitales, lugares, paquetes y reprocesamiento | Verificado en SQLite, pendiente ruta física con catálogo nuevo |
+| 088 | 31 | Almacenamiento y caché — espacio, temporales, fotos y limpieza | Verificado en SQLite y Android según el informe |
+| 089 | 31 | Copias — exportar, importar, programación y restauración; auditoría criptográfica aplazada | Transferencia Android→Android verificada, iPhone pendiente |
+| 090 | 31 | Privacidad y control — eliminación, reinicio, permisos e información; auditoría específica de seguridad aplazada | Verificado con datos sintéticos, controles de iOS pendientes |
 | 091 | 22 | Arquitectura — estructura, tecnologías, dependencias, módulos, estado y mantenibilidad | VERIFICADO MEDIANTE PRUEBAS |
 | 092 | 22 | Base de datos — SQLite, tablas, índices, transacciones, migraciones, relaciones e integridad | VERIFICADO EN EMULADOR |
 | 093 | 24 | Generadores y fuentes geográficas — Python, división, lugares, licencias y calidad | VERIFICADO MEDIANTE PRUEBAS |
@@ -267,3 +267,9 @@ Fase 29, cambio remoto `ab4f998`. Los objetivos convierten las unidades de edici
 El merge `49ba8a0` conserva la base local de fase 29 e incorpora `055bbeb8`. Las pruebas cubren ventanas GPS interrumpidas, extremos de tramos, expediciones solapadas, paginación, restauración de notas y fotos y exportaciones completas. El emulador Android aporta capturas del diario, el resumen, el historial y los selectores de compartición.
 
 [Informe y estado de los bloques 073–080](FASE_30_EXPEDICIONES_DIARIO_E_HISTORIAL.md)
+
+## Evidencia local de la fase 31
+
+El merge `60e29b9` incorpora `ed513f1` y conserva la fase 30 local. Se comprobó el contenido publicado de 524 catálogos y se midieron las consultas de almacenamiento y el ciclo de copias con datos sintéticos.
+
+[Informe y estado de los bloques 081–090](FASE_31_CONFIGURACION_OFFLINE_Y_COPIAS.md)

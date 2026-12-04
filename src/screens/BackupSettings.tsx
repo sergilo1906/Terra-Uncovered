@@ -1,15 +1,15 @@
 // Guia l'exportació, la restauració i l'autorització voluntària de còpies programades.
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Alert, Text } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Alert, Text, View } from 'react-native';
 import { AtlasChoices } from '../components/AtlasFields';
 import { EntryRow } from '../components/Editorial';
-import { typography } from '../components/theme';
+import { foundation, typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { offlineWords } from '../i18n/offline';
 import { backupStatus, configureBackupFrequency, deleteLocalScheduledBackup, refreshBackupStatus, runScheduledBackup,
   shareLastScheduledBackup, showScheduledKey, subscribeBackupStatus, type BackupFrequency } from '../services/backupSchedule';
 import { useExploration } from '../services/ExplorationProvider';
-import { localRecoveryFiles } from '../services/localBackup';
+import { deleteLocalRecovery, localRecoveryFiles } from '../services/localBackup';
 import { formatDate, formatNumber } from '../utils/format';
 import { useBackupKeyDialog } from './BackupKeyDialog';
 
@@ -22,21 +22,33 @@ export function BackupSettings() {
   const status = useSyncExternalStore(subscribeBackupStatus, backupStatus, backupStatus);
   const [working, setWorking] = useState(false);
   const [error, show] = useState(false);
+  const action = useRef(false);
   const previous = localRecoveryFiles();
   const disabled = busy || working || status.working;
   useEffect(() => { void refreshBackupStatus().catch(() => show(true)); }, []);
 
-  function change(next: BackupFrequency) {
+  function perform(work: () => Promise<unknown>) {
+    if (action.current) return;
+    action.current = true;
     setWorking(true);
     show(false);
-    void configureBackupFrequency(next, requestKey).then(() => runScheduledBackup()).catch(() => show(true))
-      .finally(() => setWorking(false));
+    void work().catch(() => show(true)).finally(() => {
+      action.current = false;
+      setWorking(false);
+    });
+  }
+
+  function change(next: BackupFrequency) {
+    perform(async () => {
+      await configureBackupFrequency(next, requestKey);
+      await runScheduledBackup();
+    });
   }
 
   function remove() {
     Alert.alert(words.removeLocal, words.localSchedule, [
       { text: t.cancel, style: 'cancel' },
-      { text: t.erase, style: 'destructive', onPress: () => { void deleteLocalScheduledBackup().catch(() => show(true)); } },
+      { text: t.erase, style: 'destructive', onPress: () => perform(deleteLocalScheduledBackup) },
     ]);
   }
 
@@ -56,21 +68,29 @@ export function BackupSettings() {
       <AtlasChoices label={words.schedule} selected={status.frequency} disabled={disabled}
         options={frequencies.map((value) => ({ value, label: words[value] }))} onChange={change} />
       {status.hasKey && <Action label={t.recoveryKey} secondary compact disabled={disabled}
-        onPress={() => { void showScheduledKey(requestKey).catch(() => show(true)); }} />}
+        onPress={() => perform(() => showScheduledKey(requestKey))} />}
       {status.working && <Text accessibilityLiveRegion="polite" style={typography.body}>{t.loadingRecords}</Text>}
       {status.local && <>
         <EntryRow title={words.snapshotTime} end={formatDate(status.local, lang)} />
         <Action label={words.shareLocal} secondary disabled={disabled}
-          onPress={() => { void shareLastScheduledBackup(t.exportBackup).catch(() => show(true)); }} />
+          onPress={() => perform(() => shareLastScheduledBackup(t.exportBackup))} />
         <Action label={words.removeLocal} compact secondary disabled={disabled} onPress={remove} />
       </>}
       {(error || status.failed) && <Text accessibilityRole="alert" style={typography.body}>{words.scheduleError}</Text>}
     </Panel>
     {previous.length > 0 && <Panel>
       <Text accessibilityRole="header" style={typography.subheading}>{words.rollbackKept}</Text>
-      {previous.map((file, index) => <Action key={file.uri} secondary compact disabled={disabled || !!trip}
-        label={`${t.restoreBackup} · ${formatNumber(file.size / 1_048_576, lang, 1)} MiB${previous.length > 1 ? ` · ${index + 1}` : ''}`}
-        onPress={() => { void restoreRecovery(file); }} />)}
+      {previous.map((file, index) => <View key={file.uri} style={foundation.actions}>
+        <Action secondary compact disabled={disabled || !!trip}
+          label={`${t.restoreBackup} · ${formatNumber(file.size / 1_048_576, lang, 1)} MiB${previous.length > 1 ? ` · ${index + 1}` : ''}`}
+          onPress={() => { void restoreRecovery(file); }} />
+        <Action label={words.removeRecovery} secondary compact disabled={disabled} onPress={() => {
+          Alert.alert(words.removeRecovery, words.removeRecoveryBody, [
+            { text: t.cancel, style: 'cancel' },
+            { text: t.erase, style: 'destructive', onPress: () => perform(async () => deleteLocalRecovery(file)) },
+          ]);
+        }} />
+      </View>)}
     </Panel>}
   </>;
 }

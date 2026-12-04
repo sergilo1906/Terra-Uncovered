@@ -160,6 +160,7 @@ export async function removeOfflineRegion(id: string, ready: boolean) {
 }
 
 async function saveRegion(id: string, fresh: OfflineEstimate | undefined, signal: AbortSignal) {
+  if (signal.aborted) return false;
   const staging = new File(directory, filename(id, false));
   if (!fresh && !staging.exists) throw Error('Missing regional download.');
   if (Paths.availableDiskSpace < diskReserve + (fresh ? offlineByteLimit : 512 * 1024)) throw new LocalDataError('storageFull');
@@ -209,7 +210,8 @@ async function saveRegion(id: string, fresh: OfflineEstimate | undefined, signal
   await staging.move(new File(directory, filename(id, true)));
   if (plan.replaces && plan.replaces !== id) {
     const old = new File(directory, filename(plan.replaces, true));
-    if (old.exists) old.delete();
+    // El mapa nou ja és llegible. Si no podem alliberar l'antic, continuen disponibles tots dos.
+    try { if (old.exists) old.delete(); } catch { /* Es pot treure el mapa antic des dels ajustos. */ }
   }
   return true;
 }

@@ -21,10 +21,12 @@ export function useCatalogDownloads(active: boolean, policy: CatalogPolicy, appl
       try {
         const available = () => !session.signal.aborted && !localOnly && AppState.currentState === 'active';
         const changed = await workOnCatalogs(session.signal, async () => {
+          if (!available() || (policy !== 'wifi' && policy !== 'any')) return false;
           const network = await getNetworkStateAsync();
           return available() &&
             catalogNetworkAllowed(policy, network.type, network.isConnected, network.isInternetReachable);
         }, async () => {
+          if (!available()) return false;
           const network = await getNetworkStateAsync();
           return available() && !!network.isConnected && network.isInternetReachable !== false;
         });

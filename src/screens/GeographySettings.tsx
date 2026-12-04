@@ -138,7 +138,7 @@ export function GeographySettings({ initialCountry }: { initialCountry?: string 
         <Text style={typography.label}>{title} · {job.kind === 'landmarks' ? experience[lang].places : experience[lang].territories}</Text>
         <Text accessibilityLiveRegion="polite" style={typography.small}>{job.problem === 'storageFull' ? t.storageFull :
           job.state === 'failed' ? words.failed : `${words[job.state]} · ${progress}`}</Text>
-        {job.state !== 'cancelled' && job.state !== 'checking' &&
+        {job.state !== 'cancelled' &&
           <Action label={t.cancel} compact secondary onPress={() => { void cancelCatalogTransfer(job.code, job.kind).catch(() => show(words.failed)); }} />}
         {address && !localAtlasOnly && (job.state === 'cancelled' || job.state === 'failed' || job.state === 'waiting') &&
           <Action label={words.retryDownload} compact secondary onPress={() => {

@@ -6,7 +6,7 @@ import { pendingCatalogs, replayCountry } from '../src/database/territoryQueue';
 import { packageStatus } from '../src/geography/catalog';
 import { workOnCatalogs } from '../src/geography/automaticCatalogs';
 import { catalogAddress } from '../src/geography/distribution';
-import { downloadGeographicPack } from '../src/geography/download';
+import { downloadGeographicPack, manualCatalogTransfers } from '../src/geography/download';
 import { catalogNetworkAllowed } from '../src/geography/useCatalogDownloads';
 
 jest.mock('../src/database/database', () => ({ database: jest.fn() }));
@@ -17,7 +17,7 @@ jest.mock('../src/database/unlocks', () => ({ processUnlocks: jest.fn() }));
 jest.mock('../src/geography/catalog', () => ({ packageStatus: jest.fn(),
   catalogManifest: () => ({ packs: { USA: { file: 'USA.db', bytes: 10, sha256: 'test' } } }) }));
 jest.mock('../src/geography/download', () => ({
-  downloadGeographicPack: jest.fn(), automaticCatalogAllowed: async () => true, manualCatalogTransfers: async () => [],
+  downloadGeographicPack: jest.fn(), automaticCatalogAllowed: async () => true, manualCatalogTransfers: jest.fn(async () => []),
 }));
 
 test('only allows mobile data with opt-in and uses an immutable public address', () => {
@@ -72,5 +72,16 @@ test('does not open the database for an already cancelled catalog session', asyn
   const controller = new AbortController();
   controller.abort();
   await expect(workOnCatalogs(controller.signal, async () => true)).resolves.toBe(false);
+  expect(database).not.toHaveBeenCalled();
+});
+
+test('does not read the manual queue if its network check cancels the session', async () => {
+  jest.clearAllMocks();
+  const controller = new AbortController();
+  await expect(workOnCatalogs(controller.signal, async () => false, async () => {
+    controller.abort();
+    return true;
+  })).resolves.toBe(false);
+  expect(manualCatalogTransfers).not.toHaveBeenCalled();
   expect(database).not.toHaveBeenCalled();
 });

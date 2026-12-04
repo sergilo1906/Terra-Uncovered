@@ -30,7 +30,9 @@ async function reconcile(signal: AbortSignal, allowTransfer: () => Promise<boole
   let changed = false;
   let downloaded = 0;
   if (signal.aborted) return changed;
-  if (allowManual && await allowManual()) for (const job of await manualCatalogTransfers()) {
+  const manual = allowManual && await allowManual();
+  if (signal.aborted) return changed;
+  if (allowManual && manual) for (const job of await manualCatalogTransfers()) {
     if (signal.aborted || downloaded >= 2 || !(await allowManual()) || signal.aborted) break;
     const entry = catalogManifest(job.kind).packs[job.code];
     const address = entry && catalogAddress(job.kind, job.code, entry.file);
@@ -44,6 +46,7 @@ async function reconcile(signal: AbortSignal, allowTransfer: () => Promise<boole
   }
   if (signal.aborted) return changed;
   const db = await database();
+  if (signal.aborted) return changed;
   const [geography, landmarks, distance] = await Promise.all([pendingCatalogs(), pendingLandmarkCatalogs(),
     db.getAllAsync<{ country: string }>("SELECT DISTINCT pending AS country FROM unlock_lines WHERE pending<>''")]);
   if (signal.aborted) return changed;

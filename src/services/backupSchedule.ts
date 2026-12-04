@@ -54,9 +54,11 @@ async function readSchedule() {
 export async function refreshBackupStatus() {
   const [schedule, date] = await Promise.all([readSchedule(), SecureStore.getItemAsync(manualDate, options)]);
   const local = scheduledFiles()[0]?.time;
+  const manual = Number(date);
+  const validManual = Number.isSafeInteger(manual) && manual > 0 && manual <= 8.64e15 ? manual : 0;
   // La clau continua disponible encara que desactivem les còpies automàtiques.
   publish({ ...status, frequency: schedule.frequency, hasKey: !!schedule.key, local,
-    last: Math.max(Number(date) || 0, local ?? 0) || undefined });
+    last: Math.max(validManual, local ?? 0) || undefined });
 }
 
 export async function recordGeneratedBackup(time: number) {

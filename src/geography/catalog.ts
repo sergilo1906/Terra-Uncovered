@@ -3,6 +3,7 @@ import { CryptoDigestAlgorithm, digest, randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { importDatabaseFromAssetAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import type { FeatureCollection, MultiPolygon, Point, Polygon } from 'geojson';
+import { LocalDataError } from '../database/failures';
 import type { Coordinate } from '../types/exploration';
 import { catalogNameQuery } from '../utils/catalogNames';
 import { type CatalogFile, type CatalogManifest, type Territory, type TerritoryRow, territory } from './model';
@@ -130,8 +131,8 @@ export function pruneCatalogIncoming() {
   }
 }
 
-export function installPackage(code: string, source: File, kind: CatalogKind = 'geography') {
-  return catalogFileChange(code, kind, () => installVerifiedPackage(code, source, kind));
+export function installPackage(code: string, source: File, kind: CatalogKind = 'geography', signal?: AbortSignal) {
+  return catalogFileChange(code, kind, () => installVerifiedPackage(code, source, kind, signal));
 }
 
 export function removeDownloadedCatalog(code: string, kind: CatalogKind) {
@@ -158,7 +159,8 @@ function catalogFileChange(code: string, kind: CatalogKind, change: () => Promis
   return operation;
 }
 
-async function installVerifiedPackage(code: string, source: File, kind: CatalogKind) {
+async function installVerifiedPackage(code: string, source: File, kind: CatalogKind, signal?: AbortSignal) {
+  if (signal?.aborted) throw Error('Catalog interrupted.');
   const target = packageFile(code, kind);
   if (!target || target.asset !== undefined) throw new Error('Unknown geographic package.');
   directory.create({ idempotent: true, intermediates: true });
@@ -166,21 +168,25 @@ async function installVerifiedPackage(code: string, source: File, kind: CatalogK
     // Un fitxer de la mateixa mida també pot estar malmès.
     try { await verifyPackage(target.entry, target.file); return; } catch { /* Passem a preparar la còpia nova. */ }
   }
-  if (source.size !== target.entry.bytes || Paths.availableDiskSpace < target.entry.bytes + 16_777_216) {
-    throw new Error('Insufficient space or incorrect geographic package size.');
-  }
+  if (signal?.aborted) throw Error('Catalog interrupted.');
+  if (source.size !== target.entry.bytes) throw new Error('Incorrect geographic package size.');
+  if (Paths.availableDiskSpace < target.entry.bytes + 16_777_216) throw new LocalDataError('storageFull');
   // Només movem el fitxer al catàleg quan el seu hash coincideix amb el del manifest incorporat.
   const pendingName = `${target.name}.${randomUUID()}.incoming`;
   const staged = new File(directory, pendingName);
   try {
     await source.copy(staged);
+    if (signal?.aborted) throw Error('Catalog interrupted.');
     await verifyPackage(target.entry, staged);
+    if (signal?.aborted) throw Error('Catalog interrupted.');
     const db = await openDatabaseAsync(pendingName, { useNewConnection: true }, directory.uri);
     try {
       await db.execAsync('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
       await checkCatalogIdentity(db, target, code);
       if ((await db.getFirstAsync<{ quick_check: string }>('PRAGMA quick_check'))?.quick_check !== 'ok') throw Error('Corrupt catalog.');
     } finally { await db.closeAsync(); }
+    // Aturem la feina després de la comprovació nativa i abans d'instal·lar el fitxer.
+    if (signal?.aborted) throw Error('Catalog interrupted.');
     if (target.file.exists) target.file.delete();
     await staged.move(target.file);
   } finally {

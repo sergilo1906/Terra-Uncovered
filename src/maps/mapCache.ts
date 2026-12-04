@@ -28,5 +28,4 @@ export async function mapCacheBytes() {
 
 export async function clearMapCache() {
   await OfflineManager.clearAmbientCache();
-  return mapCacheBytes();
 }

@@ -133,3 +133,38 @@ test('avoids a network write if storage is full and remembers a cancellation aft
   jest.resetModules();
   expect(await moduleUnderTest().automaticCatalogAllowed('USA', 'geography')).toBe(false);
 });
+
+test('cancels validation and persists the cancellation without leaving a partial file', async () => {
+  const { downloadGeographicPack, cancelCatalogTransfer, catalogTransfers, automaticCatalogAllowed } = moduleUnderTest();
+  receive.mockResolvedValue(response(validBytes));
+  let verifying!: () => void;
+  const entered = new Promise<void>((resolve) => { verifying = resolve; });
+  install.mockImplementation((_code, _file, _kind, signal: AbortSignal) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('Catalog interrupted.')), { once: true });
+    verifying();
+  }));
+  const download = expect(downloadGeographicPack('USA', address)).rejects.toThrow('Catalog interrupted.');
+  await entered;
+  expect(catalogTransfers()).toMatchObject([{ state: 'checking' }]);
+  await cancelCatalogTransfer('USA', 'geography');
+  await download;
+  expect(catalogTransfers()).toMatchObject([{ state: 'cancelled' }]);
+  expect(await automaticCatalogAllowed('USA', 'geography')).toBe(false);
+  expect(files.size).toBe(0);
+});
+
+test('resumes verification from complete bytes after a session is interrupted', async () => {
+  const { downloadGeographicPack, catalogTransfers } = moduleUnderTest();
+  receive.mockResolvedValue(response(validBytes));
+  const controller = new AbortController();
+  install.mockImplementationOnce(() => {
+    controller.abort();
+    throw new Error('Catalog interrupted.');
+  });
+  await expect(downloadGeographicPack('USA', address, 'geography', { signal: controller.signal })).rejects.toThrow('Catalog interrupted.');
+  expect(catalogTransfers()).toMatchObject([{ state: 'waiting' }]);
+  expect(files.size).toBe(1);
+  await downloadGeographicPack('USA', address);
+  expect(receive).toHaveBeenCalledTimes(1);
+  expect(files.size).toBe(0);
+});

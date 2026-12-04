@@ -38,8 +38,8 @@ export async function gpsNoticesEnabled() {
 
 export async function sendGpsNotice() {
   const since = Number(await getPreference(preference));
-  if (!since) return;
   const time = Date.now();
+  if (!Number.isSafeInteger(since) || since <= 0 || since > time) return;
   const db = await database();
   const config = await db.getFirstAsync<{ notice_at: number; error: string | null }>('SELECT notice_at,error FROM gps_runtime WHERE id=1');
   if (!config || time - config.notice_at < interval || !(await Notifications.getPermissionsAsync()).granted) return;
@@ -63,15 +63,17 @@ export async function sendGpsNotice() {
   });
   if (!events) return;
   try {
-    if (Number(await getPreference(preference)) !== since) return;
     const language = await getPreference('language');
     const spanish = language === 'es' || (language !== 'en' && getLocales()[0]?.languageCode === 'es');
     const discoveries = spanish ? `Nuevos descubrimientos · ${events.count}.` : `New discoveries · ${events.count}.`;
     const issue = spanish ? 'El seguimiento necesita atención. Revisa su estado en la app.' : 'Tracking needs attention. Check its status in the app.';
+    if (Number(await getPreference(preference)) !== since) return;
     // Un únic identificador manté agrupats els avisos lliurats pel sistema.
     await Notifications.scheduleNotificationAsync({ identifier: notificationId, content: { title: 'Terra Uncovered',
       body: [events.count > 0 ? discoveries : '', events.error ? issue : ''].filter(Boolean).join(' '), sound: false },
     trigger: Platform.OS === 'android' ? { channelId: channel } : null });
+    // Si l'usuari ha retirat el consentiment durant el lliurament, retirem l'avís del sistema.
+    if (Number(await getPreference(preference)) !== since) await Notifications.dismissNotificationAsync(notificationId).catch(() => undefined);
   } catch (failure) {
     // Si el sistema rebutja l'avís, el següent lot pot tornar a provar els mateixos descobriments.
     await write(async (transaction) => {
