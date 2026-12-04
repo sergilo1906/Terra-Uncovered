@@ -85,18 +85,19 @@ function TerritoryDirectory() {
     return { rows: [...new Map([...nearby, ...countries.slice(0, 24)].map((entry) => [entry.id, entry])).values()], awards };
   }, [scope, stableTerm]);
   const query = useAtlasQuery(`${scope}:${fogEpoch}:${stableTerm}`, load);
+  const result = stableTerm === term.trim() ? query.data : undefined;
   const select = (id: string) => router.push({ pathname: '/territories', params: { id } });
   return <Page title={words.title} standalone profile={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/discover'); }}>
     <AtlasInput accessibilityLabel={words.search}
       placeholder={words.search} value={term} onChangeText={setTerm} maxLength={80} returnKeyType="search" />
-    {!query.data && <ReadState loading={words.loading} failed={query.failed ? words.error : undefined}
+    {!result && <ReadState loading={words.loading} failed={stableTerm === term.trim() && query.failed ? words.error : undefined}
       retry={{ label: t.retry, onPress: query.refresh }} />}
-    {query.data && !query.data.rows.length && <EmptyState message={words.none} />}
-    {!!query.data?.rows.length && <Panel>{query.data.rows.map((entry) =>
+    {result && !result.rows.length && <EmptyState message={words.none} />}
+    {!!result?.rows.length && <Panel>{result.rows.map((entry) =>
       <EntryRow key={entry.id} title={entry[lang]} detail={words.type[entry.kind as keyof typeof words.type]} onPress={() => select(entry.id)} />)}</Panel>}
-    {!!query.data?.awards.length && <>
+    {!!result?.awards.length && <>
       <SectionHeading title={words.history} />
-      <Panel>{query.data.awards.map((award) => <EntryRow key={award.territory}
+      <Panel>{result.awards.map((award) => <EntryRow key={award.territory}
         title={lang === 'es' ? award.name_es : award.name_en} detail={experience[lang].unlocked}
         onPress={() => select(award.territory)} />)}</Panel>
     </>}

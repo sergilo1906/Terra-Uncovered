@@ -7,6 +7,7 @@ import { defaultFilters, mapPreferences } from '../src/maps/mapPreferences';
 import { resolveAtlasQuery } from '../src/services/useAtlasQuery';
 import { periodRange } from '../src/utils/calendar';
 import { chartAreas, chartBarHeight, chartPeriods, chartValue } from '../src/utils/chartPeriods';
+import { discoveryPosition } from '../src/utils/discoveryPosition';
 import { formatArea, formatDistance, formatKilometers } from '../src/utils/format';
 import { mapRoutePlace, routeCountry, routeRecordId } from '../src/utils/routeParams';
 
@@ -163,4 +164,19 @@ test('accepts a precise zero coordinate and rejects ambiguous or empty route par
   expect(routeRecordId('1e3')).toBeUndefined();
   expect(routeCountry('ESP')).toBe('ESP');
   expect(routeCountry(['ESP'])).toBeUndefined();
+});
+
+test('uses the newest recent position for discovery without mixing simulation and real locations', () => {
+  const now = 500_000;
+  const manual = { latitude: 51.9, longitude: -8.5, accuracy: 10, timestamp: now - 20_000 };
+  const newer = { ...manual, latitude: 52, timestamp: now - 1000 };
+  const old = { ...manual, timestamp: now - 120_000 };
+  expect(discoveryPosition('real', newer, manual, now)).toEqual(newer);
+  expect(discoveryPosition('real', old, manual, now)).toEqual(manual);
+  expect(discoveryPosition('real', newer, old, now)).toEqual(newer);
+  expect(discoveryPosition('real', old, undefined, now)).toBeUndefined();
+  expect(discoveryPosition('real', { ...newer, latitude: NaN }, undefined, now)).toBeUndefined();
+  expect(discoveryPosition('real', { ...newer, timestamp: now + 3000 }, undefined, now)).toBeUndefined();
+  expect(discoveryPosition('simulation', old, manual, now)).toEqual(old);
+  expect(discoveryPosition('simulation', undefined, manual, now)).toBeUndefined();
 });

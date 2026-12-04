@@ -228,3 +228,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 020 | `AtlasChoices`, `ReadState`, `useReducedMotion` y traducciones | TalkBack conectado, estados de radio expuestos en Android, títulos y acciones accesibles con contraste unitario. | Recorrido audible completo, VoiceOver y estímulos hápticos reales. |
 
 [Informe de fase 27, inventario, capturas y rendimiento](FASE_27_NAVEGACION_Y_EXPERIENCIA.md)
+
+Fase 28, cambio remoto `7954be7`. Descubrir elige la posición reciente y separa simulación de ubicación real. La búsqueda comprueba si el término sigue vigente antes de abrir otro lote de catálogos y el directorio retira los resultados de términos anteriores durante el debounce.

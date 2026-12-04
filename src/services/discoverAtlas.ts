@@ -74,11 +74,13 @@ export async function searchAtlas(value: string, scope: ExplorationScope, curren
     searchTerritories(term), searchLandmarks(term),
     (await database(scope)).getAllAsync<SavedMarker>('SELECT id,name,category,latitude,longitude FROM markers WHERE name LIKE ? ORDER BY name,id LIMIT 12', `%${term}%`),
   ]);
+  if (!current()) return empty;
   add(entries, world);
   add(places, knownPlaces);
   // Un grup petit de connexions evita obrir tots els paquets d'un viatger alhora.
   const catalogs = [...new Set([...geoCodes, ...placeCodes])];
   for (let offset = 0; offset < catalogs.length; offset += 3) {
+    // Una cerca cancel·lada no ha d'obrir més paquets.
     if (!current()) return empty;
     await Promise.all(catalogs.slice(offset, offset + 3).map(async (code) => {
       if (geoCodes.includes(code)) add(entries, await searchTerritories(term, code));
