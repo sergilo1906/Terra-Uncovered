@@ -22,6 +22,7 @@ jest.mock('../src/geography/download', () => ({
 
 test('only allows mobile data with opt-in and uses an immutable public address', () => {
   expect(catalogNetworkAllowed('off', NetworkStateType.WIFI, true, true)).toBe(false);
+  expect(catalogNetworkAllowed('invalid' as 'wifi', NetworkStateType.WIFI, true, true)).toBe(false);
   expect(catalogNetworkAllowed('wifi', NetworkStateType.CELLULAR, true, true)).toBe(false);
   expect(catalogNetworkAllowed('wifi', NetworkStateType.WIFI, true, false)).toBe(false);
   expect(catalogNetworkAllowed('any', NetworkStateType.CELLULAR, true, true)).toBe(true);
@@ -47,4 +48,29 @@ test('recovers an installed package and downloads the other package once after c
   expect(downloadGeographicPack).toHaveBeenCalledTimes(1);
   expect(downloadGeographicPack).toHaveBeenCalledWith('USA', catalogAddress('landmarks', 'USA', 'USA.db'), 'landmarks', expect.any(Object));
   expect(replayLandmarkCountry).toHaveBeenCalledWith('USA', false);
+});
+
+test('does not start catalog transfers after cancellation during a network check', async () => {
+  jest.clearAllMocks();
+  const db = { getAllAsync: jest.fn().mockResolvedValue([]) } as unknown as Awaited<ReturnType<typeof database>>;
+  jest.mocked(database).mockResolvedValue(db);
+  jest.mocked(pendingCatalogs).mockResolvedValue([{ country: 'USA', points: 1 }]);
+  jest.mocked(pendingLandmarkCatalogs).mockResolvedValue([]);
+  jest.mocked(packageStatus).mockReturnValue('available');
+  const controller = new AbortController();
+  await workOnCatalogs(controller.signal, async () => {
+    controller.abort();
+    return true;
+  });
+  expect(downloadGeographicPack).not.toHaveBeenCalled();
+  expect(replayCountry).not.toHaveBeenCalled();
+  expect(replayLandmarkCountry).not.toHaveBeenCalled();
+});
+
+test('does not open the database for an already cancelled catalog session', async () => {
+  jest.clearAllMocks();
+  const controller = new AbortController();
+  controller.abort();
+  await expect(workOnCatalogs(controller.signal, async () => true)).resolves.toBe(false);
+  expect(database).not.toHaveBeenCalled();
 });

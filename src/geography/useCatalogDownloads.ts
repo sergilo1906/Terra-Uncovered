@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 import { type CatalogPolicy, workOnCatalogs } from './automaticCatalogs';
 
 export function catalogNetworkAllowed(policy: CatalogPolicy, type: NetworkStateType | undefined, connected?: boolean, reachable?: boolean) {
-  if (!connected || reachable === false || policy === 'off') return false;
+  if (!connected || reachable === false || (policy !== 'wifi' && policy !== 'any')) return false;
   return type === NetworkStateType.WIFI || (policy === 'any' && type === NetworkStateType.CELLULAR);
 }
 

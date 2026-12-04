@@ -29,8 +29,9 @@ export function workOnCatalogs(signal: AbortSignal, allowTransfer: () => Promise
 async function reconcile(signal: AbortSignal, allowTransfer: () => Promise<boolean>, allowManual?: () => Promise<boolean>) {
   let changed = false;
   let downloaded = 0;
+  if (signal.aborted) return changed;
   if (allowManual && await allowManual()) for (const job of await manualCatalogTransfers()) {
-    if (signal.aborted || downloaded >= 2 || !(await allowManual())) break;
+    if (signal.aborted || downloaded >= 2 || !(await allowManual()) || signal.aborted) break;
     const entry = catalogManifest(job.kind).packs[job.code];
     const address = entry && catalogAddress(job.kind, job.code, entry.file);
     if (!address) continue;
@@ -41,9 +42,11 @@ async function reconcile(signal: AbortSignal, allowTransfer: () => Promise<boole
       if (!signal.aborted) await replayInstalledCatalog(job.code, job.kind);
     } catch { /* L'encàrrec manté l'estat, l'error i l'hora del següent intent. */ }
   }
+  if (signal.aborted) return changed;
   const db = await database();
   const [geography, landmarks, distance] = await Promise.all([pendingCatalogs(), pendingLandmarkCatalogs(),
     db.getAllAsync<{ country: string }>("SELECT DISTINCT pending AS country FROM unlock_lines WHERE pending<>''")]);
+  if (signal.aborted) return changed;
   const countries = [...new Set([...geography, ...landmarks, ...distance].map(({ country }) => country))];
   for (const code of countries) {
     let replayed = false;
@@ -56,7 +59,8 @@ async function reconcile(signal: AbortSignal, allowTransfer: () => Promise<boole
         if (status === 'available') {
           const entry = catalogManifest(kind).packs[code];
           const address = entry && catalogAddress(kind, code, entry.file);
-          if (downloaded >= 2 || !address || !(await allowTransfer()) || !(await automaticCatalogAllowed(code, kind))) continue;
+          if (downloaded >= 2 || !address || !(await allowTransfer()) || signal.aborted ||
+            !(await automaticCatalogAllowed(code, kind)) || signal.aborted) continue;
           downloaded++;
           await downloadGeographicPack(code, address, kind, { signal, mode: 'automatic' });
           changed = true;

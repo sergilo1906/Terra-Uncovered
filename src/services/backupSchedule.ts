@@ -7,13 +7,13 @@ import { exportScheduledFile, writeScheduledBackup, type RequestBackupKey } from
 
 export type BackupFrequency = 'manual' | 'weekly' | 'monthly';
 type Schedule = { frequency: BackupFrequency; key?: string };
-export type BackupStatus = { frequency: BackupFrequency; last?: number; local?: number; working: boolean; failed: boolean };
+export type BackupStatus = { frequency: BackupFrequency; last?: number; local?: number; hasKey: boolean; working: boolean; failed: boolean };
 const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const scheduleId = 'terra.backup.schedule';
 const manualDate = 'terra.backup.manualDate';
 const directory = new Directory(Paths.document, 'terra-backups');
 const listeners = new Set<() => void>();
-let status: BackupStatus = { frequency: 'manual', working: false, failed: false };
+let status: BackupStatus = { frequency: 'manual', hasKey: false, working: false, failed: false };
 let active: Promise<void> | undefined;
 let changing = false;
 
@@ -54,7 +54,9 @@ async function readSchedule() {
 export async function refreshBackupStatus() {
   const [schedule, date] = await Promise.all([readSchedule(), SecureStore.getItemAsync(manualDate, options)]);
   const local = scheduledFiles()[0]?.time;
-  publish({ ...status, frequency: schedule.frequency, local, last: Math.max(Number(date) || 0, local ?? 0) || undefined });
+  // La clau continua disponible encara que desactivem les còpies automàtiques.
+  publish({ ...status, frequency: schedule.frequency, hasKey: !!schedule.key, local,
+    last: Math.max(Number(date) || 0, local ?? 0) || undefined });
 }
 
 export async function recordGeneratedBackup(time: number) {
@@ -135,5 +137,5 @@ export async function forgetBackupDevice() {
   await SecureStore.deleteItemAsync(scheduleId, options);
   await SecureStore.deleteItemAsync(manualDate, options);
   for (const { file } of scheduledFiles()) file.delete();
-  publish({ frequency: 'manual', working: false, failed: false });
+  publish({ frequency: 'manual', hasKey: false, working: false, failed: false });
 }

@@ -55,7 +55,7 @@ export function BackupSettings() {
       <Text style={typography.body}>{words.localSchedule}</Text>
       <AtlasChoices label={words.schedule} selected={status.frequency} disabled={disabled}
         options={frequencies.map((value) => ({ value, label: words[value] }))} onChange={change} />
-      {status.frequency !== 'manual' && <Action label={t.recoveryKey} secondary compact disabled={disabled}
+      {status.hasKey && <Action label={t.recoveryKey} secondary compact disabled={disabled}
         onPress={() => { void showScheduledKey(requestKey).catch(() => show(true)); }} />}
       {status.working && <Text accessibilityLiveRegion="polite" style={typography.body}>{t.loadingRecords}</Text>}
       {status.local && <>
