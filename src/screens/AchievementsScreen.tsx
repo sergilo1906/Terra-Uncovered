@@ -1,20 +1,20 @@
 // Ordena les fites en un full de segells i emfatitza les que s'acaben d'obtenir.
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, FlatList, StyleSheet, Text, View } from 'react-native';
 import { AtlasChoices, AtlasProgress } from '../components/AtlasFields';
 import { FieldIcon, type FieldIconName } from '../components/FieldIcon';
-import { AtlasStamp, EntryRow } from '../components/Editorial';
 import { foundation, motion, palette, radius, space, typography } from '../components/theme';
 import { Action, EmptyState, Page, Panel } from '../components/ui';
 import { useReducedMotion } from '../components/useReducedMotion';
-import { fieldTrips } from '../i18n/passport';
 import { experience } from '../i18n/experience';
-import { passportLedger, type StampKind } from '../database/discoveryLedger';
-import { achievements } from '../services/achievements';
+import { gamification } from '../i18n/gamification';
+import { database } from '../database/database';
+import { knownStampDate } from '../database/discoveryLedger';
+import { achievementProgress, achievements } from '../services/achievements';
 import { useExploration } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
-import { formatArea, formatKilometers, formatNumber } from '../utils/format';
+import { formatDate, formatSquareKilometers, formatKilometers, formatNumber } from '../utils/format';
 
 type Badge = typeof achievements[number];
 type Status = 'highlights' | 'all' | 'earned' | 'remaining';
@@ -39,51 +39,51 @@ function Seal({ icon, earned, large = false, variant = 0 }: { icon: FieldIconNam
 
 export function AchievementsScreen() {
   const { t, lang, units, stats, unlockedBadges, scope, fogEpoch, appActive, gps } = useExploration();
-  const words = fieldTrips[lang];
   const copy = experience[lang];
+  const passport = gamification[lang];
   const router = useRouter();
+  const active = useIsFocused() && appActive;
   const reduced = useReducedMotion();
   const [status, setStatus] = useState<Status>('highlights');
   const [category, setCategory] = useState<Badge['metric'] | 'all'>('all');
   const [filters, setFilters] = useState(false);
-  const [latest, setLatest] = useState<string>();
+  const [latest, setLatest] = useState<{ key: string; id: string }>();
   const [emphasis] = useState(() => new Animated.Value(1));
   const previous = useRef({ key: `${scope}:${fogEpoch}`, ids: new Set(unlockedBadges) });
-  const load = useCallback(() => passportLedger(scope), [scope]);
-  const stamps = useAtlasQuery(`${scope}:${fogEpoch}:${appActive}`, load).data ?? [];
+  const load = useCallback(async () => (await database(scope)).getAllAsync<{ id: string; unlocked_at: number }>(
+    'SELECT id,unlocked_at FROM achievements WHERE unlocked_at IS NOT NULL ORDER BY unlocked_at DESC,id LIMIT 3'), [scope]);
+  const recent = useAtlasQuery(`${scope}:${fogEpoch}`, load, unlockedBadges.join(','), active && status === 'highlights').data ?? [];
   const traveling = ['vehicle', 'rail', 'airborne'].includes(gps?.motion.activity ?? '');
 
   useEffect(() => {
     const key = `${scope}:${fogEpoch}`;
     const fresh = previous.current.key === key ? unlockedBadges.find((id) => !previous.current.ids.has(id)) : undefined;
-    previous.current = { key, ids: new Set(unlockedBadges) };
-    if (!fresh || reduced || traveling) return;
-    setLatest(fresh);
+    // Si tornem del fons, canviem de base o estem en un vehicle, prenem les fites com a historial.
+    previous.current = { key: active && !traveling && !reduced ? key : '', ids: new Set(unlockedBadges) };
+    if (!fresh || !active || reduced || traveling || scope !== 'real') return;
+    setLatest({ key, id: fresh });
     emphasis.setValue(0);
     const animation = Animated.timing(emphasis, { toValue: 1, duration: motion.emphasis, useNativeDriver: true });
     animation.start();
     return () => animation.stop();
-  }, [unlockedBadges, scope, fogEpoch, reduced, emphasis, traveling]);
+  }, [unlockedBadges, scope, fogEpoch, reduced, emphasis, traveling, active]);
 
   const earned = new Set(unlockedBadges);
   const count = achievements.filter(({ id }) => earned.has(id)).length;
-  const labels = { meters: t.distance, cells: t.cells, countries: t.countriesVisited,
-    days: t.explorationDays, trips: t.trips, area: t.area, regions: words.regions, cities: t.citiesVisited,
-    activeWeeks: words.activeWeeks, completedLongest: words.longestTrip };
+  const labels = { meters: copy.totalDistance, cells: passport.mapCells, countries: t.countriesVisited,
+    days: t.explorationDays, trips: t.trips, area: copy.physical, regions: passport.regionPresence, cities: passport.cityPresence,
+    activeWeeks: passport.activeWeeks, completedLongest: passport.bestCompleted };
   const categories = Object.entries(labels).map(([value, label]) => ({ value: value as Badge['metric'], label }));
-  const highlighted = new Set(['countries', 'regions', 'cities', 'completedLongest', 'area', 'trips']);
-  const shortlist = new Map<string, number>();
-  for (const badge of achievements) if (highlighted.has(badge.metric)) {
-    shortlist.set(badge.metric, Math.min(shortlist.get(badge.metric) ?? Infinity, badge.target));
-  }
-  const visible = achievements.filter(({ id, metric, target }) => (category === 'all' || category === metric)
-    && (status === 'all' || (status === 'highlights' ? shortlist.get(metric) === target
-      : status === 'earned' ? earned.has(id) : !earned.has(id))));
-  const moments = (['countryVisit', 'regionAward', 'capital', 'landmark'] as StampKind[]).flatMap((kind) => {
-    const first = stamps.filter((stamp) => stamp.kind === kind).reduce<typeof stamps[number] | undefined>(
-      (old, stamp) => !old || stamp.when < old.when ? stamp : old, undefined);
-    return first ? [first] : [];
-  });
+  const latestDates = new Map(recent.filter(({ unlocked_at }) => knownStampDate(unlocked_at)).map(({ id, unlocked_at }) => [id, unlocked_at]));
+  const next = new Map<Badge['metric'], Badge>();
+  for (const badge of achievements) if (!earned.has(badge.id) && !next.has(badge.metric)) next.set(badge.metric, badge);
+  const proximity = (badge: Badge) => achievementProgress(stats[badge.metric], badge.target) ?? -1;
+  const nextBadges = [...next.values()].filter((badge) => proximity(badge) >= 0)
+    .sort((a, b) => proximity(b) - proximity(a) || a.id.localeCompare(b.id)).slice(0, 5);
+  const highlighted = [...recent.flatMap(({ id }) => achievements.filter((badge) => badge.id === id)), ...nextBadges];
+  const visible = status === 'highlights' ? highlighted : achievements.filter(({ id, metric }) =>
+    (category === 'all' || category === metric) && (status === 'all' || (status === 'earned' ? earned.has(id) : !earned.has(id))));
+  if (status === 'remaining') visible.sort((a, b) => proximity(b) - proximity(a) || a.id.localeCompare(b.id));
   return (
     <Page title={copy.awards} standalone profile={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/progress'); }} scroll={false}>
       <FlatList data={visible} keyExtractor={(badge) => badge.id} initialNumToRender={5}
@@ -99,12 +99,6 @@ export function AchievementsScreen() {
             </View>
             <Panel style={styles.filters}>
               <AtlasProgress label={t.badgesTitle} value={count / achievements.length} />
-              {!!moments.length && status === 'highlights' && moments.map((stamp) => <EntryRow key={stamp.key} title={stamp[lang]}
-                detail={stamp.kind === 'countryVisit' ? copy.entered : stamp.kind === 'regionAward' ? copy.regionWon :
-                  stamp.kind === 'capital' ? copy.capitalVisited : copy.landmarkVisited}
-                icon={<AtlasStamp tone={stamp.kind === 'countryVisit' ? 'country' : stamp.kind === 'regionAward' ? 'region'
-                  : stamp.kind === 'capital' ? 'capital' : 'landmark'} size={36} />}
-                onPress={() => router.navigate('/passport')} />)}
               <View style={styles.filterRow}>
                 <AtlasChoices label={t.badgesTitle} selected={status} onChange={(value) => { setStatus(value); setCategory('all'); }} options={[
                   { value: 'highlights', label: copy.milestones }, { value: 'all', label: copy.allAwards },
@@ -121,22 +115,24 @@ export function AchievementsScreen() {
         ListEmptyComponent={<EmptyState icon="badge" message={t.noBadgesMatch} />}
         renderItem={({ item: badge, index }) => {
           const unlocked = earned.has(badge.id);
-          const progress = unlocked ? 1 : Math.min(1, stats[badge.metric] / badge.target);
+          const progress = unlocked ? 1 : achievementProgress(stats[badge.metric], badge.target);
           const value = badge.metric === 'meters' || badge.metric === 'completedLongest'
-            ? formatKilometers(badge.target, lang, units) : badge.metric === 'area' ? formatArea(badge.target, lang, units) : formatNumber(badge.target, lang);
+            ? formatKilometers(badge.target, lang, units) : badge.metric === 'area' ? formatSquareKilometers(badge.target, lang, units) : formatNumber(badge.target, lang);
           const title = badge.title[lang];
+          const date = latestDates.get(badge.id);
           return (
             <View style={[styles.entry, index === 0 && styles.first, index === visible.length - 1 && styles.last]}>
-              <Animated.View style={[styles.sealSpace, badge.id === latest && !reduced && { opacity: emphasis.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
+              <Animated.View style={[styles.sealSpace, active && latest?.key === `${scope}:${fogEpoch}` && badge.id === latest.id && !reduced && !traveling && { opacity: emphasis.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
                 transform: [{ scale: emphasis.interpolate({ inputRange: [0, 1], outputRange: [0.89, 1] }) }] }]}>
                 <Seal icon={symbols[badge.metric]} earned={unlocked} variant={achievements.indexOf(badge) % 3} />
               </Animated.View>
               <View style={styles.detail}>
                 <Text style={typography.subheading}>{title}</Text>
                 <Text style={typography.body}>{labels[badge.metric]} · {value}</Text>
-                <Text style={[styles.state, unlocked && styles.earnedLabel]}>{unlocked ? t.unlocked
-                  : `${t.locked} · ${Math.floor(progress * 100)}%`}</Text>
-                {!unlocked && <AtlasProgress value={progress} label={title} />}
+                <Text style={[styles.state, unlocked && styles.earnedLabel]}>{unlocked ? t.unlocked : progress === 1 ? passport.achievementPending :
+                  progress === undefined ? t.unavailableValue : `${t.locked} · ${Math.floor(progress * 100)}%`}</Text>
+                {date !== undefined && <Text style={typography.small}>{formatDate(date, lang)}</Text>}
+                {!unlocked && progress !== undefined && progress < 1 && <AtlasProgress value={progress} label={title} />}
               </View>
             </View>
           );

@@ -58,7 +58,7 @@ export const achievements = [
   ]),
 ];
 
-const levels = [
+export const levels = [
   { xp: 0, es: 'Principiante', en: 'Beginner' },
   { xp: 100, es: 'Caminante', en: 'Walker' },
   { xp: 500, es: 'Explorador', en: 'Explorer' },
@@ -74,11 +74,20 @@ const levels = [
 // L'XP prové de l'àrea única acumulada; ni la distància ni repetir una ruta augmenten l'XP.
 export const experienceForArea = (area: number) => Number.isFinite(area) ? Math.floor(Math.max(0, area) / 1_000) : 0;
 
+export function validExperienceArea(area: number) {
+  return Number.isFinite(area) && area >= 0;
+}
+
+export function achievementProgress(value: number, target: number) {
+  return Number.isFinite(value) && value >= 0 && Number.isFinite(target) && target > 0 ? Math.min(1, value / target) : undefined;
+}
+
 export function explorationLevel(area: number) {
   const xp = experienceForArea(area);
   const nextIndex = levels.findIndex((level) => level.xp > xp);
   const index = nextIndex === -1 ? levels.length - 1 : nextIndex - 1;
   const current = levels[index];
   const next = levels[index + 1];
-  return { xp, number: index + 1, current, next, progress: next ? (xp - current.xp) / (next.xp - current.xp) : 1 };
+  return { xp, number: index + 1, current, next, remaining: next ? next.xp - xp : 0,
+    progress: next ? (xp - current.xp) / (next.xp - current.xp) : 1 };
 }

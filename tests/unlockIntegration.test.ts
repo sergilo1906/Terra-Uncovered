@@ -76,7 +76,7 @@ const { discoveredTerrain } = require('../src/maps/territoryGeometry') as typeof
 const { interpolateOnSphere } = require('../src/exploration/sphere') as typeof import('../src/exploration/sphere');
 const { distanceMeters } = require('../src/utils/geo') as typeof import('../src/utils/geo');
 const { searchAtlas } = require('../src/services/discoverAtlas') as typeof import('../src/services/discoverAtlas');
-const { passportLedger, countStamps, discoveriesAfter, progressInPeriod, expeditionDiscoveries, postcardCountries } =
+const { passportLedger, passportSummary, countStamps, discoveriesAfter, progressInPeriod, expeditionDiscoveries, postcardCountries, stampDates } =
   require('../src/database/discoveryLedger') as typeof import('../src/database/discoveryLedger');
 const { countryPreview } = require('../src/geography/catalog') as typeof import('../src/geography/catalog');
 const { removeDownloadedCatalog } = require('../src/geography/catalog') as typeof import('../src/geography/catalog');
@@ -204,6 +204,9 @@ test('passport deduplicates country presence and separates awards, capitals and 
   await seedVisits('IRL', ['place:IRL:Q1761', 'poi:Q3054294'], time + 4000);
   const stamps = await passportLedger('simulation');
   expect(countStamps(stamps)).toMatchObject({ countryVisit: 2, countryAward: 1, capital: 1, landmark: 1 });
+  expect(await passportSummary('simulation')).toEqual({ counts: countStamps(stamps), awarded: ['country:ESP'] });
+  const narrow = { from: time + 2500, to: time + 3500 };
+  expect((await passportSummary('simulation', narrow)).counts).toEqual(countStamps(stamps, narrow));
   expect(countStamps(stamps, { from: time + 2500, to: time + 3500 })).toMatchObject({ countryVisit: 0, countryAward: 1 });
   expect(stamps.find(({ territory }) => territory === 'country:IRL')).toMatchObject({ kind: 'countryVisit', when: time });
   expect(stamps.find(({ kind }) => kind === 'capital')).toMatchObject({ country: 'IRL', continent: 'Europe' });
@@ -211,6 +214,59 @@ test('passport deduplicates country presence and separates awards, capitals and 
   const postcard = postcardCountries(stamps, time + 3000, time + 1000);
   expect(postcard).toEqual({ ids: ['country:JPN'], legacy: [] });
   expect((await loadRewardGeometry(postcard.ids, worldBounds, 2)).length).toBeGreaterThan(0);
+});
+
+test('keeps the original and latest passport dates and ignores impossible dates in a historical range', async () => {
+  await write(async (db) => {
+    await db.runAsync("INSERT INTO visited_places VALUES ('country','IRL','Ireland','Irlanda',?)", time);
+    await db.runAsync("INSERT INTO geography_visits VALUES ('country:IRL',?,?,1)", time - 100, time + 500);
+    await db.runAsync("INSERT INTO visited_places VALUES ('region','UNKNOWN','Recorded region','Región registrada',?)", 9e15);
+  }, 'simulation');
+  const stamps = await passportLedger('simulation');
+  expect(stamps.find(({ key }) => key === 'country:IRL')).toMatchObject({ when: time - 100, last: time + 500 });
+  expect(stampDates(stamps)).toEqual({ first: time - 100, last: time - 100 });
+  expect((await passportSummary('simulation')).counts).toMatchObject({ countryVisit: 1, regionVisit: 1 });
+  expect((await passportSummary('simulation', { from: 0, to: Infinity })).counts.regionVisit).toBe(0);
+  expect(await passportLedger('real')).toEqual([]);
+});
+
+test('uses the installed set for Catalonia and labels worldwide capital coverage as partial', async () => {
+  const { collectionPage } = require('../src/services/passportCollections') as typeof import('../src/services/passportCollections');
+  const catalan = await collectionPage('catalanPlaces', 'simulation', [], 0);
+  expect(catalan.coverage).toBe('catalog');
+  expect(catalan.total).toBeGreaterThan(3);
+  const capitals = await collectionPage('europeanCapitals', 'simulation', [], 0);
+  expect(capitals).toMatchObject({ coverage: 'partial', visited: 0 });
+  expect(capitals.total).toBeGreaterThan(10);
+  await seedVisits('IRL', ['poi:Q3054294'], time);
+  const historical = await collectionPage('historicalPlaces', 'simulation', [], 0);
+  expect(historical.coverage).toBe('open');
+  expect(historical.rows.length).toBeLessThanOrEqual(20);
+});
+
+test('validates goals at the SQLite boundary without modifying statistics or the real database', async () => {
+  const { listGoals, saveGoal, removeGoal } = require('../src/database/atlasRepository') as typeof import('../src/database/atlasRepository');
+  const original = 50_000.0001;
+  await saveGoal('simulation', { period: 'day', metric: 'area', target: original });
+  expect(await listGoals('simulation')).toEqual([{ period: 'day', metric: 'area', target: original }]);
+  expect(() => saveGoal('simulation', { period: 'week', metric: 'trips', target: 3.5 })).toThrow();
+  expect(() => saveGoal('simulation', { period: 'year' as never, metric: 'area', target: 1 })).toThrow();
+  expect(await listGoals('real')).toEqual([]);
+  await removeGoal('simulation', 'day');
+  expect(await listGoals('simulation')).toEqual([]);
+});
+
+test('batches newly earned IDs and retains the original award dates on re-evaluation', async () => {
+  const { saveEarnedAchievements } = require('../src/database/achievements') as typeof import('../src/database/achievements');
+  await write(async (db) => {
+    await db.runAsync('UPDATE statistics SET area=20000000,meters=25000 WHERE id=1');
+    await saveEarnedAchievements(db, time);
+    await saveEarnedAchievements(db, time + 1_000);
+    const earned = await db.getAllAsync<{ id: string; unlocked_at: number }>('SELECT id,unlocked_at FROM achievements');
+    expect(earned.find(({ id }) => id === 'fiveKmArea')?.unlocked_at).toBe(time);
+    expect(new Set(earned.map(({ id }) => id)).size).toBe(earned.length);
+    expect(earned.every(({ unlocked_at }) => unlocked_at === time)).toBe(true);
+  }, 'simulation');
 });
 
 test('period, expedition and return summary read the same separately verified new distance', async () => {

@@ -2,10 +2,12 @@
 import { markerCategories, type Bounds, type Coordinate, type ExplorationScope, type GoalPeriod, type MarkerCategory,
   type PersonalGoal, type RoutePoint, type SavedMarker } from '../types/exploration';
 import { wrapLongitude } from '../utils/geo';
+import { validGoal } from '../utils/goals';
 import { database, write } from './database';
+import type { SQLiteDatabase } from 'expo-sqlite';
 
-export async function getPeriodTotals(scope: ExplorationScope, from: string, to: string) {
-  const totals = await (await database(scope)).getFirstAsync<{ area: number; meters: number; days: number; durationMs: number; trips: number }>(`
+export async function getPeriodTotals(scope: ExplorationScope, from: string, to: string, connection?: SQLiteDatabase) {
+  const totals = await (connection ?? await database(scope)).getFirstAsync<{ area: number; meters: number; days: number; durationMs: number; trips: number }>(`
     SELECT COALESCE(SUM(area), 0) AS area, COALESCE(SUM(meters), 0) AS meters,
       COALESCE(SUM(observed), 0) AS days, COALESCE(SUM(duration_ms), 0) AS durationMs,
       (SELECT COUNT(*) FROM expedition_archive WHERE finished_day >= ? AND finished_day < ?) AS trips
@@ -14,8 +16,8 @@ export async function getPeriodTotals(scope: ExplorationScope, from: string, to:
   return totals;
 }
 
-export async function getDailyAreas(scope: ExplorationScope, from: string, to: string) {
-  return (await database(scope)).getAllAsync<{ day: string; area: number }>(`
+export async function getDailyAreas(scope: ExplorationScope, from: string, to: string, connection?: SQLiteDatabase) {
+  return (connection ?? await database(scope)).getAllAsync<{ day: string; area: number }>(`
     SELECT day, area FROM daily_exploration WHERE day >= ? AND day < ? ORDER BY day`, from, to);
 }
 
@@ -124,7 +126,7 @@ export async function listGoals(scope: ExplorationScope) {
 }
 
 export function saveGoal(scope: ExplorationScope, goal: PersonalGoal) {
-  if (!Number.isFinite(goal.target) || goal.target <= 0 || (goal.metric === 'trips' && !Number.isInteger(goal.target))) {
+  if (!validGoal(goal)) {
     throw new Error('Invalid personal goal.');
   }
   return write((db) => db.runAsync(`INSERT INTO personal_goals (period, metric, target) VALUES (?, ?, ?)

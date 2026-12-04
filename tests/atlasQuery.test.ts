@@ -1,6 +1,8 @@
 // Muntem el hook amb React per provar el cicle de vida dels reintents i els canvis de vista.
 import { act, createElement, type ReactNode } from 'react';
 import { useAtlasQuery } from '../src/services/useAtlasQuery';
+import { useProgressDate } from '../src/services/useProgressDate';
+import { dayKey } from '../src/utils/calendar';
 
 type Mount = (container: HTMLElement) => { render: (node: ReactNode) => void; unmount: () => void };
 const { JSDOM } = jest.requireActual<typeof import('jsdom')>('jsdom');
@@ -68,4 +70,30 @@ test('does not open a hidden query or publish the previous filter after a new re
     await act(async () => { older('Old filter'); });
     expect(container.textContent).toBe('Ireland settled');
   } finally { await act(async () => { root.unmount(); }); }
+});
+
+test('refreshes an open progress screen at local midnight and catches up on return', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date(2026, 11, 31, 23, 59, 58));
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  function Clock({ visible }: { visible: boolean }) {
+    return createElement('time', null, dayKey(useProgressDate(visible)));
+  }
+  try {
+    await act(async () => { root.render(createElement(Clock, { visible: true })); });
+    await act(async () => { jest.advanceTimersByTime(1_000); });
+    expect(container.textContent).toBe('2026-12-31');
+    await act(async () => { jest.advanceTimersByTime(1_000); });
+    expect(container.textContent).toBe('2027-01-01');
+    await act(async () => { root.render(createElement(Clock, { visible: false })); });
+    jest.setSystemTime(new Date(2027, 0, 3, 12));
+    expect(container.textContent).toBe('2027-01-01');
+    await act(async () => { root.render(createElement(Clock, { visible: true })); });
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(container.textContent).toBe('2027-01-03');
+  } finally {
+    await act(async () => { root.unmount(); });
+    jest.useRealTimers();
+  }
 });

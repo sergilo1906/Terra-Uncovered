@@ -21,14 +21,16 @@ export const progressQuery = `SELECT cells, area, meters, trips, longest,
   ) AS daily WHERE statistics.id = 1`;
 
 export async function saveEarnedAchievements(db: SQLiteDatabase, timestamp: number | null) {
-  const stats = await db.getFirstAsync<ProgressStats>(progressQuery);
-  if (!stats) throw new Error('Missing exploration statistics.');
   const rows = await db.getAllAsync<{ id: string }>('SELECT id FROM achievements');
   const earned = new Set(rows.map(({ id }) => id));
+  const pending = achievements.filter(({ id }) => !earned.has(id));
+  if (!pending.length) return;
+  const stats = await db.getFirstAsync<ProgressStats>(progressQuery);
+  if (!stats) throw new Error('Missing exploration statistics.');
   // Un identificador estable conserva la data original encara que canviï el text de la fita.
-  for (const badge of achievements) {
-    if (!earned.has(badge.id) && stats[badge.metric] >= badge.target) {
-      await db.runAsync('INSERT INTO achievements (id, unlocked_at) VALUES (?, ?)', badge.id, timestamp);
-    }
-  }
+  const awarded = pending.filter(({ metric, target }) => Number.isFinite(stats[metric]) && stats[metric] >= target);
+  if (!awarded.length) return;
+  const slots = awarded.map(() => '(?, ?)').join(',');
+  await db.runAsync(`INSERT INTO achievements (id, unlocked_at) VALUES ${slots} ON CONFLICT(id) DO NOTHING`,
+    ...awarded.flatMap(({ id }) => [id, timestamp]));
 }

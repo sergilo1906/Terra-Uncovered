@@ -68,16 +68,16 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 060 | 28 | Pantalla de lugares — filtros, distancias, categorías, estados y ficha | Filtros de visita y cobertura de catálogo probados con SQLite, validación parcial |
 | 061 | 28 | Buscador general — territorios, lugares, marcadores y resultados | Relevancia, nombres y cancelación probados, validación parcial |
 | 062 | 28 | Recomendaciones — cercanía, próximos territorios, región y utilidad | Radio, vigencia de ubicación y selección comprobados en pruebas, validación parcial |
-| 063 | 29 | Pasaporte — portada, identidad, estadísticas, fechas y estructura | Pendiente |
-| 064 | 29 | Sellos — obtención, diseño, categorías, ordenación, detalles e historial | Pendiente |
-| 065 | 29 | Colecciones — tipologías, elementos, progreso, navegación y coleccionismo | Pendiente |
-| 066 | 29 | Progreso — distribución, información, indicadores y accesos | Pendiente |
-| 067 | 29 | Estadísticas — superficies, distancias, actividad, gráficos y periodos | Pendiente |
-| 068 | 29 | XP — fórmulas, acumulación, equilibrio y esfuerzo | Pendiente |
-| 069 | 29 | Rangos — 10 rangos, requisitos, progresión, dificultad y máximo | Pendiente |
-| 070 | 29 | Logros — 52 logros, categorías, requisitos, obtención y persistencia | Pendiente |
-| 071 | 29 | Pantalla de logros — diseño, destacados, filtros, animaciones y claridad | Pendiente |
-| 072 | 29 | Objetivos personales — diarios, semanales, mensuales, edición y seguimiento | Pendiente |
+| 063 | 29 | Pasaporte — portada, identidad, estadísticas, fechas y estructura | Portada y fechas verificadas en pruebas, validación parcial |
+| 064 | 29 | Sellos — obtención, diseño, categorías, ordenación, detalles e historial | Identidad, fechas y filtros comprobados, validación parcial |
+| 065 | 29 | Colecciones — tipologías, elementos, progreso, navegación y coleccionismo | Conjuntos y cobertura comprobados con los catálogos reales, validación parcial |
+| 066 | 29 | Progreso — distribución, información, indicadores y accesos | Vista de progreso y calendario comprobados en Android, validación parcial |
+| 067 | 29 | Estadísticas — superficies, distancias, actividad, gráficos y periodos | Consultas medidas y periodos probados, validación parcial |
+| 068 | 29 | XP — fórmulas, acumulación, equilibrio y esfuerzo | Fórmula, valores inválidos y escala comprobados mediante pruebas y análisis |
+| 069 | 29 | Rangos — 10 rangos, requisitos, progresión, dificultad y máximo | Diez umbrales y continuación comprobados mediante pruebas |
+| 070 | 29 | Logros — 52 logros, categorías, requisitos, obtención y persistencia | Auditoría individual y persistencia comprobadas, validación parcial |
+| 071 | 29 | Pantalla de logros — diseño, destacados, filtros, animaciones y claridad | Vista instalada comprobada, pendientes pruebas hápticas y físicas |
+| 072 | 29 | Objetivos personales — diarios, semanales, mensuales, edición y seguimiento | Conversión, validación SQLite y periodos comprobados, validación parcial |
 | 073 | 30 | Motor de expediciones — creación, inicio, pausa, reanudación, finalización y recuperación | Pendiente |
 | 074 | 30 | Datos de expedición — distancias, duración, puntos, superficie y descubrimientos | Pendiente |
 | 075 | 30 | Resumen — recorrido, estadísticas, recompensas, hallazgos y acciones | Pendiente |
@@ -244,3 +244,20 @@ Fase 28, cambio remoto `7954be7`. Descubrir elige la posición reciente y separa
 [Informe de fase 28, capturas, rendimiento y resultados](FASE_28_DESCUBRIR_TERRITORIOS_Y_LUGARES.md)
 
 Fase 29, cambio remoto `ab4f998`. Los objetivos convierten las unidades de edición y el cálculo de experiencia descarta superficies no finitas.
+
+## Evidencia local de los diez bloques de fase 29
+
+| Bloque | Archivos y subapartados | Hallazgo, ajuste y evidencia | Límite |
+| --- | --- | --- | --- |
+| 063 | `PassportScreen`, `discoveryLedger`, `passport` | Portada desde datos confirmados y primeras fechas comprobadas contra SQLite. Hay capturas Android de un pasaporte vacío y con huellas. | Medición de desplazamiento de miles de filas en teléfonos. |
+| 064 | `discoveryLedger`, `PassportScreen`, `landmarkVisits` | Fechas conservadas al reconciliar identidades y fichas con tipos y evidencias separados. El resumen agregado coincide con el pasaporte en pruebas. | Retorno y lectura nativa con VoiceOver. |
+| 065 | `passportCollections`, `landmarks/catalog`, `PassportCollections` | Conjuntos de paquete, coberturas parciales y registros abiertos. Pruebas con el catálogo de Cataluña y capitales europeas. | Alcance de cada paquete y futura ampliación de catálogos. |
+| 066 | `StatsScreen`, `gamification` | Se mantienen los tres accesos secundarios de fase 27. La jerarquía prioriza la huella y dos distancias distintas. | Medición visual con teléfonos de varios tamaños. |
+| 067 | `progressReadSql`, `useProgressDate`, `chartPeriods`, `atlasRepository` | Se agregan sellos en SQLite, se evita leer un millón de celdas para conocer cobertura y se verifican los intervalos. Datos sintéticos medidos y gráficos del APK registrados. | Cambios de zona horaria en un viaje real y memoria de las vistas grandes. |
+| 068 | `services/achievements`, `StatsScreen` | Integrado y probado el valor defensivo remoto. Cero confirmado y superficie desconocida tienen presentación distinta. | Comparación de perfiles reales a largo plazo. |
+| 069 | `services/achievements`, `StatsScreen` | Diez umbrales y progreso dentro de cada tramo probados. Documentados los escenarios geométricos peatonales y de viaje. | La dificultad estimada requiere observación con una base de usuarios. |
+| 070 | `database/achievements`, `services/achievements`, `tests/gamification.test.ts` | Las 52 claves constan en la auditoría. La evaluación guarda cada premio una vez y omite la consulta de estadísticas cuando todos están obtenidos. | Relevancia de los hitos técnicos para usuarios nuevos. |
+| 071 | `AchievementsScreen`, `useReducedMotion` | Estados de obtención, progreso válido y destacados conectados a datos locales. Animación condicionada por entrada nueva, movimiento reducido y transporte. | Verificación física de háptica y de un lote de logros al retomar la app. |
+| 072 | `PersonalGoals`, `goals`, `format`, `atlasRepository` | Guardado base SI, separación por periodo, edición imperial y validación de SQLite. La conversión remota conserva las propuestas. | Prueba continua durante el cambio de día en teléfono. |
+
+[Informe, capturas y resultados](FASE_29_PASAPORTE_Y_GAMIFICACION.md) · [Auditoría de gamificación](SISTEMA_DE_GAMIFICACION.md)

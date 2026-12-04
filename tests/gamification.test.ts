@@ -2,10 +2,12 @@
 import { placesAt } from '../src/exploration/places';
 import { journeyGeometry } from '../src/maps/journeyGeometry';
 import { shareAtlasStyle } from '../src/maps/exportStyle';
-import { achievements, experienceForArea, explorationLevel } from '../src/services/achievements';
+import { achievementProgress, achievements, experienceForArea, explorationLevel, levels, validExperienceArea } from '../src/services/achievements';
 import { formatSquareKilometers, goalUnitScale } from '../src/utils/format';
 import { formatRoute } from '../src/services/routeFormats';
-import { periodRange, splitByDay } from '../src/utils/calendar';
+import { calendarIdentity, periodRange, splitByDay } from '../src/utils/calendar';
+import { chartAreas, chartPeriods, chartValue } from '../src/utils/chartPeriods';
+import { goalDraft, parseGoalTarget, validGoal } from '../src/utils/goals';
 
 test('recognizes Madrid, Spain and Germany from local polygons and leaves an ocean position unclassified', () => {
   expect(placesAt({ longitude: -3.685297, latitude: 40.401972 })).toEqual([
@@ -90,4 +92,49 @@ test('converts personal goal amounts without changing their stored SI units', ()
   expect(goalUnitScale('area', 'imperial')).toBeCloseTo(2589988.110336, 6);
   expect(goalUnitScale('trips', 'imperial')).toBe(1);
   expect(formatSquareKilometers(goalUnitScale('area', 'imperial'), 'en', 'imperial')).toBe('1 mi²');
+});
+
+test('keeps all historical rank boundaries and leaves experience increasing beyond the highest rank', () => {
+  expect([0, 999, 1000, 1999, 2000].map(experienceForArea)).toEqual([0, 0, 1, 1, 2]);
+  expect(validExperienceArea(0)).toBe(true);
+  expect(validExperienceArea(NaN)).toBe(false);
+  for (const [index, level] of levels.entries()) {
+    expect(explorationLevel(level.xp * 1_000)).toMatchObject({ number: index + 1, xp: level.xp });
+    if (index > 0) expect(explorationLevel(level.xp * 1_000 - 1).number).toBe(index);
+  }
+  expect(explorationLevel(2_100_000_000)).toMatchObject({ xp: 2_100_000, number: 10, remaining: 0 });
+  expect(explorationLevel(300_000)).toMatchObject({ number: 2, remaining: 200, progress: .5 });
+});
+
+test('separates invalid achievement metrics from a checked threshold', () => {
+  for (const value of [-1, NaN, Infinity]) expect(achievementProgress(value, 3)).toBeUndefined();
+  expect(achievementProgress(1, 0)).toBeUndefined();
+  expect(achievementProgress(0, 3)).toBe(0);
+  expect(achievementProgress(4, 3)).toBe(1);
+});
+
+test('accepts localized goal decimals and keeps the editor out of scientific notation', () => {
+  expect(parseGoalTarget(' 1,25 ', 'meters', 'imperial')).toBeCloseTo(2_011.68);
+  expect(parseGoalTarget('1.25', 'area', 'metric')).toBe(1_250_000);
+  expect(parseGoalTarget('0.0000000001', 'area', 'imperial')).toBeGreaterThan(0);
+  expect(parseGoalTarget('.5', 'meters', 'metric')).toBe(500);
+  for (const text of ['-2', '1e8', '1,2.3', '1 000', '0', 'Infinity', '99999999999999999']) {
+    expect(parseGoalTarget(text, 'meters', 'metric')).toBeUndefined();
+  }
+  expect(parseGoalTarget('1,5', 'trips', 'metric')).toBeUndefined();
+  expect(goalDraft(50_000, 'area', 'imperial', 'es')).toMatch(/^0,\d+$/);
+  expect(goalDraft(1e-20, 'area', 'imperial', 'en')).toMatch(/^0\.\d+$/);
+  expect(validGoal({ period: 'year' as never, metric: 'trips', target: 2 })).toBe(false);
+  expect(validGoal({ period: 'day', metric: 'unknown' as never, target: 2 })).toBe(false);
+});
+
+test('keeps half-open periods across the year and does not plot invalid measurements as zero', () => {
+  const before = +new Date(2026, 11, 31, 23, 59, 59);
+  const after = before + 1_000;
+  expect(calendarIdentity(before)).not.toBe(calendarIdentity(after));
+  expect(periodRange('year', before).end.getTime()).toBe(periodRange('year', after).start.getTime());
+  const { start, end } = periodRange('month', before);
+  const bins = chartPeriods('month', start, end);
+  const points = chartAreas(bins, [{ day: '2026-12-01', area: 13 }, { day: '2026-12-08', area: -1 }, { day: '2027-01-01', area: 900 }]);
+  expect(points.map(chartValue)).toEqual([13, undefined, 0, 0, 0]);
 });

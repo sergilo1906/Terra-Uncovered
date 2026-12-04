@@ -3,12 +3,13 @@ import { boundaryFor } from '../exploration/places';
 import type { Cell, ExplorationScope, VisitedPlace } from '../types/exploration';
 import { distanceMeters, EARTH_RADIUS_METERS, wrapLongitude } from '../utils/geo';
 import { database } from './database';
+import type { SQLiteDatabase } from 'expo-sqlite';
 
 export type PassportStamp = VisitedPlace & { first: number };
 type VisitDay = { tripId: number; day: string; first: number; last: number };
 
-export async function listPassport(scope: ExplorationScope) {
-  return (await database(scope)).getAllAsync<PassportStamp>(`SELECT kind, id, name_en AS nameEn,
+export async function listPassport(scope: ExplorationScope, connection?: SQLiteDatabase) {
+  return (connection ?? await database(scope)).getAllAsync<PassportStamp>(`SELECT kind, id, name_en AS nameEn,
     name_es AS nameEs, first_seen_at AS first FROM visited_places ORDER BY first_seen_at DESC, id`);
 }
 

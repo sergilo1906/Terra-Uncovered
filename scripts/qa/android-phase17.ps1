@@ -11,7 +11,9 @@ param(
     [switch]$ExpectRadioChecked,
     [switch]$NavigationEvidence,
     [switch]$DiscoveryEvidence,
-    [switch]$ReferenceDiscovery
+    [switch]$ReferenceDiscovery,
+    [switch]$ProgressEvidence,
+    [switch]$ReferenceProgress
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'android-ui.ps1') -AuditSerial $Serial -Standalone
@@ -162,6 +164,20 @@ function Set-DiscoveryPosition([double]$latitude, [double]$longitude) {
     $lat = $latitude.ToString([Globalization.CultureInfo]::InvariantCulture)
     $lon = $longitude.ToString([Globalization.CultureInfo]::InvariantCulture)
     Sql "UPDATE trips SET last_lat=$lat,last_lng=$lon,last_time=$now,last_accuracy=8 WHERE id=(SELECT id FROM trips ORDER BY last_time DESC LIMIT 1);"
+}
+
+function Progress-Sql([string]$statement) {
+    $result = $statement | & adb.exe -s $Serial shell "sqlite3 $db"
+    if ($LASTEXITCODE) { throw 'Ha fallat el canvi del fitxer sintètic de progrés.' }
+    $result
+}
+
+function Capture-Scrolled([string]$label, [string]$file) {
+    for ($i=0; $i -lt 6; $i++) {
+        if ((Get-AuditLabels) -match $label) { Capture $label $file; return }
+        Audit-Swipe 530 1880 530 890 310
+    }
+    throw "No s'ha trobat $label en desplaçar la pantalla."
 }
 
 try {
@@ -769,6 +785,152 @@ try {
     Set-Fixture '07-ireland.db'
     Check 'Unlocked country plate' { Visit 'territories?id=country%3AIRL' 'Unlocked through objectives' '30-pais-desbloqueado' }
     Check 'Unlocked region plate' { Visit 'territories?id=zone%3AIRL%3AMUNSTER' 'Unlocked through objectives' '31-region-desbloqueada' }
+    if ($ProgressEvidence) {
+        Check 'Progress opening measurements' {
+            Set-Fixture '05-cork-local.db'
+            $measurements = @()
+            foreach ($run in 1..3) {
+                foreach ($target in @(
+                    @{ route='passport'; label='First discovery|Collection'; name='passport' },
+                    @{ route='progress'; label='Ground explored'; name='progress' },
+                    @{ route='achievements'; label='Achievements'; name='achievements' }
+                )) {
+                    $watch = [Diagnostics.Stopwatch]::StartNew()
+                    Open-Route $target.route | Out-Null
+                    Wait-AuditLabel $target.label | Out-Null
+                    $watch.Stop()
+                    $measurements += [pscustomobject]@{ view=$target.name; run=$run; elapsedMs=$watch.ElapsedMilliseconds }
+                }
+            }
+            $measurements | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $Output 'apertura.json')
+        }
+        if (!$ReferenceProgress) {
+            Check 'Progress passport seals and collection coverage' {
+                Set-Fixture '07-ireland.db'
+                $snapshot = Counts
+                Visit 'passport' 'Passport' '40-pasaporte-con-sellos'
+                Tap '^Unlocks$' -Scroll
+                Capture-Scrolled 'Munster|Ireland' '41-sellos-desbloqueos'
+                Tap-DiscoveryResult '^Munster'
+                Capture 'National zone completed' '42-sello-regional'
+                Tap '^View record$' -Scroll
+                Capture 'Unlocked through objectives' '43-ficha-desde-sello'
+                Invoke-AuditAdb shell input keyevent 4
+                Wait-AuditLabel 'National zone completed' | Out-Null
+                Invoke-AuditAdb shell input keyevent 4
+                Capture 'Collections' '44-pasaporte-regreso'
+                Tap-DiscoveryResult '^Ireland'
+                Capture 'Unlocked through objectives' '66-sello-nacional'
+                Invoke-AuditAdb shell input keyevent 4
+                Tap '^Capitals and landmarks$' -Scroll
+                Tap-DiscoveryResult '^English Market'
+                Capture 'Landmark discovered' '67-sello-monumento'
+                Invoke-AuditAdb shell input keyevent 4
+                Tap '^Collections$' -Scroll
+                Tap '^European capitals' -Scroll
+                Capture 'Partial catalog coverage' '45-coleccion-parcial'
+                Assert-Audit ((Counts) -eq $snapshot) 'Consultar els segells i les col·leccions no concedeix progressos.'
+            }
+            Check 'Progress rank boundaries and calendar charts' {
+                Set-Fixture '00-world-unknown.db'
+                Visit 'progress' 'Ground explored' '46-progreso-vacio'
+                Capture-Scrolled 'Beginner' '47-rango-inicial'
+                Set-Fixture '05-cork-local.db'
+                $today = (Invoke-AuditAdb shell date +%F) -join ''
+                if ($today -notmatch '^\d{4}-\d{2}-\d{2}$') { throw 'No es pot llegir el dia local del dispositiu.' }
+                Progress-Sql "UPDATE daily_exploration SET day='$today' WHERE day=(SELECT MAX(day) FROM daily_exploration) AND NOT EXISTS(SELECT 1 FROM daily_exploration WHERE day='$today');"
+                Visit 'progress' 'Ground explored' '48-progreso-con-datos'
+                Tap '^Day$' -Scroll
+                Capture 'First visits and unlocks in this period' '49-dia'
+                Tap '^Month$' -Scroll
+                Capture 'First visits and unlocks in this period' '50-mes'
+                Tap '^Year$' -Scroll
+                Capture 'First visits and unlocks in this period' '51-ano'
+                Capture-Scrolled 'Explorer rank' '52-rango-intermedio'
+                Invoke-AuditAdb shell am force-stop --user $user $AuditPackage
+                Progress-Sql 'UPDATE statistics SET area=2100000000 WHERE id=1;'
+                Visit 'progress' 'Ground explored' '53-progreso-sintetico'
+                Capture-Scrolled 'Legendary explorer' '54-rango-maximo-sintetico'
+            }
+            Check 'Progress imperial goals preserve exact stored target' {
+                Set-Fixture '05-cork-local.db'
+                $snapshot = Counts
+                $today = (Invoke-AuditAdb shell date +%F) -join ''
+                if ($today -notmatch '^\d{4}-\d{2}-\d{2}$') { throw 'No es pot llegir el dia local del dispositiu.' }
+                Progress-Sql "UPDATE daily_exploration SET day='$today' WHERE day=(SELECT MAX(day) FROM daily_exploration) AND NOT EXISTS(SELECT 1 FROM daily_exploration WHERE day='$today');"
+                Progress-Sql "INSERT OR REPLACE INTO preferences VALUES('units','imperial'); INSERT OR REPLACE INTO personal_goals VALUES('day','area',50000.000123);"
+                $expected = Progress-Sql "SELECT printf('%!.17g',target) FROM personal_goals WHERE period='day';"
+                Visit 'progress' 'Ground explored' '55-progreso-imperial'
+                Tap '^Personal goals$' -Scroll
+                Capture-Scrolled '^Goal reached' '62-meta-cumplida'
+                Tap '^Edit goal$' -Scroll
+                Capture 'New territory \(mi' '56-edicion-imperial'
+                Tap '^Save$' -Scroll
+                Wait-AuditLabel 'Edit goal' | Out-Null
+                Assert-Audit ((Progress-Sql "SELECT printf('%!.17g',target) FROM personal_goals WHERE period='day';") -eq $expected) 'Obrir i desar el formulari conserva exactament l’objectiu.'
+                Tap '^Edit goal$' -Scroll
+                $field = (Get-AuditUi).SelectSingleNode('//*[@class="android.widget.EditText"]')
+                Invoke-AuditNode $field
+                Invoke-AuditAdb shell input keyevent 123
+                for ($i=0; $i -lt $field.GetAttribute('text').Length; $i++) { Invoke-AuditAdb shell input keyevent 67 }
+                Invoke-AuditAdb shell input text '0,025'
+                Invoke-AuditAdb shell input keyevent 4
+                Tap '^Save$' -Scroll
+                Wait-AuditLabel 'Edit goal' | Out-Null
+                Assert-Audit ((Progress-Sql "SELECT round(target,3) FROM personal_goals WHERE period='day';") -eq '64749.703') 'Una meta decimal imperial es desa en metres quadrats.'
+                Tap '^Edit goal$' -Scroll
+                Tap '^Remove goal$' -Scroll
+                Start-Sleep -Milliseconds 400
+                Assert-Audit ((Progress-Sql 'SELECT count(*) FROM personal_goals;') -eq '0') 'Podem eliminar una meta sense perdre descobriments.'
+                Tap 'New territory.*mi' -Scroll
+                Start-Sleep -Milliseconds 400
+                Assert-Audit ((Progress-Sql "SELECT target FROM personal_goals WHERE period='day';") -eq '50000.0') 'El suggeriment imperial manté el llindar de 50.000 m².'
+                Assert-Audit ((Counts) -eq $snapshot) 'Els objectius no alteren els registres geogràfics.'
+            }
+            Check 'Progress expanded text and motion preference' {
+                Set-Fixture '05-cork-local.db'
+                Progress-Sql "INSERT OR REPLACE INTO preferences VALUES('limitMotion','true');"
+                $changedFont = $true
+                try {
+                    Invoke-AuditAdb shell settings --user $user put system font_scale 2.0
+                    Start-Sleep -Seconds 2
+                    Visit 'progress' 'Ground explored' '63-progreso-texto-ampliado'
+                    Visit 'achievements' 'Achievements' '64-logros-texto-ampliado'
+                    Tap '^To earn$' -Scroll
+                    Capture 'To earn' '65-logros-filtro-ampliado'
+                } finally {
+                    if ($font -eq 'null') { Invoke-AuditAdb shell settings --user $user delete system font_scale | Out-Null }
+                    else { Invoke-AuditAdb shell settings --user $user put system font_scale $font | Out-Null }
+                    $changedFont = $false
+                }
+            }
+            Check 'Progress offline badges and passport' {
+                Set-Fixture '05-cork-local.db'
+                $snapshot = Counts
+                $changedNetwork = $true
+                Invoke-AuditAdb shell cmd connectivity airplane-mode enable | Out-Null
+                Invoke-AuditAdb shell svc wifi disable
+                Invoke-AuditAdb shell svc data disable
+                try {
+                    Visit 'achievements' 'Achievements' '57-logros-sin-conexion'
+                    Tap '^Unlocked$' -Scroll
+                    Capture 'Unlocked' '58-logros-obtenidos'
+                    Tap '^To earn$' -Scroll
+                    Capture 'To earn' '59-logros-pendientes'
+                    Visit 'passport' 'First discovery' '60-pasaporte-sin-conexion'
+                    Tap '^Collections$' -Scroll
+                    Tap '^Places in Catalonia' -Scroll
+                    Capture 'Catalog collection' '61-coleccion-local-sin-conexion'
+                    Assert-Audit ((Counts) -eq $snapshot) 'Les pantalles de progrés sense xarxa no canvien les dades.'
+                } finally {
+                    if ($airplane -ne '1') { Invoke-AuditAdb shell cmd connectivity airplane-mode disable | Out-Null }
+                    Invoke-AuditAdb shell svc wifi $(if ($wifi -eq '1') { 'enable' } else { 'disable' })
+                    Invoke-AuditAdb shell svc data $(if ($data -eq '1') { 'enable' } else { 'disable' })
+                    $changedNetwork = $false
+                }
+            }
+        }
+    }
     if ($DiscoveryEvidence) {
         Check 'Discovery empty and existing progress' {
             Set-Fixture '00-world-unknown.db'

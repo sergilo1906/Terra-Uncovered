@@ -6,17 +6,20 @@ import { AtlasChoices } from '../components/AtlasFields';
 import { AtlasStamp, EntryRow, Ledger, ReadState, SectionHeading, type StampTone } from '../components/Editorial';
 import { foundation, palette, radius, serif, space, typography } from '../components/theme';
 import { Action, EmptyState, FieldMark, Page, Panel } from '../components/ui';
-import { countStamps, passportLedger, type DiscoveryStamp, type StampKind } from '../database/discoveryLedger';
+import { countStamps, knownStampDate, passportLedger, stampDates, type DiscoveryStamp, type StampKind } from '../database/discoveryLedger';
 import { getPlaceCoverage, listPlaceVisits } from '../database/passport';
 import { experience } from '../i18n/experience';
 import { fieldTrips } from '../i18n/passport';
+import { gamification } from '../i18n/gamification';
+import { unlockWords } from '../i18n/unlocks';
 import { useLandmarkRevision } from '../landmarks/useLandmarkRevision';
 import { continentName } from '../services/discoverAtlas';
 import { useAtlasSession } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import { useUnlockRevision } from '../unlock/useUnlockRevision';
 import { formatArea, formatDate, formatNumber } from '../utils/format';
-import { PassportCollections, type Collection } from './PassportCollections';
+import type { Collection } from '../services/passportCollections';
+import { PassportCollections } from './PassportCollections';
 
 type StampLabel = 'entered' | 'regionVisit' | 'cityVisit' | 'unlocked' | 'zoneWon' | 'regionWon' | 'capitalVisited' | 'landmarkVisited';
 const stampLayout: Record<StampKind, { tone: StampTone; label: StampLabel }> = {
@@ -31,6 +34,7 @@ const stampLayout: Record<StampKind, { tone: StampTone; label: StampLabel }> = {
 };
 
 type Sort = 'date' | 'continent' | 'country' | 'kind';
+type StampFilter = 'all' | 'presence' | 'awards' | 'places';
 const orders: Sort[] = ['date', 'continent', 'country', 'kind'];
 const empty: DiscoveryStamp[] = [];
 
@@ -38,15 +42,20 @@ export function PassportScreen() {
   const router = useRouter();
   const { lang, t, scope, fogEpoch, appActive } = useAtlasSession();
   const words = experience[lang];
+  const copy = gamification[lang];
   const [tab, setTab] = useState<'stamps' | 'collections'>('stamps');
   const [sort, setSort] = useState<Sort>('date');
-  const [selected, select] = useState<DiscoveryStamp>();
+  const [filter, setFilter] = useState<StampFilter>('all');
+  const [selection, select] = useState<{ key: string; scope: string }>();
   const [collection, selectCollection] = useState<Collection>();
   const unlockRevision = useUnlockRevision(scope, true);
   const landmarkRevision = useLandmarkRevision();
   const load = useCallback(() => passportLedger(scope), [scope]);
   const focused = useIsFocused();
   const query = useAtlasQuery(`${scope}:${fogEpoch}`, load, `${unlockRevision}:${landmarkRevision}`, focused && appActive);
+  const stamps = query.data ?? empty;
+  const recordScope = `${scope}:${fogEpoch}`;
+  const selected = selection?.scope === recordScope ? stamps.find(({ key }) => key === selection.key) : undefined;
   useFocusEffect(useCallback(() => {
     if (!selected && !collection) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -57,10 +66,8 @@ export function PassportScreen() {
     return () => back.remove();
   }, [collection, selected]));
 
-  const stamps = query.data ?? empty;
-  const date = (time: number) => new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(time);
-  const { first, last } = useMemo(() => stamps.reduce(({ first, last }, stamp) =>
-    ({ first: Math.min(first, stamp.when), last: Math.max(last, stamp.when) }), { first: Infinity, last: -Infinity }), [stamps]);
+  const dates = useMemo(() => new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }), [lang]);
+  const { first, last } = useMemo(() => stampDates(stamps), [stamps]);
   const counts = useMemo(() => countStamps(stamps), [stamps]);
   const rows = useMemo(() => {
     function value(stamp: DiscoveryStamp) {
@@ -69,45 +76,48 @@ export function PassportScreen() {
       if (sort === 'country') return (lang === 'es' ? stamp.countryEs : stamp.countryEn) ?? '–';
       return '';
     }
-    return [...stamps].sort((a, b) => value(a).localeCompare(value(b), lang) || b.when - a.when || a.key.localeCompare(b.key));
-  }, [stamps, sort, words, lang]);
+    return stamps.filter(({ kind }) => filter === 'all' || (filter === 'presence' ? kind.endsWith('Visit')
+      : filter === 'awards' ? kind.endsWith('Award') : kind === 'capital' || kind === 'landmark'))
+      .sort((a, b) => value(a).localeCompare(value(b), lang) || (knownStampDate(b.when) ? b.when : -1) -
+        (knownStampDate(a.when) ? a.when : -1) || a.key.localeCompare(b.key));
+  }, [stamps, sort, words, lang, filter]);
 
-  function open(stamp: DiscoveryStamp) {
-    if (stamp.legacy) select(stamp);
-    else if (stamp.territory) router.push({ pathname: '/territories', params: { id: stamp.territory } });
-    else if (stamp.place) router.push({ pathname: '/places', params: { placeId: stamp.place, country: stamp.country } });
-  }
-
-  if (selected?.legacy) return <Page title={selected[lang]} profile={false} back={() => select(undefined)}>
-    <StampDetails stamp={selected} />
+  if (selected) return <Page title={selected[lang]} profile={false} back={() => select(undefined)}>
+    <StampDetails key={selected.key} stamp={selected} />
   </Page>;
   if (collection) return <Page title={words[collection]} profile={false} back={() => selectCollection(undefined)}>
-    <PassportCollections stamps={stamps} kind={collection} select={selectCollection} />
+    <PassportCollections key={collection} stamps={stamps} kind={collection} select={selectCollection} />
   </Page>;
 
   const header = <>
     <View style={styles.cover}>
       <FieldMark size={45} />
-      <Text style={styles.coverTitle}>{words.passport}</Text>
-      {Number.isFinite(first) && <Text style={typography.bodyLight}>{words.fromYear} {new Date(first).getFullYear()}</Text>}
+      <Text accessibilityRole="header" style={styles.coverTitle}>{words.passport}</Text>
       <View style={styles.coverRule} />
-      <Ledger dark items={[
+      {!!query.data?.length && <Ledger dark items={[
         { label: words.countries, value: formatNumber(counts.countryVisit, lang) },
         { label: words.countriesWon, value: formatNumber(counts.countryAward, lang) },
         { label: words.zones, value: formatNumber(counts.zoneAward, lang) },
         { label: words.capitalVisited, value: formatNumber(counts.capital, lang) },
         { label: words.landmarkVisited, value: formatNumber(counts.landmark, lang) },
         { label: words.regions, value: formatNumber(counts.regionAward, lang) },
-      ]} />
-      {Number.isFinite(first) && <Text style={typography.metadata}>{words.discoveredAt} · {date(first)}</Text>}
-      {Number.isFinite(last) && <Text style={typography.metadata}>{words.lastFound} · {date(last)}</Text>}
+        { label: copy.regionPresence, value: formatNumber(counts.regionVisit, lang) },
+        { label: copy.cityPresence, value: formatNumber(counts.cityVisit, lang) },
+      ]} />}
+      {first !== undefined && <Text style={typography.metadata}>{words.discoveredAt} · {dates.format(first)}</Text>}
+      {last !== undefined && first !== undefined && dates.format(last) !== dates.format(first) &&
+        <Text style={typography.metadata}>{words.lastFound} · {dates.format(last)}</Text>}
     </View>
     <Text style={typography.bodyLight}>{words.mapUnits}</Text>
     <AtlasChoices label={words.passport} selected={tab} onChange={setTab}
       options={[{ value: 'stamps', label: words.stamps }, { value: 'collections', label: words.collections }]} />
     {tab === 'collections' && <PassportCollections stamps={stamps} select={selectCollection} />}
-    {tab === 'stamps' && rows.length > 0 && <>
+    {tab === 'stamps' && stamps.length > 0 && <>
       <SectionHeading title={words.stampHistory} />
+      <AtlasChoices label={copy.stampType} selected={filter} onChange={setFilter} options={[
+        { value: 'all', label: copy.allStamps }, { value: 'presence', label: copy.territoryStamps },
+        { value: 'awards', label: copy.rewardStamps }, { value: 'places', label: copy.placeStamps },
+      ]} />
       <AtlasChoices label={words.sort} selected={sort} onChange={setSort}
         options={orders.map((value) => ({ value, label: words[value] }))} />
     </>}
@@ -115,15 +125,17 @@ export function PassportScreen() {
   return <Page scroll={false}>
     <FlatList data={tab === 'stamps' ? rows : empty} keyExtractor={(stamp) => stamp.key} keyboardShouldPersistTaps="handled"
       contentContainerStyle={[foundation.column, foundation.pageContent]} ListHeaderComponent={<View style={styles.sections}>{header}</View>}
-      ListEmptyComponent={tab === 'collections' ? undefined : query.data ? <EmptyState icon="globe" title={words.passportEmpty}
-        message={words.passportEmptyBody} action={{ label: words.openMap, onPress: () => router.navigate('/explore') }} /> :
+      ListEmptyComponent={tab === 'collections' ? undefined : query.data ? stamps.length ? <EmptyState message={copy.stampsEmpty} />
+        : <EmptyState icon="globe" title={words.passportEmpty} message={words.passportEmptyBody}
+          action={{ label: words.openMap, onPress: () => router.navigate('/explore') }} /> :
         <ReadState loading={t.loadingRecords} failed={query.failed ? t.databaseError : undefined} retry={{ label: t.retry, onPress: query.refresh }} />}
       renderItem={({ item }) => {
         const { tone, label } = stampLayout[item.kind];
         const place = item.kind === 'countryVisit' || item.kind === 'countryAward' ? undefined : lang === 'en' ? item.countryEn : item.countryEs;
-        const detail = [words[label], place, sort === 'continent' ? continentName(item.continent, lang) : '', date(item.when)].filter(Boolean).join(' · ');
+        const detail = [words[label], place, sort === 'continent' ? continentName(item.continent, lang) : '',
+          knownStampDate(item.when) ? dates.format(item.when) : copy.dateUnknown].filter(Boolean).join(' · ');
         return <View style={styles.stampPage}><EntryRow title={item[lang]} detail={detail}
-          icon={<AtlasStamp tone={tone} />} onPress={() => open(item)} /></View>;
+          icon={<AtlasStamp tone={tone} />} onPress={() => select({ key: item.key, scope: recordScope })} /></View>;
       }} />
   </Page>;
 }
@@ -133,30 +145,39 @@ function StampDetails({ stamp }: { stamp: DiscoveryStamp }) {
   const router = useRouter();
   const tripLabels = fieldTrips[lang];
   const words = experience[lang];
+  const copy = gamification[lang];
   const [limit, setLimit] = useState(24);
-  const entry = stamp.legacy!;
-  const loadVisits = useCallback(() => listPlaceVisits(scope, entry, limit), [scope, entry, limit]);
-  const visits = useAtlasQuery(stamp.key, loadVisits);
-  const loadArea = useCallback((current: () => boolean) => getPlaceCoverage(scope, entry, current).then((value) => value ?? null), [scope, entry]);
-  const area = useAtlasQuery(stamp.key, loadArea);
+  const [measure, setMeasure] = useState(false);
+  const entry = stamp.legacy;
+  const loadVisits = useCallback(() => entry ? listPlaceVisits(scope, entry, limit) : Promise.resolve([]), [scope, entry, limit]);
+  const visits = useAtlasQuery(stamp.key, loadVisits, undefined, !!entry);
+  const loadArea = useCallback(async (current: () => boolean) => entry ? await getPlaceCoverage(scope, entry, current) ?? null : null, [scope, entry]);
+  const area = useAtlasQuery(stamp.key, loadArea, undefined, measure && !!entry);
   const coverage = area.data;
   const percent = coverage?.percent;
   const estimate = percent === undefined ? '' : percent > 0 && percent < .01
     ? `< ${formatNumber(.01, lang, 2)} %` : `≈ ${formatNumber(percent, lang, 2)} %`;
   return <>
     <Panel>
-      <AtlasStamp tone="presence" size={58} />
+      <AtlasStamp tone={stampLayout[stamp.kind].tone} size={58} />
+      <Text style={typography.label}>{words[stampLayout[stamp.kind].label]}</Text>
+      {!!stamp.award && <Text style={typography.body}>{unlockWords[lang][stamp.award.method]}</Text>}
       <Text style={typography.eyebrow}>{words.discoveredAt}</Text>
-      <Text style={typography.subheading}>{formatDate(stamp.when, lang)}</Text>
-      <Text style={typography.eyebrow}>{words.physical}</Text>
-      {coverage ? <Text style={typography.subheading}>{[formatArea(coverage.area, lang, units), estimate].filter(Boolean).join(' · ')}</Text>
+      <Text style={typography.subheading}>{knownStampDate(stamp.when) ? formatDate(stamp.when, lang) : copy.dateUnknown}</Text>
+      {knownStampDate(stamp.last) && stamp.last !== stamp.when &&
+        <Text style={typography.body}>{words.lastFound} · {formatDate(stamp.last, lang)}</Text>}
+      {entry && !measure && <Action label={words.physical} compact secondary onPress={() => setMeasure(true)} />}
+      {entry && measure && (coverage ? <Text style={typography.subheading}>{[formatArea(coverage.area, lang, units), estimate].filter(Boolean).join(' · ')}</Text>
         : coverage === null ? <Text style={typography.small}>{words.measuredMissing}</Text>
           : <ReadState dark={false} loading={t.loadingRecords} failed={area.failed ? words.measuredMissing : undefined}
-            retry={{ label: t.retry, onPress: area.refresh }} />}
+            retry={{ label: t.retry, onPress: area.refresh }} />)}
       {coverage && <Text style={typography.small}>{tripLabels.coverageNote}</Text>}
-      {!!stamp.territory && <Action compact secondary icon="globe" label={words.territories}
+      {!!stamp.territory && <Action compact secondary icon="globe" label={copy.record}
         onPress={() => router.push({ pathname: '/territories', params: { id: stamp.territory } })} />}
+      {!!stamp.place && <Action compact secondary icon="pin" label={copy.record}
+        onPress={() => router.push({ pathname: '/places', params: { placeId: stamp.place, country: stamp.country } })} />}
     </Panel>
+    {!!entry && <>
     <SectionHeading title={words.visitArchive} />
     <Panel>
       {visits.data?.map((row) => <EntryRow key={`${row.tripId}:${row.day}`} title={formatDate(row.first, lang)}
@@ -166,6 +187,7 @@ function StampDetails({ stamp }: { stamp: DiscoveryStamp }) {
       {!visits.data && <ReadState dark={false} loading={t.loadingRecords} failed={visits.failed ? t.databaseError : undefined}
         retry={{ label: t.retry, onPress: visits.refresh }} />}
     </Panel>
+    </>}
   </>;
 }
 

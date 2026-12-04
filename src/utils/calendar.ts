@@ -18,6 +18,11 @@ export function dayKey(time: number | Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+export function calendarIdentity(time: number) {
+  // El nom de zona també diferencia calendaris amb el mateix desplaçament en aquest instant.
+  return `${dayKey(time)}:${new Date(time).getTimezoneOffset()}:${new Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''}`;
+}
+
 export function periodRange(period: Period, now: number, offset = 0) {
   const day = midnight(new Date(now));
   let start: Date;

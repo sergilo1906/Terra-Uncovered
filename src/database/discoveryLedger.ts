@@ -5,10 +5,13 @@ import { nationalCapitals } from '../landmarks/catalog';
 import type { ExplorationScope, Trip } from '../types/exploration';
 import { dayKey } from '../utils/calendar';
 import { getPeriodTotals } from './atlasRepository';
-import { database } from './database';
+import { database, withFreshDatabase } from './database';
+import { readSnapshot } from './transaction';
+import { passportSummaryQuery } from './progressReadSql';
 import { type LandmarkVisit } from './landmarkVisits';
 import { listPassport, type PassportStamp } from './passport';
 import type { Award } from './unlocks';
+import type { SQLiteDatabase } from 'expo-sqlite';
 
 export type StampKind = 'countryVisit' | 'regionVisit' | 'cityVisit' | 'countryAward' | 'zoneAward' | 'regionAward' | 'capital' | 'landmark';
 export type DiscoveryStamp = {
@@ -17,6 +20,7 @@ export type DiscoveryStamp = {
   en: string;
   es: string;
   when: number;
+  last?: number;
   country?: string;
   countryEn?: string;
   countryEs?: string;
@@ -24,8 +28,9 @@ export type DiscoveryStamp = {
   territory?: string;
   place?: string;
   legacy?: PassportStamp;
+  award?: Pick<Award, 'method' | 'rules_version'>;
 };
-type CountryFact = { territory_id: string; first_seen_at: number };
+type CountryFact = { territory_id: string; first_seen_at: number; last_seen_at: number };
 type Period = { from: number; to: number };
 const timeline = 'timestamp>=? AND timestamp<?';
 
@@ -38,12 +43,12 @@ function capitalKeys() {
 }
 
 export async function passportLedger(scope: ExplorationScope) {
-  const db = await database(scope);
-  const [legacy, visited, awards, places, countries, capitals] = await Promise.all([
-    listPassport(scope), db.getAllAsync<CountryFact>("SELECT territory_id,first_seen_at FROM geography_visits WHERE territory_id LIKE 'country:%'"),
+  const [countries, capitals] = await Promise.all([worldCountries(), capitalKeys()]);
+  const [legacy, visited, awards, places] = await withFreshDatabase((connection) => readSnapshot(connection, (db) => Promise.all([
+    listPassport(scope, db), db.getAllAsync<CountryFact>("SELECT territory_id,first_seen_at,last_seen_at FROM geography_visits WHERE territory_id LIKE 'country:%'"),
     db.getAllAsync<Award>('SELECT * FROM unlock_awards ORDER BY unlocked_at DESC,territory'),
-    db.getAllAsync<LandmarkVisit>('SELECT * FROM poi_visits ORDER BY first_at DESC,place'), worldCountries(), capitalKeys(),
-  ]);
+    db.getAllAsync<LandmarkVisit>('SELECT * FROM poi_visits ORDER BY first_at DESC,place'),
+  ])), scope);
   const codes = new Map(countries.map((country) => [country.country, country]));
   const legacyCodes = new Map(countries.filter((country) => country.detail.legacyId)
     .map((country) => [country.detail.legacyId, country]));
@@ -56,18 +61,19 @@ export async function passportLedger(scope: ExplorationScope) {
       country: nation?.country, continent: nation?.detail.continent, territory: kind === 'countryVisit' ? nation?.id : undefined, legacy: stamp });
   }
   for (const visit of visited) {
-    const nation = codes.get(visit.territory_id.split(':')[1]);
-    if (!nation) continue;
-    const previous = stamps.get(nation.id);
-    stamps.set(nation.id, { key: nation.id, kind: 'countryVisit', en: nation.en, es: nation.es,
-      when: Math.min(visit.first_seen_at, previous?.when ?? Infinity), country: nation.country,
-      territory: nation.id, continent: nation.detail.continent, legacy: previous?.legacy });
+    const key = currentCatalogId(visit.territory_id, geographyManifest.equivalences);
+    const code = key.split(':')[1];
+    const nation = codes.get(code);
+    const previous = stamps.get(key);
+    stamps.set(key, { key, kind: 'countryVisit', en: nation?.en ?? previous?.en ?? code, es: nation?.es ?? previous?.es ?? code,
+      when: earliestStampDate(visit.first_seen_at, previous?.when), last: Math.max(visit.last_seen_at, previous?.last ?? 0), country: code,
+      territory: key, continent: nation?.detail.continent, legacy: previous?.legacy });
   }
   const ownAwards = new Map<string, Award>();
   for (const award of awards) {
     const id = currentCatalogId(award.territory, geographyManifest.equivalences);
     const old = ownAwards.get(id);
-    if (!old || award.unlocked_at < old.unlocked_at) ownAwards.set(id, award);
+    if (!old || (knownStampDate(award.unlocked_at) && (!knownStampDate(old.unlocked_at) || award.unlocked_at < old.unlocked_at))) ownAwards.set(id, award);
   }
   for (const [id, award] of ownAwards) {
     const code = id.split(':')[1];
@@ -75,20 +81,22 @@ export async function passportLedger(scope: ExplorationScope) {
     stamps.set(key, {
       key, kind: award.kind === 'country' ? 'countryAward' : award.kind === 'zone' ? 'zoneAward' : 'regionAward',
       en: award.name_en, es: award.name_es, when: award.unlocked_at, territory: id, country: code, continent: codes.get(code)?.detail.continent,
+      award: { method: award.method, rules_version: award.rules_version },
     });
   }
   for (const visit of places) {
-    const capital = capitals.get(visit.place);
+    const id = currentCatalogId(visit.place, landmarkManifest.equivalences);
+    const capital = capitals.get(id) ?? capitals.get(visit.place);
     // Una ciutat de referència no és una capital nacional ni un monument acreditat.
     if (!capital && visit.category === 'city') continue;
     const territories = JSON.parse(visit.territories) as string[];
     const code = capital?.country ?? territories.find((id) => id.startsWith('country:'))?.split(':')[1];
-    const id = capital?.id ?? visit.place;
     const key = `place:${id}`;
     const old = stamps.get(key);
-    if (old && old.when <= visit.first_at) continue;
-    stamps.set(key, { key, kind: capital ? 'capital' : 'landmark', en: visit.name_en, es: visit.name_es,
-      when: visit.first_at, place: id, country: code, continent: code ? codes.get(code)?.detail.continent : undefined });
+    const names = old && knownStampDate(old.when) && old.when <= visit.first_at ? old : { en: visit.name_en, es: visit.name_es };
+    stamps.set(key, { key, kind: capital ? 'capital' : 'landmark', en: names.en, es: names.es,
+      when: earliestStampDate(visit.first_at, old?.when), last: Math.max(visit.last_at, old?.last ?? 0),
+      place: id, country: code ?? old?.country, continent: code ? codes.get(code)?.detail.continent : old?.continent });
   }
   return [...stamps.values()].map((stamp) => {
     const country = stamp.country ? codes.get(stamp.country) : undefined;
@@ -96,34 +104,78 @@ export async function passportLedger(scope: ExplorationScope) {
   });
 }
 
+function emptyCounts(): Record<StampKind, number> {
+  return { countryVisit: 0, regionVisit: 0, cityVisit: 0, countryAward: 0, zoneAward: 0, regionAward: 0, capital: 0, landmark: 0 };
+}
+
+export function knownStampDate(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 8.64e15;
+}
+
+export function stampDates(stamps: Pick<DiscoveryStamp, 'when'>[]) {
+  let first: number | undefined, last: number | undefined;
+  for (const { when } of stamps) {
+    if (!knownStampDate(when)) continue;
+    first = first === undefined ? when : Math.min(first, when);
+    last = last === undefined ? when : Math.max(last, when);
+  }
+  return { first, last };
+}
+
+function earliestStampDate(current: number, previous?: number) {
+  return !knownStampDate(previous) ? current : knownStampDate(current) ? Math.min(current, previous) : previous;
+}
+
+export function stampInPeriod(when: number, period?: Period) {
+  return !period || knownStampDate(when) && when >= period.from && when < period.to;
+}
+
 export function countStamps(stamps: DiscoveryStamp[], period?: Period) {
-  const counts = { countryVisit: 0, regionVisit: 0, cityVisit: 0, countryAward: 0, zoneAward: 0, regionAward: 0, capital: 0, landmark: 0 };
-  for (const stamp of stamps) if (!period || stamp.when >= period.from && stamp.when < period.to) counts[stamp.kind]++;
+  const counts = emptyCounts();
+  for (const stamp of stamps) if (stampInPeriod(stamp.when, period)) counts[stamp.kind]++;
   return counts;
+}
+
+export async function passportSummary(scope: ExplorationScope, period?: Period) {
+  const [countries, capitals] = await Promise.all([worldCountries(), capitalKeys()]);
+  const aliases = (source: typeof geographyManifest.equivalences) =>
+    Object.fromEntries(Object.keys(source).map((id) => [id, currentCatalogId(id, source)]));
+  const legacy = Object.fromEntries(countries.filter(({ detail }) => detail.legacyId).map((entry) => [entry.detail.legacyId, entry.id]));
+  // SQLite agrupa les primeres dates abans de filtrar. El mòbil només rep recomptes i claus dels contorns sol·licitables.
+  const rows = await (await database(scope)).getAllAsync<{ kind: StampKind; total: number; ids: string | null }>(passportSummaryQuery(!!period),
+  JSON.stringify(legacy), JSON.stringify(aliases(geographyManifest.equivalences)), JSON.stringify(aliases(landmarkManifest.equivalences)),
+  JSON.stringify([...capitals.keys()]), ...(period ? [period.from, period.to] : []));
+  const counts = emptyCounts();
+  const awarded: string[] = [];
+  for (const row of rows) {
+    counts[row.kind] = row.total;
+    if (row.ids) awarded.push(...JSON.parse(row.ids) as string[]);
+  }
+  return { counts, awarded: awarded.sort() };
 }
 
 export function postcardCountries(stamps: DiscoveryStamp[], before?: number, since?: number) {
   // Les postals només reben identificadors de països i territoris sencers, mai punts de la ruta.
   const countries = stamps.filter(({ kind, when }) => (kind === 'countryVisit' || kind === 'countryAward') &&
-    (before === undefined || when < before) && (since === undefined || when >= since));
+    (before === undefined || knownStampDate(when) && when < before) && (since === undefined || knownStampDate(when) && when >= since));
   return {
     ids: [...new Set(countries.flatMap(({ territory }) => territory ? [territory] : []))],
     legacy: countries.flatMap(({ territory, legacy }) => !territory && legacy?.kind === 'country' ? [legacy] : []),
   };
 }
 
-export async function progressInPeriod(scope: ExplorationScope, from: Date, to: Date) {
-  const db = await database(scope);
+export async function progressInPeriod(scope: ExplorationScope, from: Date, to: Date, connection?: SQLiteDatabase) {
+  const db = connection ?? await database(scope);
   const initial = from.getTime(), final = to.getTime();
   const [totals, distance] = await Promise.all([
-    getPeriodTotals(scope, dayKey(from.getTime()), dayKey(to.getTime())),
+    getPeriodTotals(scope, dayKey(from.getTime()), dayKey(to.getTime()), db),
     db.getFirstAsync<{ meters: number }>(`SELECT COALESCE(SUM(mm),0)/1000.0 AS meters FROM unlock_lines WHERE ${timeline}`, initial, final),
   ]);
   return { ...totals, newMeters: distance?.meters ?? 0 };
 }
 
-export async function allNewMeters(scope: ExplorationScope) {
-  const distance = await (await database(scope)).getFirstAsync<{ meters: number }>('SELECT millimeters/1000.0 AS meters FROM unlock_distance WHERE id=1');
+export async function allNewMeters(scope: ExplorationScope, connection?: SQLiteDatabase) {
+  const distance = await (connection ?? await database(scope)).getFirstAsync<{ meters: number }>('SELECT millimeters/1000.0 AS meters FROM unlock_distance WHERE id=1');
   return distance?.meters ?? 0;
 }
 

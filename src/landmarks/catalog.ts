@@ -164,6 +164,16 @@ export function visitableCastles(code: string) {
     WHERE country=? AND icon='castle' AND dwell>0 AND access IN ('public','exterior') ORDER BY score DESC,id`, code), 'landmarks');
 }
 
+export async function collectionLandmarks(country: string, territory: string) {
+  const query = (db: SQLiteDatabase) => db.getAllAsync<LandmarkRow>(`SELECT p.* FROM places p
+    WHERE p.country=? AND p.category<>'city' AND p.dwell>0 AND EXISTS(
+      SELECT 1 FROM json_each(p.detail,'$.territories') WHERE value=?
+    ) ORDER BY p.score DESC,p.id`, country, territory);
+  const local = await readPublicCatalog(country, query, 'landmarks');
+  const rows = local ?? await readPublicCatalog('world', query, 'landmarks') ?? [];
+  return { places: rows.filter(isVisitableLandmark), detailed: local !== null };
+}
+
 export async function landmarkObjectives(place: LandmarkRow) {
   const query = (db: SQLiteDatabase) => db.getAllAsync<{ territory: string }>(`SELECT territory FROM targets
     WHERE place=? AND eligible=1 ORDER BY CASE WHEN territory LIKE 'country:%' THEN 1 ELSE 0 END,territory LIMIT 12`, place.id);

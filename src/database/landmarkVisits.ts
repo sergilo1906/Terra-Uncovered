@@ -147,16 +147,21 @@ export async function pendingLandmarkCatalogs() {
 }
 
 export async function landmarkVisits(ids: string[], scope: ExplorationScope) {
-  if (!ids.length || scope !== 'real') return new Map<string, LandmarkVisit>();
+  if (!ids.length) return new Map<string, LandmarkVisit>();
   const keys = [...new Set(ids.flatMap((id) => equivalents(id, landmarkManifest.equivalences)))];
-  const rows = await (await database()).getAllAsync<LandmarkVisit>(
-    `SELECT * FROM poi_visits WHERE place IN (${keys.map(() => '?').join(',')}) ORDER BY last_at`, ...keys);
-  return new Map(rows.map((visit) => [currentCatalogId(visit.place, landmarkManifest.equivalences), visit]));
+  const rows = await (await database(scope)).getAllAsync<LandmarkVisit>(
+    'SELECT * FROM poi_visits WHERE place IN (SELECT value FROM json_each(?)) ORDER BY last_at,place', JSON.stringify(keys));
+  const visits = new Map<string, LandmarkVisit>();
+  for (const visit of rows) {
+    const key = currentCatalogId(visit.place, landmarkManifest.equivalences);
+    const old = visits.get(key);
+    visits.set(key, old ? { ...visit, first_at: Math.min(old.first_at, visit.first_at) } : visit);
+  }
+  return visits;
 }
 
 export async function countryVisitKeys(country: string, scope: ExplorationScope) {
-  if (scope !== 'real') return [];
-  const rows = await (await database()).getAllAsync<{ place: string }>(`SELECT place FROM poi_visits
+  const rows = await (await database(scope)).getAllAsync<{ place: string }>(`SELECT place FROM poi_visits
     WHERE place LIKE ? OR EXISTS (SELECT 1 FROM json_each(territories) WHERE value=? OR value LIKE ?)`,
   `place:${country}:%`, `country:${country}`, `%:${country}:%`);
   return [...new Set(rows.flatMap(({ place }) => equivalents(place, landmarkManifest.equivalences)))];
