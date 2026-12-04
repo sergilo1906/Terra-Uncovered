@@ -103,7 +103,7 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 095 | 22 | Rendimiento — RAM, CPU, batería, carga, geometrías, caché y grandes volúmenes | Parcial: SQL; medición móvil pendiente |
 | 096 | Aplazado | Seguridad — auditoría de vulnerabilidades, cifrado, manipulación del progreso, dependencias y protección | Aplazado |
 | 097 | 22 | Pruebas y simulaciones — Jest, TypeScript, ESLint, herramientas, Android y casos límite | Parcial: pruebas añadidas, ejecución pendiente |
-| 098 | 32 | Compilación y distribución — Android, iOS, Expo, EAS, versionado, instalaciones y publicación | Pendiente |
+| 098 | 32 | Compilación y distribución — Android, iOS, Expo, EAS, versionado, instalaciones y publicación | Parcial: prevalidación remota; compilación nativa pendiente |
 | 099 | 32 | Producto comercial — beta, encuestas, retención, monetización y evaluación social | Pendiente |
 | 100 | 33 | Auditoría integral — todos los bloques, UI/UX, lógica, estabilidad y preparación | Pendiente |
 
@@ -132,3 +132,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - Fase 30: el muestreo del diario y resumen conserva los extremos de todos los tramos, incluidos los cortos; el presupuesto de puntos pasa a ser orientativo y se valida el tamaño de muestra. GPX y GeoJSON rechazan puntos inválidos en vez de escribir archivos incorrectos. La consulta SQL se comprobó externamente con SQLite 3.46.1: tres tramos y una ruta continua de 1.000 puntos. Pruebas Jest añadidas; suite completa y exportación nativa pendientes. No se modifican datos históricos, GPS, reglas ni dependencias.
 
 - Fase 31: la clave de las copias programadas permanece consultable cuando se desactiva la programación sin borrar la clave. El reconciliador de catálogos comprueba cancelación antes de abrir nuevas tareas y después de las comprobaciones asíncronas de permisos; una política de descarga desconocida no autoriza transferencias. Se añaden pruebas de cancelación y política. Pruebas Jest y verificación nativa pendientes. No se modifican el cifrado, el formato de copias, los catálogos ni los datos históricos.
+
+- Fase 32: se incorpora scripts/check-release.cjs a las comprobaciones y compilaciones locales para validar versiones, identificadores, códigos de compilación y perfiles EAS (incluida herencia). La lógica se comprobó con la configuración del repositorio y seis variantes inválidas en JavaScript; falta ejecutar el script Node y las compilaciones reales. Se mantiene 1.0.2/código 3 hasta integrar los cambios locales y elegir una versión nueva sin colisión. La fase 99 de producto comercial requiere participantes reales: no se ha iniciado la beta ni publicado nada. La importación de ubicaciones anteriores a la instalación queda aplazada para una ampliación posterior a la fase 33.

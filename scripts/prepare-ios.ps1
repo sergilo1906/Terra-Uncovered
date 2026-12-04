@@ -7,6 +7,8 @@ $standalone = $env:TERRA_STANDALONE
 $previousBeta = $env:TERRA_BETA
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
+    & node.exe scripts/check-release.cjs
+    if ($LASTEXITCODE -ne 0) { throw 'Configuración de distribución incorrecta.' }
     if (!(Test-Path 'node_modules/expo/package.json')) { throw 'Instala las dependencias con npm ci.' }
     $env:TERRA_STANDALONE = '1'
     # Fem servir el mateix indicador que el perfil preview quan preparem una beta.

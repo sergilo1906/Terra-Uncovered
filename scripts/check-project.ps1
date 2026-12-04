@@ -18,6 +18,7 @@ $previousUnlocks = $env:TERRA_UNLOCK_BENCHMARK
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     if ($Benchmarks) { $env:TERRA_GPS_BENCHMARK = '1'; $env:TERRA_UNLOCK_BENCHMARK = '1' }
+    Invoke-Check 'Configuración de distribución incorrecta.' node.exe @('scripts/check-release.cjs')
     Invoke-Check 'Falló la comprobación de tipos.' npm.cmd @('run', 'typecheck')
     Invoke-Check 'Falló ESLint.' npm.cmd @('run', 'lint')
     Invoke-Check 'Fallaron las pruebas de Jest.' npm.cmd @('test', '--', '--runInBand')
