@@ -121,6 +121,7 @@
         }
       ],
       "@maplibre/maplibre-react-native",
+      "./plugins/withAndroidAtlasIcon",
       "./plugins/withWindowsCmakePaths",
       "./plugins/withLocalDataProtection",
       "./plugins/withAndroidTestSigning",

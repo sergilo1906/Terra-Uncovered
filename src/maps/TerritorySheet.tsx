@@ -5,7 +5,7 @@ import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReadState } from '../components/Editorial';
 import { TerritoryRecord } from '../components/TerritoryRecord';
-import { foundation, radius, space, typography } from '../components/theme';
+import { foundation, palette, radius, space, typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { useReducedMotion } from '../components/useReducedMotion';
 import { territorialProgress } from '../database/unlocks';
@@ -71,7 +71,7 @@ export function TerritorySheet({ id, fromGps, close, fit }: {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#241E1877', paddingHorizontal: space.sm, paddingBottom: space.sm },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: palette.scrim, paddingHorizontal: space.sm, paddingBottom: space.sm },
   sheet: { width: '100%', maxWidth: 620, maxHeight: '85%', alignSelf: 'center', flexShrink: 1 },
   panel: { borderRadius: radius.sheet, flexShrink: 1 },
   content: { gap: space.sm, paddingBottom: space.md },

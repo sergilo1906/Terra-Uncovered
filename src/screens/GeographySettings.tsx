@@ -2,10 +2,10 @@
 import { getDocumentAsync } from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Alert, Linking, Text, TextInput } from 'react-native';
-import { AtlasChoices, atlasFields } from '../components/AtlasFields';
+import { Alert, Linking, Text } from 'react-native';
+import { AtlasChoices, AtlasInput } from '../components/AtlasFields';
 import { EntryRow } from '../components/Editorial';
-import { palette, typography } from '../components/theme';
+import { typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { pendingCatalogs } from '../database/territoryQueue';
 import { pendingLandmarkCatalogs } from '../database/landmarkVisits';
@@ -156,15 +156,15 @@ export function GeographySettings({ initialCountry }: { initialCountry?: string 
       onPress={() => { choose(key); setInput(''); }} />)}
     <Action compact secondary label={words.chooseCountry} disabled={busy} onPress={() => showCountrySearch(!countrySearch)} />
     {countrySearch && <>
-      <TextInput accessibilityLabel={words.searchCountry} placeholder={words.searchCountry} placeholderTextColor={palette.muted}
-        style={atlasFields.input} value={term} onChangeText={setTerm} maxLength={80} />
+      <AtlasInput accessibilityLabel={words.searchCountry} placeholder={words.searchCountry}
+        value={term} onChangeText={setTerm} maxLength={80} />
       {names.filter((entry) => entry[lang].toLocaleLowerCase().includes(term.toLocaleLowerCase().trim())).slice(0, 8)
         .map((entry) => <EntryRow key={entry.id} title={entry[lang]}
           onPress={() => { choose(entry.country); setInput(''); showCountrySearch(false); setTerm(''); }} />)}
     </>}
     <Action compact secondary label={lang === 'es' ? 'Instalación avanzada' : 'Advanced installation'} onPress={() => setAdvanced(!advanced)} />
-    {advanced && <TextInput accessibilityLabel={words.code} placeholder={words.code} placeholderTextColor={palette.muted}
-      style={atlasFields.input} editable={!busy} autoCapitalize="characters" autoCorrect={false} maxLength={12}
+    {advanced && <AtlasInput label={words.code}
+      editable={!busy} autoCapitalize="characters" autoCorrect={false} maxLength={12}
       value={input} onChangeText={(text) => { setInput(text); show(''); }} />}
     <Text style={typography.small}>{country
       ? `${country[lang]} · ${status === 'bundled' ? words.included : status === 'installed' ? words.installed
@@ -174,8 +174,8 @@ export function GeographySettings({ initialCountry }: { initialCountry?: string 
       onPress={() => confirmDownload(knownUrl)} />}
     {advanced && status === 'available' && <>
       <Action label={words.choose} secondary disabled={busy} onPress={() => { void run(localFile); }} />
-      <TextInput accessibilityLabel={words.url} placeholder={words.url} placeholderTextColor={palette.muted}
-        style={atlasFields.input} editable={!busy} autoCapitalize="none" autoCorrect={false} keyboardType="url"
+      <AtlasInput label={words.url}
+        editable={!busy} autoCapitalize="none" autoCorrect={false} keyboardType="url"
         value={url} maxLength={500} onChangeText={setUrl} />
       <Action label={words.download} secondary disabled={busy || localAtlasOnly || !url.trim().startsWith('https://')}
         onPress={() => confirmDownload(url.trim())} />

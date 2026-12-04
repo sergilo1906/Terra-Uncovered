@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 7, height: 7, borderRadius: 4, borderWidth: 1, borderColor: palette.gold },
   dotActive: { backgroundColor: palette.gold },
-  dotPaused: { backgroundColor: '#CC7561', borderColor: '#CC7561' },
+  dotPaused: { backgroundColor: palette.pauseLight, borderColor: palette.pauseLight },
   statusCopy: { color: palette.onDarkMuted, fontSize: 12, lineHeight: 16, fontWeight: '600', flexShrink: 1 },
   area: { ...typography.metric, color: palette.cream, fontSize: 19, lineHeight: 25 },
   areaLabel: { ...typography.small, color: palette.onDarkMuted },

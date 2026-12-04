@@ -3,8 +3,8 @@ import { type ComponentRef, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FieldIcon, type FieldIconName } from '../components/FieldIcon';
-import { Action, ErrorBanner, FieldMark } from '../components/ui';
-import { foundation, palette, radius, serif, space, typography } from '../components/theme';
+import { Action, BrandSignature, ErrorBanner } from '../components/ui';
+import { foundation, palette, radius, space, typography } from '../components/theme';
 import { experience } from '../i18n/experience';
 import { gpsWords } from '../i18n/gps';
 import { betaMetricsAvailable } from '../services/betaMetrics';
@@ -35,10 +35,7 @@ export function WelcomeScreen() {
 
   return <SafeAreaView style={styles.screen}>
     <ScrollView ref={scroll} contentContainerStyle={[foundation.column, styles.content, wide && styles.wideContent]}>
-      <View style={styles.brand}>
-        <FieldMark size={26} />
-        <Text style={styles.wordmark}>Terra Uncovered</Text>
-      </View>
+      <BrandSignature />
       <View style={[styles.spread, wide && styles.wide]}>
         <View style={[styles.hero, wide && styles.wideHero, { height: artHeight }]}>
           <Image source={step === 0 ? world : engraving} fadeDuration={0}
@@ -53,12 +50,12 @@ export function WelcomeScreen() {
                 style={[styles.stepLine, index === step && styles.stepCurrent]} />)}
             </View>
           </View>
-          <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>{title}</Text>
+          <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={typography.heading}>{title}</Text>
           <Text style={typography.bodyLight}>{description}</Text>
           <ErrorBanner />
           <View style={styles.buttons}>
             {last ? <>
-              <Action label={words.openMap} disabled={busy} icon="map" onPress={completeWelcome} />
+              <Action label={words.openMap} pending={busy} icon="map" onPress={completeWelcome} />
               <Action label={gpsWords[lang].startAutomatic} secondary icon="gps" disabled={busy} onPress={async () => {
                 if (await changeAutomatic(true)) await completeWelcome();
               }} />
@@ -81,17 +78,14 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.coal },
   content: { padding: space.gutter, gap: space.xl, flexGrow: 1, justifyContent: 'center' },
   wideContent: { maxWidth: 960 },
-  brand: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.md },
-  wordmark: { color: palette.cream, fontFamily: serif, fontSize: 22 },
   spread: { gap: space.xl },
   wide: { flexDirection: 'row', alignItems: 'center' },
   hero: { backgroundColor: palette.leather, borderRadius: radius.panel, overflow: 'hidden', borderWidth: 1, borderColor: palette.darkBorder },
   wideHero: { width: '46%' },
   art: { width: '100%', height: '100%' },
   artRule: { position: 'absolute', top: 7, right: 7, bottom: 7, left: 7,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: '#E8D7B3AA' },
+    borderWidth: StyleSheet.hairlineWidth, borderColor: palette.insetBrass },
   leaf: { gap: space.md, flexShrink: 1, flexGrow: 1 },
-  title: { ...typography.heading, fontSize: 37, lineHeight: 43 },
   stepHeader: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   steps: { flexDirection: 'row', gap: space.xs },
   stepLine: { width: 14, height: 3, backgroundColor: palette.darkBorder },

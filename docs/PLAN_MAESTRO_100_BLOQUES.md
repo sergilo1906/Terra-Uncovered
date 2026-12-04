@@ -9,13 +9,13 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 001 | 22 | Concepto de Terra Uncovered — filosofía, finalidad, propuesta de valor e identidad | EN REVISIÓN |
 | 002 | 22 | Público objetivo — perfiles, viajeros, exploradores, usuarios cotidianos | EN REVISIÓN |
 | 003 | 22 | Experiencia global — utilidad, entretenimiento, motivación y diferenciación | VERIFICADO MEDIANTE PRUEBAS |
-| 004 | 26 | Identidad de marca — nombre, logotipo, símbolos e iconos | Pendiente |
-| 005 | 26 | Paleta de colores — fondos, contrastes y estados | Pendiente |
-| 006 | 26 | Tipografía — fuentes, tamaños, jerarquía, legibilidad y escalado | Pendiente |
-| 007 | 26 | Iconografía — navegación, exploración, lugares y acciones | Pendiente |
-| 008 | 26 | Sistema de diseño — espaciados, bordes, proporciones y alineaciones | Parcial: corrección remota; validación local pendiente |
-| 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | Parcial: corrección remota; validación local pendiente |
-| 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | Parcial: corrección remota; validación local pendiente |
+| 004 | 26 | Identidad de marca — nombre, logotipo, símbolos e iconos | Revisado, validación nativa parcial |
+| 005 | 26 | Paleta de colores — fondos, contrastes y estados | Pares de contraste comprobados, validación nativa parcial |
+| 006 | 26 | Tipografía — fuentes, tamaños, jerarquía, legibilidad y escalado | Revisado, validación nativa parcial |
+| 007 | 26 | Iconografía — navegación, exploración, lugares y acciones | Revisado, validación nativa parcial |
+| 008 | 26 | Sistema de diseño — espaciados, bordes, proporciones y alineaciones | Documentado, validación nativa parcial |
+| 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | Revisado, validación nativa parcial |
+| 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | Carrera y observador comprobados, validación nativa parcial |
 | 011 | 27 | Arranque — splash, inicialización, carga y errores | Pendiente |
 | 012 | 27 | Onboarding — introducción, ilustraciones y pasos | Pendiente |
 | 013 | 27 | Primera exploración — permisos, primer descubrimiento y comprensión | Pendiente |
@@ -194,4 +194,18 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 
 [Informe de fase 25, capturas, rendimiento y límites](FASE_25_MOTOR_CARTOGRAFICO.md)
 
-- Fase 26: se normaliza el porcentaje visual finito de los indicadores y se omite el valor accesible cuando es desconocido; los selectores radio comunican checked y se evita que la consulta inicial de movimiento reducido sobrescriba un evento posterior del sistema. Prueba Jest de normalización añadida; ejecución y validación TalkBack/VoiceOver y de la carrera asíncrona pendientes. Se mantienen paleta, identidad, recursos y dependencias; no se modifica el progreso almacenado.
+- Fase 26, cambio remoto `1ac72e83`: normalización del porcentaje visual, valor accesible ausente cuando el dato se desconoce, estado checked para radios y precedencia del evento de movimiento sobre la lectura inicial. La revisión local añade cobertura de la carrera y documenta sus resultados.
+
+## Evidencia local de los siete bloques de identidad visual
+
+| Bloque | Archivos y subapartados | Cambios, pruebas y límites |
+| --- | --- | --- |
+| 004 | `ui.tsx`, bienvenida, resumen, iconos en `assets` y configuración Android | Firma común en claro y oscuro, marca de arranque alineada con el splash y margen en la variante monocroma. El icono iOS se conserva para comprobación nativa en un iPhone. |
+| 005 | `theme.ts`, estilos de diálogo y `interface.test.ts` | Colores de foco, pulsación, deshabilitado, error, información y pausa. Se amplían las pruebas de texto y gráficos. La distinción entre revelado y huella física sigue en el estilo cartográfico. |
+| 006 | `theme.ts`, `Editorial.tsx`, `TerritoryRecord.tsx` | Escala compartida y filas que adaptan su composición al texto ampliado. Se conserva la fuente local de plataforma. Queda validar la apariencia iOS. |
+| 007 | `FieldIcon.tsx`, `AtlasStamp`, `IconButton` y selectores | Pictogramas originales con nombre accesible en controles, señal de selección y sellos con forma diferenciada. La evaluación del orden de lectura completo sigue abierta. |
+| 008 | `Panel`, `PaperGrain` y catálogo | Grano selectivo y reglas de espaciado y bordes reutilizadas. Se contabilizan montajes evitados y se mantienen las medidas del emulador separadas de las de teléfono. |
+| 009 | `AtlasFields.tsx`, `AreaChart.tsx`, `chartPeriods.ts` y formularios | Se conserva la corrección remota del progreso y se añade foco de campo, estado de espera y diferenciación entre cero, ausencia de dato y carga. Los escenarios visuales y automatizados se detallan en el informe. |
+| 010 | `FieldFeedback.tsx`, `reducedMotionPreference.ts` y `useReducedMotion.ts` | Se prueba la carrera remota y la suscripción única. Se retira el fundido duplicado y se conserva la háptica opcional. Los pulsos físicos y VoiceOver quedan pendientes. |
+
+[Informe de fase 26, capturas, rendimiento y límites](FASE_26_IDENTIDAD_VISUAL_Y_DISENO.md) · [Sistema de diseño](SISTEMA_DE_DISENO.md)

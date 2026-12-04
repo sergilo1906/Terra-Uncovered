@@ -12,6 +12,21 @@ export const atlasViewportPreference = 'atlasViewport';
 export type AtlasViewport = Pick<ViewState, 'center' | 'zoom' | 'bearing'>;
 export type AtlasArea = Pick<ViewState, 'center' | 'zoom'> & { bounds: Bounds };
 
+// Si només canvia la mida, projectem les cantonades de la càmera plana sense consultar la vista nativa.
+export function flatMapBounds({ center: [longitude, latitude], zoom, bearing }: AtlasViewport,
+  { width, height }: { width: number; height: number }): ViewState['bounds'] {
+  const radians = degreesFromNorth(bearing) * Math.PI / 180;
+  const sine = Math.abs(Math.sin(radians));
+  const cosine = Math.abs(Math.cos(radians));
+  const world = tilePoints * 2 ** zoomStep(zoom, 0);
+  const longitudeSpan = 180 * (width * cosine + height * sine) / world;
+  const mercatorSpan = Math.PI * (height * cosine + width * sine) / world;
+  const centerY = Math.asinh(Math.tan(Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, latitude)) * Math.PI / 180));
+  const latitudeAt = (value: number) => Math.atan(Math.sinh(Math.max(-Math.PI, Math.min(Math.PI, value)))) * 180 / Math.PI;
+  return [longitudeSpan >= 180 ? -180 : longitude - longitudeSpan, latitudeAt(centerY - mercatorSpan),
+    longitudeSpan >= 180 ? 180 : longitude + longitudeSpan, latitudeAt(centerY + mercatorSpan)];
+}
+
 export function discoveryBounds(view: Pick<ViewState, 'bounds' | 'zoom'>): Bounds {
   if (view.zoom < 2) return worldBounds;
   const [west, south, east, north] = view.bounds;

@@ -39,7 +39,7 @@ export function ShareAtlasDialog({ close, share, region }: {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: '#241E1877' },
+  backdrop: { flex: 1, backgroundColor: palette.scrim },
   position: { flexGrow: 1, justifyContent: 'flex-end', padding: space.md },
   sheet: { borderRadius: radius.sheet, overflow: 'hidden', width: '100%', maxWidth: 530, alignSelf: 'center' },
 });

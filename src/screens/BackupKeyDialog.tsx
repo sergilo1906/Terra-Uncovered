@@ -1,7 +1,7 @@
 // La clau només viu mentre l'usuari confirma la còpia o escriu la clau per restaurar-la.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
-import { atlasFields } from '../components/AtlasFields';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text } from 'react-native';
+import { AtlasInput } from '../components/AtlasFields';
 import { palette, space, typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { normalizeRecoveryKey } from '../services/backupCipher';
@@ -53,8 +53,8 @@ function BackupKeyDialog({ recoveryKey, finish }: { recoveryKey?: string; finish
             <Text style={typography.body}>{recoveryKey ? t.keepRecoveryKey : t.enterRecoveryKey}</Text>
             {recoveryKey
               ? <Text selectable style={styles.key}>{recoveryKey}</Text>
-              : <TextInput accessibilityLabel={t.recoveryKey} value={input} onChangeText={setInput} maxLength={95}
-                autoCapitalize="none" autoCorrect={false} autoComplete="off" secureTextEntry style={atlasFields.input} />}
+              : <AtlasInput label={t.recoveryKey} value={input} onChangeText={setInput} maxLength={95}
+                autoCapitalize="none" autoCorrect={false} autoComplete="off" secureTextEntry />}
             <Action label={recoveryKey ? t.savedRecoveryKey : t.continue} disabled={!recoveryKey && !candidate}
               onPress={() => finish(recoveryKey ?? candidate)} />
             <Action label={t.cancel} secondary onPress={() => finish(null)} />
@@ -65,7 +65,7 @@ function BackupKeyDialog({ recoveryKey, finish }: { recoveryKey?: string; finish
 }
 
 const styles = StyleSheet.create({
-  shade: { flex: 1, backgroundColor: 'rgba(22,17,13,0.84)' },
+  shade: { flex: 1, backgroundColor: palette.privacyScrim },
   sheet: { flexGrow: 1, justifyContent: 'center', padding: space.xl },
   key: { ...typography.subheading, fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', color: palette.ink },
 });

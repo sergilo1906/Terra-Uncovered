@@ -3,7 +3,7 @@ import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { atlasBoundaries, atlasCountryLabels, atlasDetailedLabels, atlasInkAnchor, atlasReferenceAnchor,
   makeAtlasStyle, makeLocalAtlasStyle, offlineFogAnchor, onlineFogAnchor } from '../src/maps/atlasStyle';
 import { worldLabelBand, worldLabelImages, worldLabelPositions } from '../src/maps/atlasWorld';
-import { type AtlasArea, atlasScale, canReuseAtlasArea, degreesFromNorth, discoveryBounds, restoreViewport, saveableViewport,
+import { type AtlasArea, atlasScale, canReuseAtlasArea, degreesFromNorth, discoveryBounds, flatMapBounds, restoreViewport, saveableViewport,
   zoomStep } from '../src/maps/viewport';
 
 test('validates both localized vector styles and the bundled world overview', () => {
@@ -114,4 +114,24 @@ test('refreshes the saved atlas area when the map gets wider or taller at the sa
   expect(canReuseAtlasArea(portrait, landscape)).toBe(false);
   expect(canReuseAtlasArea(landscape, portrait)).toBe(false);
   expect(canReuseAtlasArea(portrait, { ...portrait, center: [-8.4991, 51.8991] })).toBe(true);
+});
+
+test('projects flat view bounds on resize and rotates the extent with the camera', () => {
+  const camera = { center: [0, 0] as [number, number], zoom: 2, bearing: 0 };
+  const portrait = flatMapBounds(camera, { width: 256, height: 512 });
+  const landscape = flatMapBounds(camera, { width: 512, height: 256 });
+  const rotated = flatMapBounds({ ...camera, bearing: 90 }, { width: 256, height: 512 });
+  expect(portrait[0]).toBe(-22.5);
+  expect(landscape[2]).toBe(45);
+  expect(portrait[3]).toBeGreaterThan(landscape[3]);
+  expect(rotated[2]).toBeCloseTo(landscape[2], 8);
+  expect(rotated[3]).toBeCloseTo(landscape[3], 8);
+});
+
+test('keeps projected bounds contiguous at the antimeridian and inside the Mercator poles', () => {
+  const bounds = flatMapBounds({ center: [179, 84], zoom: 3, bearing: -37 }, { width: 420, height: 790 });
+  expect(bounds[0]).toBeLessThan(179);
+  expect(bounds[2]).toBeGreaterThan(180);
+  expect(bounds[3]).toBeCloseTo(85.05112878, 7);
+  expect(discoveryBounds({ bounds, zoom: 3 }).east - bounds[0]).toBeLessThan(360);
 });

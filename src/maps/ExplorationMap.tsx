@@ -1,5 +1,5 @@
 // Orquestra la càmera, el GPS visible, la boira i els marcadors del mapa principal.
-import { Camera, type CameraRef, GeoJSONSource, type GeoJSONSourceRef, Images, Layer, Map, type MapRef, type ViewState, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
+import { Camera, type CameraRef, GeoJSONSource, type GeoJSONSourceRef, Images, Layer, Map, type ViewState, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -51,7 +51,7 @@ import { recordBeta } from '../services/betaMetrics';
 import { accuracyCircle, courseFromFixes, positionMaxAge, validMapPosition } from './positionOverlay';
 import { TerritorySheet } from './TerritorySheet';
 import { atlasFrontiers, atlasTerritoryAt, loadRewardGeometry } from './unlockGeometry';
-import { type AtlasArea, type AtlasViewport, atlasViewportPreference, canReuseAtlasArea, degreesFromNorth, discoveryBounds,
+import { type AtlasArea, type AtlasViewport, atlasViewportPreference, canReuseAtlasArea, degreesFromNorth, discoveryBounds, flatMapBounds,
   maxZoom, minZoom, restoreViewport, saveableViewport, zoomStep } from './viewport';
 import { worldLabelBand } from './atlasWorld';
 import { WorldLabels } from './WorldLabels';
@@ -109,7 +109,6 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
   const [readyKey, setReadyKey] = useState<string>();
   const [localMapError, setLocalMapError] = useState<string>();
   const mode = localAtlasOnly ? 'private' : offline || pretendOffline ? 'offline' : failed ? 'fallback' : 'live';
-  const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
   const [mapSize, setMapSize] = useState<{ width: number; height: number }>();
   const [cameraMode, setCameraMode] = useState<CameraMode>('free');
@@ -382,7 +381,7 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
     }
   }
 
-  const updateVisibleArea = useCallback((view: ViewState, settled: boolean) => {
+  const updateVisibleArea = useCallback((view: Pick<ViewState, 'bounds' | 'center' | 'zoom'>, settled: boolean) => {
     const bounds = discoveryBounds(view);
     setVisible({ bounds, zoom: view.zoom });
     if (settled) {
@@ -394,17 +393,16 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
     }
   }, []);
 
-  // En girar la pantalla MapLibre pot redimensionar la vista sense emetre cap moviment de càmera.
+  // Quan la vista nativa es recrea, la càmera pot no estar disponible. Els gestos continuen rebent els límits natius.
   useEffect(() => {
     if (!mapSize || !trackingView || readyKey !== mapKey) return;
-    let active = true;
+    const lastUpdate = lastFogViewport.current;
     const frame = requestAnimationFrame(() => {
-      const lastUpdate = lastFogViewport.current;
-      void map.current?.getViewState().then((view) => {
-        if (active && lastFogViewport.current === lastUpdate) updateVisibleArea(view, true);
-      }).catch(() => undefined);
+      if (lastFogViewport.current !== lastUpdate) return;
+      const current = viewport.current;
+      updateVisibleArea({ ...current, bounds: flatMapBounds(current, mapSize) }, true);
     });
-    return () => { active = false; cancelAnimationFrame(frame); };
+    return () => cancelAnimationFrame(frame);
   }, [mapSize, mapKey, readyKey, trackingView, updateVisibleArea]);
 
   const updateViewport = (view: ViewStateChangeEvent, settled: boolean) => {
@@ -523,7 +521,6 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
     }}>
       <Map
         key={mapKey}
-        ref={map}
         accessibilityLabel={t.explorationMap}
         style={StyleSheet.absoluteFill}
         androidView="texture"

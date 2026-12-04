@@ -1,23 +1,19 @@
 // Respecta el moviment reduït a la interfície i al mapa.
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { useAtlasSession } from '../services/ExplorationProvider';
+import { reducedMotionPreference } from './reducedMotionPreference';
+
+const systemMotion = reducedMotionPreference(
+  () => AccessibilityInfo.isReduceMotionEnabled(),
+  (changed) => {
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', changed);
+    return () => subscription.remove();
+  },
+);
+const startupMotion = () => true;
 
 export function useReducedMotion() {
   const { limitMotion } = useAtlasSession();
-  const [reduced, setReduced] = useState(true);
-  useEffect(() => {
-    let active = true;
-    let changed = false;
-    const listener = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
-      changed = true;
-      if (active) setReduced(enabled);
-    });
-    // Si arriba un canvi del sistema, la consulta inicial no l'ha de sobreescriure.
-    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-      if (active && !changed) setReduced(enabled);
-    }).catch(() => undefined);
-    return () => { active = false; listener.remove(); };
-  }, []);
-  return reduced || limitMotion;
+  return useSyncExternalStore(systemMotion.subscribe, systemMotion.snapshot, startupMotion) || limitMotion;
 }

@@ -1,10 +1,10 @@
 // Permet preparar un viatge amb cartografia local o consultar les regions ja desades.
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, Text, TextInput, View } from 'react-native';
-import { AtlasChoices, atlasFields } from '../components/AtlasFields';
+import { Alert, Text, View } from 'react-native';
+import { AtlasChoices, AtlasInput, AtlasProgress } from '../components/AtlasFields';
 import { EntryRow, ReadState, SectionHeading } from '../components/Editorial';
-import { foundation, palette, typography } from '../components/theme';
+import { foundation, typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { localDataFailure } from '../database/failures';
 import { Paths } from 'expo-file-system';
@@ -113,14 +113,13 @@ export function OfflineMapSettings({ initialArea }: { initialArea?: string }) {
     </Panel>
     <Panel>
       <Text accessibilityRole="header" style={typography.subheading}>{copy.chooseArea}</Text>
-      <TextInput value={term} onChangeText={setTerm} editable={!busy} maxLength={75} accessibilityLabel={copy.areas}
-        placeholder={copy.areas} placeholderTextColor={palette.muted} style={atlasFields.input} />
+      <AtlasInput value={term} onChangeText={setTerm} editable={!busy} maxLength={75} accessibilityLabel={copy.areas}
+        placeholder={copy.areas} />
       {results.slice(0, 7).map((entry) => <EntryRow key={entry.id} title={entry[lang]}
         onPress={() => { void choose(entry.id, entry[lang], entry.lon); }} />)}
       {area && <>
-        <TextInput value={area.name} onChangeText={(name) => { setArea({ ...area, name }); setEstimate(undefined); }}
-          editable={!busy} maxLength={100} accessibilityLabel={copy.mapName} placeholder={copy.mapName}
-          placeholderTextColor={palette.muted} style={atlasFields.input} />
+        <AtlasInput value={area.name} onChangeText={(name) => { setArea({ ...area, name }); setEstimate(undefined); }}
+          editable={!busy} maxLength={100} label={copy.mapName} />
         <Text style={typography.small}>{copy.areaCoverage} · {copy.latitude} {formatNumber(area.bounds.south, lang, 4)}° → {formatNumber(area.bounds.north, lang, 4)}°
           {' · '}{copy.longitude} {formatNumber(area.bounds.west, lang, 4)}° → {formatNumber(area.bounds.east, lang, 4)}°</Text>
         <AtlasChoices label={copy.maxDetail} selected={String(zoom)} options={levels.map((value) => ({ value: String(value), label: String(value) }))}
@@ -144,8 +143,11 @@ export function OfflineMapSettings({ initialArea }: { initialArea?: string }) {
       <Text accessibilityRole="header" style={typography.subheading}>{region.name}</Text>
       <Text style={typography.small}>{region.ready ? copy.localDetail : copy.incomplete} · {size(region.bytes)}</Text>
       <Text style={typography.small}>{copy.edition} {editionDate(region.edition)} · {copy.maxDetail} {region.zoom}</Text>
-      {!region.ready && <Text accessibilityLiveRegion="polite" style={typography.small}>
-        {copy.progress} · {region.tiles}/{region.total} · {size(region.received)}</Text>}
+      {!region.ready && <>
+        <AtlasProgress label={copy.progress} value={region.total > 0 ? region.tiles / region.total : undefined}
+          loading={selectedPack === region.id && region.total <= 0} />
+        <Text style={typography.small}>{region.total > 0 ? `${region.tiles}/${region.total} · ` : ''}{size(region.received)}</Text>
+      </>}
       <View style={foundation.actions}>
         {region.ready ? <>
           <Action label={copy.localView} compact onPress={() => open(region, Date.now())} />

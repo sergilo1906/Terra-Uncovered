@@ -6,7 +6,7 @@ import { AtlasChoices, AtlasProgress } from '../components/AtlasFields';
 import { FieldIcon, type FieldIconName } from '../components/FieldIcon';
 import { AtlasStamp, EntryRow } from '../components/Editorial';
 import { foundation, motion, palette, radius, space, typography } from '../components/theme';
-import { Action, EmptyState, Page, Panel, PaperGrain } from '../components/ui';
+import { Action, EmptyState, Page, Panel } from '../components/ui';
 import { useReducedMotion } from '../components/useReducedMotion';
 import { fieldTrips } from '../i18n/passport';
 import { experience } from '../i18n/experience';
@@ -127,7 +127,6 @@ export function AchievementsScreen() {
           const title = badge.title[lang];
           return (
             <View style={[styles.entry, index === 0 && styles.first, index === visible.length - 1 && styles.last]}>
-              <PaperGrain />
               <Animated.View style={[styles.sealSpace, badge.id === latest && !reduced && { opacity: emphasis.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
                 transform: [{ scale: emphasis.interpolate({ inputRange: [0, 1], outputRange: [0.89, 1] }) }] }]}>
                 <Seal icon={symbols[badge.metric]} earned={unlocked} variant={achievements.indexOf(badge) % 3} />

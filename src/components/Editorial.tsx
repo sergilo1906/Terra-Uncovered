@@ -15,13 +15,17 @@ export function SectionHeading({ title, detail }: { title: string; detail?: stri
 export function EntryRow({ title, detail, end, icon, onPress, dark = false }: {
   title: string; detail?: string; end?: string; icon?: ReactNode; onPress?: () => void; dark?: boolean;
 }) {
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 340;
+  const stamp = end && <Text style={[typography.small, styles.rowEnd, !stacked && styles.endColumn, dark && styles.onDark]}>{end}</Text>;
   const body = <>
     {icon}
     <View style={styles.rowCopy}>
       <Text style={[typography.label, dark && styles.onDark]}>{title}</Text>
       {detail && <Text style={dark ? typography.bodyLight : typography.small}>{detail}</Text>}
+      {stacked && stamp}
     </View>
-    {end && <Text style={[styles.rowEnd, dark && styles.onDark]}>{end}</Text>}
+    {!stacked && stamp}
     {onPress && <Text accessible={false} style={[styles.chevron, dark && styles.onDark]}>›</Text>}
   </>;
   return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={[title, detail, end].filter(Boolean).join('. ')}
@@ -48,15 +52,16 @@ const stampMarks: Record<StampTone, { icon: FieldIconName; ink: string }> = {
   presence: { icon: 'pin', ink: palette.muted },
   country: { icon: 'globe', ink: palette.rust },
   region: { icon: 'territory', ink: palette.moss },
-  capital: { icon: 'sun', ink: '#6A4A23' },
-  landmark: { icon: 'badge', ink: '#594835' },
+  capital: { icon: 'sun', ink: palette.warning },
+  landmark: { icon: 'badge', ink: palette.pending },
 };
 
 export function AtlasStamp({ tone, size = 46 }: { tone: StampTone; size?: number }) {
   const { ink, icon } = stampMarks[tone];
+  const rounding = tone === 'country' ? size / 2 : tone === 'capital' ? radius.stamp : radius.field;
   return <View accessible={false} importantForAccessibility="no-hide-descendants"
-    style={[styles.stamp, { width: size, height: size, borderColor: ink, borderRadius: tone === 'country' ? size / 2 : radius.field }]}>
-    <View style={[styles.stampInner, { borderColor: ink, borderRadius: tone === 'country' ? size / 2 : radius.small }]}>
+    style={[styles.stamp, { width: size, height: size, borderColor: ink, borderRadius: rounding }]}>
+    <View style={[styles.stampInner, { borderColor: ink, borderRadius: Math.max(0, rounding - 3) }]}>
       <FieldIcon name={icon} size={Math.floor(size * 0.46)} color={ink} />
     </View>
   </View>;
@@ -81,7 +86,8 @@ const styles = StyleSheet.create({
   darkRow: { borderColor: palette.darkBorder },
   rowCopy: { flex: 1, gap: 3 },
   onDark: { color: palette.cream },
-  rowEnd: { ...typography.small, maxWidth: '38%', fontVariant: ['tabular-nums'] },
+  rowEnd: { fontVariant: ['tabular-nums'] },
+  endColumn: { maxWidth: '38%' },
   chevron: { color: palette.muted, fontSize: 23, lineHeight: 25 },
   ledger: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg },
   ledgerStack: { flexDirection: 'column', flexWrap: 'nowrap' },

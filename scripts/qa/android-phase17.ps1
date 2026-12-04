@@ -6,7 +6,9 @@ param(
     [string]$ReferenceApk,
     [string]$Serial = 'emulator-5558',
     [string[]]$Only = @(),
-    [switch]$ScreensOnly
+    [switch]$ScreensOnly,
+    [switch]$DesignEvidence,
+    [switch]$ExpectRadioChecked
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'android-ui.ps1') -AuditSerial $Serial -Standalone
@@ -209,6 +211,139 @@ try {
     }
     Check 'Finished expedition' { Visit 'summary/1' 'Expedition complete' '18-resumen-expedicion' }
     Check 'Achievements collection' { Visit 'achievements' 'Achievements' '19-logros' }
+    if ($DesignEvidence) {
+        Check 'Design map returns from background' {
+            Visit 'explore' 'Map scale' '57-mapa-antes-de-suspender'
+            for ($i = 0; $i -lt 3; $i++) {
+                Invoke-AuditAdb shell input keyevent 3
+                Start-Sleep -Seconds 1
+                Open-Route 'explore' | Out-Null
+                Wait-AuditLabel 'Map scale' | Out-Null
+            }
+            Save-AuditScreen (Join-Path $Output '58-mapa-despues-de-suspender.png')
+            Assert-Audit ((Counts) -eq $before) 'Tornar al mapa després de suspendre l’app conserva el progrés.'
+        }
+        Check 'Design journal form' {
+            Visit 'journal' 'Journal' '16-diario'
+            Tap 'Exploration trip|Automatic expedition|Cork' -Scroll
+            Capture 'Journey route|Edit journal entry|Notes' '17-expedicion'
+            # La previsualització del mapa es queda els gestos. Desplacem el full pel marge.
+            for ($i = 0; $i -lt 3; $i++) { Audit-Swipe 27 2060 27 900; Start-Sleep -Milliseconds 375 }
+            Tap '^Edit journal entry$|^Edit journey$|^Edit notes$|^Rename' -Scroll
+            Capture 'Journey name|Expedition name|Title|Notes' '46-formulario'
+            $fields = (Get-AuditUi).SelectNodes('//*[@class="android.widget.EditText"]')
+            Assert-Audit ($fields.Count -ge 2) 'Android presenta el títol i les notes com a camps editables.'
+            Invoke-AuditNode $fields[1]
+            Invoke-AuditAdb shell input text 'Atlas%sreview'
+            Capture 'Atlas review' '55-formulario-foco'
+            Invoke-AuditAdb shell input keyevent 4
+            Tap '^Save$' -Scroll
+            Wait-AuditLabel 'Edit journal entry' | Out-Null
+            Assert-Audit ((Sql 'SELECT count(*) FROM trips WHERE notes=char(65,116,108,97,115,32,114,101,118,105,101,119);') -eq '1') 'Les notes queden desades al quadern de prova.'
+        }
+        Check 'Design selectors and chart' {
+            Visit 'stats' 'Progress|Ground explored' '47-estadisticas'
+            Tap '^Week$' -Scroll
+            Wait-AuditLabel 'First visits and unlocks in this period' | Out-Null
+            $selector = Get-AuditUi
+            $selector.Save((Join-Path (Resolve-Path -LiteralPath $Output).Path '48-selector.xml'))
+            Capture '^Week' '48-selector'
+            Tap '^All history$|^All time$' -Scroll
+            for ($i = 0; $i -lt 2; $i++) { Audit-Swipe 530 1910 530 870; Start-Sleep -Milliseconds 375 }
+            Capture 'Ground explored over time|Discovery over time|New territory by period' '49-grafico'
+            if ($ExpectRadioChecked) {
+                Tap '^September [0-9]{4}.+km'
+                Capture '^September [0-9]{4} *$' '56-grafico-seleccionado'
+            }
+            $week = $selector.SelectSingleNode('//*[@class="android.widget.RadioButton" and (@text="Week" or @content-desc="Week")]')
+            $state = if ($ExpectRadioChecked) { 'checked' } else { 'selected' }
+            Assert-Audit ($week -and $week.GetAttribute($state) -eq 'true') "El selector setmanal comunica $state a Android."
+        }
+        Check 'Design font scaling' {
+            $script:changedFont = $true
+            $display = (Invoke-AuditAdb shell wm size) -join ''
+            if ($display -notmatch 'Override size') {
+                $script:changedSize = $true
+                Invoke-AuditAdb shell wm size 840x1600
+            }
+            try {
+                foreach ($entry in @(@('1.0', '100'), @('1.25', '125'), @('1.5', '150'), @('2.0', '200'))) {
+                    Invoke-AuditAdb shell settings --user $user put system font_scale $entry[0]
+                    Invoke-AuditAdb shell am force-stop --user $user $AuditPackage
+                    Visit 'settings?section=preferences' 'Preferences|Language|Units' "$($entry[1])-texto-ajustes"
+                    $labels = Get-AuditLabels
+                    $labels | Set-Content -Encoding utf8 (Join-Path $Output "$($entry[1])-texto-etiquetas.txt")
+                }
+            } finally {
+                if ($changedSize) { Invoke-AuditAdb shell wm size reset; $script:changedSize = $false }
+                if ($font -eq 'null') { Invoke-AuditAdb shell settings --user $user delete system font_scale | Out-Null }
+                else { Invoke-AuditAdb shell settings --user $user put system font_scale $font }
+                $script:changedFont = $false
+            }
+        }
+        Check 'Design launch and application icon' {
+            Invoke-AuditAdb shell am force-stop --user $user $AuditPackage
+            Invoke-AuditAdb shell input keyevent 3
+            Start-Sleep -Seconds 1
+            Audit-Swipe 540 2250 540 430
+            Capture 'Terra Uncovered' '50-icono-android'
+            Invoke-AuditAdb shell "am start --user $user -n '$name' >/dev/null & sleep 0.25; screencap -p /data/local/tmp/terra-phase26-splash.png"
+            try {
+                Invoke-AuditAdb pull /data/local/tmp/terra-phase26-splash.png (Join-Path $Output '51-arranque-android.png') | Out-Null
+            } finally { Invoke-AuditAdb shell rm -f /data/local/tmp/terra-phase26-splash.png }
+        }
+        Check 'Design motion and haptic preferences' {
+            $scale = (Invoke-AuditAdb shell settings get global transition_animation_scale) -join ''
+            try {
+                Visit 'settings?section=map' 'Reduce motion in the app' '52-movimiento'
+                $initial = Sql "SELECT value FROM preferences WHERE key=char(108,105,109,105,116,77,111,116,105,111,110);"
+                Tap '^Reduce motion in the app$' -Scroll
+                Start-Sleep -Milliseconds 650
+                $changed = Sql "SELECT value FROM preferences WHERE key=char(108,105,109,105,116,77,111,116,105,111,110);"
+                Assert-Audit ($changed -eq $(if ($initial -eq 'true') { 'false' } else { 'true' })) 'Es desa la preferència de moviment.'
+                Invoke-AuditAdb shell settings put global transition_animation_scale 0
+                Visit 'settings?section=preferences' 'Haptic feedback' '53-haptica'
+                Tap '^Haptic feedback$' -Scroll
+                Start-Sleep -Milliseconds 650
+                Assert-Audit ((Sql "SELECT value FROM preferences WHERE key=char(104,97,112,116,105,99,70,101,101,100,98,97,99,107);") -eq 'true') 'La vibració és optativa i es desa.'
+                Tap '^Haptic feedback$' -Scroll
+            } finally {
+                if ($scale -eq 'null') { Invoke-AuditAdb shell settings delete global transition_animation_scale | Out-Null }
+                else { Invoke-AuditAdb shell settings put global transition_animation_scale $scale }
+            }
+        }
+        Check 'Design TalkBack service' {
+            $service = 'com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService'
+            $services = (Invoke-AuditAdb shell settings --user $user get secure enabled_accessibility_services) -join ''
+            $access = (Invoke-AuditAdb shell settings --user $user get secure accessibility_enabled) -join ''
+            if ($services -notin @('null', '')) { throw 'Cal un perfil de proves sense altres serveis actius.' }
+            try {
+                Open-Route 'settings?section=preferences' | Out-Null
+                Invoke-AuditAdb shell settings --user $user put secure enabled_accessibility_services $service
+                Invoke-AuditAdb shell settings --user $user put secure accessibility_enabled 1
+                $bound = $false
+                for ($i = 0; $i -lt 7 -and !$bound; $i++) {
+                    Start-Sleep -Seconds 2
+                    # El permís d'avisos d'Android Accessibility Suite és aliè a l'atles.
+                    $prompt = Invoke-AuditAdb shell dumpsys window | Select-String 'mCurrentFocus=.*GrantPermissionsActivity'
+                    if ($prompt) { Invoke-AuditAdb shell input keyevent 4 }
+                    $servicesState = Invoke-AuditAdb shell dumpsys accessibility | Select-String 'Bound services|Binding services'
+                    $bound = $servicesState -match 'Bound services.*TalkBack'
+                }
+                $servicesState | Set-Content -Encoding utf8 (Join-Path $Output '54-talkback-servicio.txt')
+                Assert-Audit $bound 'El servei TalkBack està connectat.'
+                Audit-Swipe 250 1450 760 1450 180
+                Save-AuditScreen (Join-Path $Output '54-talkback.png')
+            } finally {
+                if ($services -eq 'null') { Invoke-AuditAdb shell settings --user $user delete secure enabled_accessibility_services | Out-Null }
+                else { Invoke-AuditAdb shell settings --user $user put secure enabled_accessibility_services $services }
+                if ($access -eq 'null') { Invoke-AuditAdb shell settings --user $user delete secure accessibility_enabled | Out-Null }
+                else { Invoke-AuditAdb shell settings --user $user put secure accessibility_enabled $access }
+                $prompt = Invoke-AuditAdb shell dumpsys window | Select-String 'mCurrentFocus=.*GrantPermissionsActivity'
+                if ($prompt) { Invoke-AuditAdb shell input keyevent 4 }
+            }
+        }
+    }
     Check 'History opens read-only' {
         Open-Route 'progress' | Out-Null
         Tap '^Map history' -Scroll
@@ -244,6 +379,7 @@ try {
             Tap '^Return to north'
             Wait-AuditLabel 'Return to north\D+0' | Out-Null
             Tap '^Views and filters'
+            Tap '^Show legend$'
             Capture 'Physically explored|Uncharted' '32-leyenda'
             Tap '^GPS tracks$'
             Tap '^Full screen$' -Scroll
@@ -257,6 +393,7 @@ try {
             Invoke-AuditAdb shell cmd connectivity airplane-mode enable | Out-Null
             Invoke-AuditAdb shell svc wifi disable
             Invoke-AuditAdb shell svc data disable
+            Invoke-AuditAdb shell am force-stop --user $user $AuditPackage
             Visit 'explore' 'Offline.*World overview' '27-sin-conexion'
             Assert-Audit ((Counts) -eq $before) 'Canviar la connexió no elimina dades.'
             if ($airplane -ne '1') { Invoke-AuditAdb shell cmd connectivity airplane-mode disable | Out-Null }

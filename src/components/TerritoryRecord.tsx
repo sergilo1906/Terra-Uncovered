@@ -40,7 +40,7 @@ export function TerritoryRecord({ record: data, parentName, full = false, select
       {saved && <AtlasStamp tone={nation ? 'country' : 'region'} size={54} />}
       <View style={styles.copy}>
         <Text style={typography.eyebrow}>{[kind, parentName].filter(Boolean).join(' · ')}</Text>
-        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+        <Text accessibilityRole="header" style={typography.recordTitle}>{title}</Text>
         <Text style={typography.label}>{status}</Text>
       </View>
     </View>
@@ -88,5 +88,4 @@ const styles = StyleSheet.create({
   heading: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingBottom: space.sm,
     borderBottomWidth: StyleSheet.hairlineWidth, borderColor: palette.border },
   copy: { flex: 1, gap: space.xs },
-  title: { ...typography.title, fontSize: 31, lineHeight: 37 },
 });

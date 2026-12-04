@@ -1,10 +1,11 @@
 // Comprova el contrast de lectura i els períodes que alimenten el gràfic.
 import { palette, progressPercent } from '../src/components/theme';
+import { reducedMotionPreference } from '../src/components/reducedMotionPreference';
 import { experience } from '../src/i18n/experience';
 import { shareAtlasStyle } from '../src/maps/exportStyle';
 import { defaultFilters, mapPreferences } from '../src/maps/mapPreferences';
 import { periodRange } from '../src/utils/calendar';
-import { chartAreas, chartPeriods } from '../src/utils/chartPeriods';
+import { chartAreas, chartBarHeight, chartPeriods, chartValue } from '../src/utils/chartPeriods';
 import { formatArea, formatDistance, formatKilometers } from '../src/utils/format';
 
 function luminance(color: string) {
@@ -13,13 +14,29 @@ function luminance(color: string) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+function contrast(foreground: string, background: string) {
+  const two = [luminance(foreground), luminance(background)];
+  return (Math.max(...two) + 0.05) / (Math.min(...two) + 0.05);
+}
+
 test.each([
   [palette.cream, palette.coal], [palette.gold, palette.darkRaised], [palette.onDarkMuted, palette.coal],
   [palette.ink, palette.panel], [palette.muted, palette.panel], [palette.rust, palette.panel], [palette.cream, palette.rust],
   [palette.onDarkMuted, palette.leather], [palette.olive, palette.coal], [palette.error, palette.panel],
+  [palette.ink, palette.pressedPaper], [palette.disabledInk, palette.disabledPaper],
+  [palette.onDarkMuted, palette.disabledDark], [palette.cream, palette.rustPressed],
+  [palette.warning, palette.panel], [palette.information, palette.panel], [palette.pending, palette.panel],
+  [palette.muted, palette.background],
 ])('keeps body-text contrast above 4.5:1 for %s on %s', (foreground, background) => {
-  const two = [luminance(foreground), luminance(background)];
-  expect((Math.max(...two) + 0.05) / (Math.min(...two) + 0.05)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
+});
+
+test.each([
+  [palette.focus, palette.background], [palette.pauseLight, palette.coal], [palette.chartBar, palette.panel],
+  [palette.moss, palette.background], [palette.gold, palette.leather], [palette.rust, palette.panel],
+  [palette.controlBorder, palette.background], [palette.controlBorder, palette.pressedPaper],
+])('keeps functional graphics above 3:1 for %s on %s', (foreground, background) => {
+  expect(contrast(foreground, background)).toBeGreaterThanOrEqual(3);
 });
 
 test('offers the same four onboarding steps and navigation destinations in both languages', () => {
@@ -68,7 +85,44 @@ test('normalizes finite progress without announcing unknown data as a real perce
   expect(progressPercent(-0.2)).toBe(0);
   expect(progressPercent(0)).toBe(0);
   expect(progressPercent(0.456)).toBe(46);
+  expect(progressPercent(0.999)).toBe(99);
   expect(progressPercent(1)).toBe(100);
   expect(progressPercent(1.2)).toBe(100);
   for (const invalid of [NaN, Infinity, -Infinity]) expect(progressPercent(invalid)).toBeUndefined();
+});
+
+test('keeps missing chart measurements distinct from zero and scales large finite measurements', () => {
+  expect(chartValue(0)).toBe(0);
+  for (const invalid of [-1, NaN, Infinity, undefined]) expect(chartValue(invalid)).toBeUndefined();
+  expect(chartBarHeight(0, 0)).toBe(2);
+  expect(chartBarHeight(Number.MAX_VALUE / 2, Number.MAX_VALUE)).toBe(40);
+});
+
+test('shares the system motion observer and ignores a late initial read after a live event', async () => {
+  let resolve!: (value: boolean) => void;
+  let emit!: (value: boolean) => void;
+  const read = jest.fn(() => new Promise<boolean>((done) => { resolve = done; }));
+  const remove = jest.fn();
+  const listen = jest.fn((changed: (value: boolean) => void) => { emit = changed; return remove; });
+  const preference = reducedMotionPreference(read, listen);
+  const first = jest.fn();
+  const second = jest.fn();
+  const closeFirst = preference.subscribe(first);
+  const closeSecond = preference.subscribe(second);
+  expect(preference.snapshot()).toBe(true);
+  emit(true);
+  resolve(false);
+  await Promise.resolve();
+  expect(preference.snapshot()).toBe(true);
+  emit(false);
+  expect(first).toHaveBeenCalledTimes(1);
+  expect(second).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(listen).toHaveBeenCalledTimes(1);
+  closeFirst();
+  expect(remove).not.toHaveBeenCalled();
+  closeSecond();
+  expect(remove).toHaveBeenCalledTimes(1);
+  emit(false);
+  expect(preference.snapshot()).toBe(true);
 });

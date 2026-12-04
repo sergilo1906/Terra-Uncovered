@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   compactTrigger: { width: dimensions.touch, height: dimensions.touch, justifyContent: 'center', alignItems: 'center',
     backgroundColor: palette.panel, borderWidth: 1, borderColor: palette.border, borderRadius: radius.field },
   compactLabel: { ...typography.label, fontSize: 12, color: atlas.ink },
-  backdrop: { flex: 1, backgroundColor: '#21171185' },
+  backdrop: { flex: 1, backgroundColor: palette.scrim },
   center: { flexGrow: 1, justifyContent: 'center', padding: space.lg },
   panel: { maxWidth: 530, width: '100%', alignSelf: 'center' },
   legend: { gap: space.sm, flexDirection: 'row', flexWrap: 'wrap' },

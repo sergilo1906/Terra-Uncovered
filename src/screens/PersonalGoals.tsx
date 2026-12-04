@@ -1,8 +1,8 @@
 // Edita un objectiu diari i un de setmanal i en calcula l'avanç des de SQLite.
 import { useCallback, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
-import { AtlasChoices, AtlasProgress, atlasFields } from '../components/AtlasFields';
-import { palette, typography } from '../components/theme';
+import { Text, View } from 'react-native';
+import { AtlasChoices, AtlasInput, AtlasProgress, atlasFields } from '../components/AtlasFields';
+import { typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { getPeriodTotals, listGoals, removeGoal, saveGoal } from '../database/atlasRepository';
 import { fieldTrips } from '../i18n/passport';
@@ -86,9 +86,8 @@ export function PersonalGoals({ now }: { now: number }) {
                 <AtlasChoices label={t.goalMetric} selected={metric} onChange={setMetric} options={[
                   { value: 'meters', label: t.goalDistance }, { value: 'area', label: t.goalArea }, { value: 'trips', label: t.trips },
                 ]} />
-                <TextInput accessibilityLabel={t.goalTarget} value={value} onChangeText={setValue}
-                  placeholder={metricLabels[metric]} placeholderTextColor={palette.muted}
-                  keyboardType={metric === 'trips' ? 'number-pad' : 'decimal-pad'} maxLength={16} style={atlasFields.input} />
+                <AtlasInput label={t.goalTarget} value={value} onChangeText={setValue}
+                  placeholder={metricLabels[metric]} keyboardType={metric === 'trips' ? 'number-pad' : 'decimal-pad'} maxLength={16} />
                 <View style={atlasFields.actions}>
                   <Action compact label={t.save} disabled={busy || !Number.isFinite(parsedTarget) || parsedTarget <= 0 || (metric === 'trips' && !Number.isInteger(parsedTarget))}
                     onPress={() => { void change(() => saveGoal(scope, { period, metric, target: parsedTarget })); }} />

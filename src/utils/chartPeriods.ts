@@ -21,3 +21,12 @@ export function chartPeriods(period: Period, start: Date, end: Date): ChartBin[]
 export function chartAreas(bins: ChartBin[], rows: { day: string; area: number }[]) {
   return bins.map(({ from, to }) => rows.reduce((total, row) => row.day >= from && row.day < to ? total + row.area : total, 0));
 }
+
+// Un valor desconegut queda sense barra. El zero mesurat manté una marca a l'eix.
+export function chartValue(value?: number) {
+  return value !== undefined && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+export function chartBarHeight(value: number, maximum: number) {
+  return maximum > 0 ? Math.max(2, 80 * (value / maximum)) : 2;
+}

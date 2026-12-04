@@ -1,6 +1,6 @@
 // La vibració és optativa, local i reservada a moments significatius en primer pla.
 import * as Haptics from 'expo-haptics';
-import { createContext, type PropsWithChildren, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { getPreference, savePreference } from '../database/preferences';
 import { useExploration } from '../services/ExplorationProvider';
@@ -15,46 +15,58 @@ const feedback = createContext<{ enabled: boolean; busy: boolean; failed: boolea
 export function useFieldFeedback() { return useContext(feedback); }
 
 export function FieldFeedback({ children }: PropsWithChildren) {
-  const { scope, fogEpoch, stats, unlockedBadges, trip, trackingPaused, welcomed, gps } = useExploration();
+  const { scope, fogEpoch, stats, unlockedBadges, trip, trackingPaused, appActive, gps } = useExploration();
   const movingFast = ['vehicle', 'rail', 'airborne'].includes(gps?.motion.activity ?? '');
   const [enabled, setEnabled] = useState(false);
-  const [busy, setBusy] = useState(true);
+  const [loadedEpoch, setLoadedEpoch] = useState<number>();
+  const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState(false);
-  const last = useRef<{ key: string; area: number; ids: Set<string>; vibrationAt: number } | undefined>(undefined);
+  const busy = working || loadedEpoch !== fogEpoch;
+  const saving = useRef(false);
+  const last = useRef<{ epoch: number; area: number; ids: readonly string[] } | undefined>(undefined);
+  const vibrationAt = useRef(0);
   useEffect(() => {
     let active = true;
-    void getPreference(preference).then((value) => { if (active) setEnabled(value === 'true'); })
-      .catch(() => { if (active) setFailed(true); }).finally(() => { if (active) setBusy(false); });
+    void getPreference(preference).then((value) => {
+      if (active && !saving.current) { setEnabled(value === 'true'); setFailed(false); }
+    }).catch(() => { if (active && !saving.current) setFailed(true); })
+      .finally(() => { if (active) setLoadedEpoch(fogEpoch); });
     return () => { active = false; };
-  }, [welcomed, fogEpoch]);
+  }, [fogEpoch]);
 
   useEffect(() => {
-    const key = `${scope}:${fogEpoch}:${enabled}`;
+    if (loadedEpoch !== fogEpoch || !enabled || scope !== 'real' || !appActive || AppState.currentState !== 'active' || movingFast) {
+      last.current = undefined;
+      return;
+    }
     const previous = last.current;
-    const same = previous?.key === key;
+    const same = previous?.epoch === fogEpoch;
+    const mayDiscover = trip?.profile === 'foreground' && !trackingPaused;
+    // En obrir l'atles o tornar del fons prenem el progrés existent com a punt de partida.
+    const progress = { epoch: fogEpoch, area: same && mayDiscover ? previous.area : stats.area, ids: unlockedBadges };
+    last.current = progress;
     const now = Date.now();
-    const inForeground = AppState.currentState === 'active';
-    const mayDiscover = inForeground && trip?.profile === 'foreground' && !trackingPaused;
-    last.current = { key, area: same && mayDiscover ? previous.area : stats.area, ids: new Set(unlockedBadges), vibrationAt: previous?.vibrationAt ?? 0 };
-    if (!same || !enabled || scope !== 'real' || !inForeground || movingFast || now - previous.vibrationAt < cooldown) return;
-    const earned = unlockedBadges.some((id) => !previous.ids.has(id));
-    const uncovered = mayDiscover && stats.area - previous.area >= meaningfulArea;
+    if (!same || now - vibrationAt.current < cooldown) return;
+    const earned = unlockedBadges !== previous.ids && unlockedBadges.some((id) => !previous.ids.includes(id));
+    const uncovered = mayDiscover && stats.area - progress.area >= meaningfulArea;
     if (!earned && !uncovered) return;
-    last.current.area = stats.area;
-    last.current.vibrationAt = now;
+    progress.area = stats.area;
+    vibrationAt.current = now;
     const pulse = Platform.OS === 'android'
       ? Haptics.performAndroidHapticsAsync(earned ? Haptics.AndroidHaptics.Confirm : Haptics.AndroidHaptics.Segment_Frequent_Tick)
       : earned ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void pulse.catch(() => undefined);
-  }, [scope, fogEpoch, stats.area, unlockedBadges, enabled, trip?.profile, trackingPaused, movingFast]);
+  }, [scope, fogEpoch, stats.area, unlockedBadges, enabled, trip?.profile, trackingPaused, movingFast, appActive, loadedEpoch]);
 
-  function change(value: boolean) {
-    if (busy) return;
-    setBusy(true);
+  const change = useCallback((value: boolean) => {
+    if (busy || saving.current) return;
+    saving.current = true;
+    setWorking(true);
     setFailed(false);
     void savePreference(preference, String(value)).then(() => setEnabled(value))
-      .catch(() => setFailed(true)).finally(() => setBusy(false));
-  }
+      .catch(() => setFailed(true)).finally(() => { saving.current = false; setWorking(false); });
+  }, [busy]);
+  const preferences = useMemo(() => ({ enabled, busy, failed, change }), [enabled, busy, failed, change]);
 
-  return <feedback.Provider value={{ enabled, busy, failed, change }}>{children}</feedback.Provider>;
+  return <feedback.Provider value={preferences}>{children}</feedback.Provider>;
 }

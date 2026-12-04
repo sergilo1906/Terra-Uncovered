@@ -1,8 +1,8 @@
 // L'atles suggereix llocs acreditables i ofereix una cerca local que no inicia cap expedició.
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, TextInput, View } from 'react-native';
-import { atlasFields } from '../components/AtlasFields';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { AtlasInput } from '../components/AtlasFields';
 import { EntryRow, ReadState, SectionHeading } from '../components/Editorial';
 import { FieldIcon } from '../components/FieldIcon';
 import { nextObjective } from '../components/TerritoryObjectives';
@@ -76,9 +76,9 @@ export function DiscoverScreen() {
   }
 
   return <Page title={words.discover} subtitle={words.discoverHint}>
-    <TextInput value={term} onChangeText={setTerm} maxLength={80} returnKeyType="search"
+    <AtlasInput value={term} onChangeText={setTerm} maxLength={80} returnKeyType="search"
       autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" accessibilityLabel={words.search}
-      placeholder={words.search} placeholderTextColor={palette.muted} style={atlasFields.input} />
+      placeholder={words.search} />
     {searching ? <>
       {!results && <ReadState loading={words.searchWaiting} failed={stableTerm === term.trim() && search.failed ? t.databaseError : undefined}
         retry={{ label: t.retry, onPress: search.refresh }} />}

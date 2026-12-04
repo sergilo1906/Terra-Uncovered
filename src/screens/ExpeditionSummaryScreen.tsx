@@ -5,7 +5,7 @@ import { Alert, Text, View } from 'react-native';
 import { AtlasStamp, EntryRow, Ledger, ReadState, SectionHeading } from '../components/Editorial';
 import { ExpeditionFinds } from '../components/ExpeditionFinds';
 import { foundation, typography } from '../components/theme';
-import { Action, EmptyState, Page, Panel } from '../components/ui';
+import { Action, BrandSignature, EmptyState, Page, Panel } from '../components/ui';
 import { getTripRewards, listTripPreview } from '../database/atlasRepository';
 import { expeditionDiscoveries } from '../database/discoveryLedger';
 import { getFinishedTrip } from '../database/explorationRepository';
@@ -53,7 +53,8 @@ export function ExpeditionSummaryScreen() {
     {!trip || !record ? record === null ? <EmptyState icon="journal" message={words.expeditionUnavailable} />
       : <ReadState loading={t.loadingRecords} failed={query.failed ? t.databaseError : undefined}
         retry={{ label: t.retry, onPress: query.refresh }} /> : <>
-      <Panel>
+      <Panel textured>
+        <BrandSignature onPaper />
         <Text accessibilityRole="header" style={typography.title}>{title}</Text>
         <Ledger items={[
           { label: copy.totalDistance, value: formatKilometers(trip.meters, lang, units) },

@@ -1,9 +1,9 @@
 // Permet crear, editar, filtrar i tornar a visitar punts marcats al mapa.
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, FlatList, Modal, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AtlasChoices, atlasFields } from '../components/AtlasFields';
-import { palette, typography } from '../components/theme';
+import { AtlasChoices, AtlasInput, atlasFields } from '../components/AtlasFields';
+import { palette, space, typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { useReducedMotion } from '../components/useReducedMotion';
 import { listMarkers, removeMarker, saveMarker } from '../database/atlasRepository';
@@ -92,12 +92,12 @@ export function MarkerBook({ selection, onChange, close, show }: {
             <Panel>
               <Text style={typography.subheading}>{draft.id === undefined ? t.markHere : t.editMarker}</Text>
               <Text style={typography.body}>{draft.latitude.toFixed(5)}, {draft.longitude.toFixed(5)}</Text>
-              <TextInput accessibilityLabel={t.markerName} placeholder={t.markerName} placeholderTextColor={palette.muted}
-                value={draft.name} maxLength={72} onChangeText={(name) => setDraft({ ...draft, name })} style={atlasFields.input} />
+              <AtlasInput label={t.markerName} editable={!busy}
+                value={draft.name} maxLength={72} onChangeText={(name) => setDraft({ ...draft, name })} />
               <AtlasChoices label={t.markerCategory} options={categories} selected={draft.category}
-                onChange={(category) => setDraft({ ...draft, category })} />
+                disabled={busy} onChange={(category) => setDraft({ ...draft, category })} />
               <View style={atlasFields.actions}>
-                <Action compact label={t.save} disabled={busy || !draft.name.trim()}
+                <Action compact label={t.save} pending={busy} disabled={!draft.name.trim()}
                   onPress={() => { void mutate(() => saveMarker(scope, draft)); }} />
                 <Action compact secondary label={t.cancel} disabled={busy} onPress={() => setDraft(undefined)} />
                 {draft.id !== undefined && <Action compact secondary label={t.showMarker} disabled={busy}
@@ -107,8 +107,8 @@ export function MarkerBook({ selection, onChange, close, show }: {
           ) : (
             <>
               <Action label={t.saveCenter} onPress={() => setDraft(makeDraft(selection.center))} />
-              <TextInput value={search} onChangeText={setSearch} accessibilityLabel={fieldTrips[lang].searchMarker}
-                placeholder={fieldTrips[lang].searchMarker} placeholderTextColor={palette.muted} style={atlasFields.input} />
+              <AtlasInput value={search} onChangeText={setSearch} accessibilityLabel={fieldTrips[lang].searchMarker}
+                placeholder={fieldTrips[lang].searchMarker} />
               <Action compact secondary label={filter === 'all' ? t.markerCategory : t[markerLabels[filter]]}
                 onPress={() => setShowFilters((value) => !value)} />
               {showFilters && <AtlasChoices label={t.markerCategory} options={[{ value: 'all', label: t.all }, ...categories]}
@@ -132,7 +132,7 @@ export function MarkerBook({ selection, onChange, close, show }: {
                   <View style={atlasFields.actions}>
                     <Action compact label={t.showMarker} onPress={() => show(marker)} />
                     <Action compact secondary label={t.editMarker} onPress={() => setDraft(makeDraft(marker))} />
-                    <Action compact secondary label={t.deleteMarker} disabled={busy} onPress={() => confirmRemoval(marker)} />
+                    <Action compact variant="destructive" label={t.deleteMarker} disabled={busy} onPress={() => confirmRemoval(marker)} />
                   </View>
                 </Panel>
         )} />
@@ -143,10 +143,10 @@ export function MarkerBook({ selection, onChange, close, show }: {
 
 const styles = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: palette.coal },
-  content: { padding: 20, gap: 14 },
-  listHead: { gap: 14 },
-  heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  markerTitle: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  content: { padding: space.gutter, gap: space.lg },
+  listHead: { gap: space.lg },
+  heading: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
+  markerTitle: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   titleText: { flex: 1 },
   seal: { height: 11, width: 11, borderRadius: 6 },
 });

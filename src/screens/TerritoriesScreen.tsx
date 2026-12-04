@@ -1,11 +1,11 @@
 // El directori i el detall comparteixen les fitxes del catàleg. Els botons només obren vistes.
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
-import { atlasFields } from '../components/AtlasFields';
+import { Text, View } from 'react-native';
+import { AtlasInput } from '../components/AtlasFields';
 import { EntryRow, ReadState, SectionHeading } from '../components/Editorial';
 import { TerritoryRecord } from '../components/TerritoryRecord';
-import { foundation, palette, typography } from '../components/theme';
+import { foundation, typography } from '../components/theme';
 import { Action, EmptyState, Page, Panel } from '../components/ui';
 import { recentAwards, territorialProgress } from '../database/unlocks';
 import { latestRecordedFix } from '../database/explorationRepository';
@@ -44,7 +44,7 @@ function TerritoryDetails({ id }: { id: string }) {
     {!detail ? detail === null ? <EmptyState title={words.title} message={words.missing} />
       : <ReadState loading={words.loading} failed={query.failed ? words.error : undefined}
         retry={{ label: t.retry, onPress: query.refresh }} /> : <>
-      <Panel>
+      <Panel textured>
         <TerritoryRecord record={detail.record} parentName={detail.parent?.[lang]} full selectZone={(zone) =>
           router.push({ pathname: '/territories', params: { id: zone } })} />
         <View style={foundation.actions}>
@@ -83,7 +83,7 @@ function TerritoryDirectory() {
   const query = useAtlasQuery(`${scope}:${fogEpoch}:${stableTerm}`, load);
   const select = (id: string) => router.push({ pathname: '/territories', params: { id } });
   return <Page title={words.title} standalone profile={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/discover'); }}>
-    <TextInput style={atlasFields.input} accessibilityLabel={words.search} placeholderTextColor={palette.muted}
+    <AtlasInput accessibilityLabel={words.search}
       placeholder={words.search} value={term} onChangeText={setTerm} maxLength={80} returnKeyType="search" />
     {!query.data && <ReadState loading={words.loading} failed={query.failed ? words.error : undefined}
       retry={{ label: t.retry, onPress: query.refresh }} />}

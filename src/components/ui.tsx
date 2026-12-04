@@ -1,45 +1,53 @@
 // Defineix el marc de cuir, els fulls de paper i els controls comuns del quadern.
-import { useFocusEffect, useRouter } from 'expo-router';
-import { type PropsWithChildren, useCallback, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Image, Linking, Platform, Pressable, ScrollView, StyleSheet,
+import { useRouter } from 'expo-router';
+import type { PropsWithChildren } from 'react';
+import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, StyleSheet,
   type StyleProp, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAtlasMessages, useAtlasSession } from '../services/ExplorationProvider';
 import { FieldIcon, type FieldIconName } from './FieldIcon';
-import { dimensions, foundation, motion, palette, radius, serif, space, typography } from './theme';
-import { useReducedMotion } from './useReducedMotion';
+import { dimensions, foundation, palette, radius, serif, space, typography } from './theme';
 
 interface ActionProps {
   label: string;
   accessibilityLabel?: string;
   onPress: () => void;
   disabled?: boolean;
+  pending?: boolean;
   secondary?: boolean;
   compact?: boolean;
   icon?: FieldIconName;
-  variant?: 'quiet';
+  variant?: 'quiet' | 'destructive';
 }
 
-export function Action({ label, accessibilityLabel, onPress, disabled = false, secondary = false, compact = false, icon, variant }: ActionProps) {
-  const quiet = variant === 'quiet';
+export function Action({ label, accessibilityLabel, onPress, disabled = false, pending = false,
+  secondary = false, compact = false, icon, variant }: ActionProps) {
+  const quiet = variant === 'quiet', destructive = variant === 'destructive';
+  const hasPaper = (secondary || destructive) && !quiet;
+  const blocked = disabled || pending;
+  const ink = blocked ? hasPaper ? palette.disabledInk : palette.onDarkMuted
+    : destructive ? palette.error : hasPaper ? palette.ink : palette.cream;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled }}
-      disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.action, compact && styles.compact,
-        secondary && styles.secondary, quiet && styles.quiet,
-        pressed && (secondary || quiet ? foundation.pressed : styles.pressed), disabled && foundation.disabled]}>
-      {icon && <FieldIcon name={icon} size={17} color={secondary && !quiet ? palette.ink : palette.cream} />}
-      <Text style={[styles.actionText, secondary && !quiet && styles.secondaryText]}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: blocked, busy: pending }} disabled={blocked}
+      onPress={onPress} style={({ pressed }) => [styles.action, compact && styles.compact,
+        hasPaper && styles.secondary, quiet && styles.quiet, destructive && styles.destructive,
+        pressed && (hasPaper ? styles.pressedPaper : quiet ? styles.pressedQuiet : styles.pressed),
+        blocked && (hasPaper ? styles.disabledPaper : styles.disabledDark)]}>
+      {pending ? <ActivityIndicator accessible={false} color={ink} size="small" />
+        : icon && <FieldIcon name={icon} size={17} color={ink} />}
+      <Text style={[styles.actionText, { color: ink }]}>{label}</Text>
     </Pressable>
   );
 }
 
-function HeaderButton({ name, label, onPress }: {
-  name: FieldIconName; label: string; onPress: () => void;
+export function IconButton({ name, label, onPress, disabled = false }: {
+  name: FieldIconName; label: string; onPress: () => void; disabled?: boolean;
 }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={({ pressed }) => [styles.headerButton, pressed && foundation.pressed]}>
-      <FieldIcon name={name} color={palette.gold} />
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled}
+      onPress={onPress} style={({ pressed }) => [styles.headerButton, pressed && styles.pressedQuiet, disabled && styles.disabledDark]}>
+      <FieldIcon name={name} color={disabled ? palette.onDarkMuted : palette.gold} />
     </Pressable>
   );
 }
@@ -50,8 +58,8 @@ export function PaperGrain() {
   </View>;
 }
 
-export function Panel({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
-  return <View style={[foundation.paper, styles.panel, style]}><PaperGrain />{children}</View>;
+export function Panel({ children, style, textured = false }: PropsWithChildren<{ style?: StyleProp<ViewStyle>; textured?: boolean }>) {
+  return <View style={[foundation.paper, styles.panel, style]}>{textured && <PaperGrain />}{children}</View>;
 }
 
 export function FieldMark({ size = 24 }: { size?: number }) {
@@ -59,21 +67,30 @@ export function FieldMark({ size = 24 }: { size?: number }) {
     style={{ width: size, height: size, tintColor: palette.gold }} />;
 }
 
+// La signatura fa servir el símbol original. El nom és text i conserva l'escalat del sistema.
+export function BrandSignature({ onPaper = false }: { onPaper?: boolean }) {
+  return <View style={styles.signature}>
+    <Image accessible={false} source={require('../../assets/atlas-symbols/compass.png')}
+      style={{ width: 26, height: 26, tintColor: onPaper ? palette.rust : palette.gold }} />
+    <Text style={[typography.wordmark, styles.brandName, onPaper && styles.brandInk]}>Terra Uncovered</Text>
+  </View>;
+}
+
 export function FieldHeader({ back, map = false, profile = true, title, detail }: {
   back?: () => void; map?: boolean; profile?: boolean; title?: string; detail?: string;
 }) {
   const { t } = useAtlasSession();
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   return (
     <View style={[styles.header, map && styles.mapHeader]}>
-      {back ? <HeaderButton name="back" label={t.goBack} onPress={back} /> : map ? <FieldMark size={21} /> : null}
+      {back ? <IconButton name="back" label={t.goBack} onPress={back} /> : map ? <FieldMark size={21} /> : null}
       <View style={styles.headerCopy}>
         {title && <Text accessibilityRole={map ? 'header' : undefined}
-          style={[styles.wordmark, map && styles.mapWordmark, map && width < 355 && styles.narrowWordmark]}>{title}</Text>}
+          style={[styles.wordmark, map && styles.mapWordmark, map && width / fontScale < 355 && styles.narrowWordmark]}>{title}</Text>}
         {detail && <Text style={styles.headerDetail}>{detail}</Text>}
       </View>
-      {profile && <HeaderButton name="profile" label={t.profileSettings} onPress={() => router.push('/settings')} />}
+      {profile && <IconButton name="profile" label={t.profileSettings} onPress={() => router.push('/settings')} />}
     </View>
   );
 }
@@ -81,15 +98,7 @@ export function FieldHeader({ back, map = false, profile = true, title, detail }
 export function Page({ title, subtitle, children, back, profile = true, scroll = true, standalone = false }: PropsWithChildren<{
   title?: string; subtitle?: string; back?: () => void; profile?: boolean; scroll?: boolean; standalone?: boolean;
 }>) {
-  const reduced = useReducedMotion();
-  const [entry] = useState(() => new Animated.Value(1));
-  useFocusEffect(useCallback(() => {
-    entry.setValue(reduced ? 1 : 0);
-    if (reduced) return;
-    const animation = Animated.timing(entry, { toValue: 1, duration: motion.entrance, easing: Easing.out(Easing.cubic), useNativeDriver: true });
-    animation.start();
-    return () => animation.stop();
-  }, [entry, reduced]));
+  // El navegador ja dibuixa la transició. El quadern es manté quiet quan hi tornem.
   const heading = <>
     {title && <Text accessibilityRole="header" style={typography.heading}>{title}</Text>}
     {subtitle && <Text style={typography.bodyLight}>{subtitle}</Text>}
@@ -98,8 +107,7 @@ export function Page({ title, subtitle, children, back, profile = true, scroll =
   return (
     <SafeAreaView style={styles.page} edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}>
       {(back || profile) && <View style={[foundation.column, styles.headerWrap]}><FieldHeader back={back} profile={profile} /></View>}
-      <Animated.View style={[styles.page, { opacity: entry.interpolate({ inputRange: [0, 1], outputRange: [0.68, 1] }),
-        transform: [{ translateY: entry.interpolate({ inputRange: [0, 1], outputRange: [5, 0] }) }] }]}>
+      <View style={styles.page}>
         {scroll ? (
           <ScrollView contentContainerStyle={[foundation.column, foundation.pageContent, styles.content]} keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
@@ -109,7 +117,7 @@ export function Page({ title, subtitle, children, back, profile = true, scroll =
           <View style={[foundation.column, styles.staticHeading]}>{heading}</View>
           {children}
         </>}
-      </Animated.View>
+      </View>
     </SafeAreaView>
   );
 }
@@ -139,7 +147,10 @@ export function ErrorBanner() {
   const permissions = error === 'foregroundDenied' || error === 'backgroundDenied' || error === 'gpsDisabled';
   return (
     <Panel style={styles.error}>
-      <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>{t[error]}</Text>
+      <View style={styles.errorLine}>
+        <FieldIcon name={permissions ? 'gps' : 'shield'} color={palette.error} size={19} />
+        <Text accessibilityRole="alert" style={styles.errorText}>{t[error]}</Text>
+      </View>
       <View style={foundation.actions}>
         {permissions && <Action label={t.systemSettings} onPress={() => openLocationSettings(error === 'gpsDisabled')} compact secondary />}
         <Action label={t.dismiss} onPress={dismissError} compact secondary />
@@ -151,13 +162,15 @@ export function ErrorBanner() {
 export function Startup() {
   const { error, load, t } = useAtlasMessages();
   return (
-    <SafeAreaView style={styles.startup}>
-      <FieldMark size={43} />
-      <Text accessibilityRole="header" style={[typography.heading, styles.center]}>Terra Uncovered</Text>
-      {error ? <>
-        <Text accessibilityRole="alert" style={[typography.bodyLight, styles.center]}>{t[error]}</Text>
-        <Action label={t.retry} onPress={() => { void load(); }} />
-      </> : <ActivityIndicator accessibilityLabel={t.loadingRecords} color={palette.gold} />}
+    <SafeAreaView style={styles.page}>
+      <ScrollView contentContainerStyle={styles.startup}>
+        <Image accessible={false} source={require('../../assets/atlas-adaptive.png')} fadeDuration={0} style={styles.startupMark} />
+        <Text accessibilityRole="header" style={[typography.wordmark, styles.center]}>Terra Uncovered</Text>
+        {error ? <>
+          <Text accessibilityRole="alert" style={[typography.bodyLight, styles.center]}>{t[error]}</Text>
+          <Action label={t.retry} onPress={() => { void load(); }} />
+        </> : <ActivityIndicator accessibilityLabel={t.loadingRecords} color={palette.gold} />}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -176,16 +189,23 @@ const styles = StyleSheet.create({
   content: { paddingTop: space.lg },
   staticHeading: { paddingHorizontal: space.gutter, paddingTop: space.lg, paddingBottom: space.md, gap: space.sm },
   panel: { overflow: 'hidden', padding: space.lg, gap: space.md },
-  grain: { width: '100%', height: '100%', opacity: 0.13 },
-  action: { minHeight: dimensions.touch, borderRadius: radius.field, paddingVertical: 10, paddingHorizontal: space.lg,
+  grain: { width: '100%', height: '100%', opacity: 0.1 },
+  signature: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  brandName: { flexShrink: 1 },
+  brandInk: { color: palette.ink },
+  action: { minHeight: dimensions.touch, maxWidth: '100%', borderRadius: radius.field, paddingVertical: space.sm, paddingHorizontal: space.lg,
     alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: space.sm,
     borderWidth: 1, borderColor: palette.rust, backgroundColor: palette.rust },
   compact: { paddingHorizontal: space.md },
-  secondary: { backgroundColor: palette.panel, borderColor: palette.border },
+  secondary: { backgroundColor: palette.panel, borderColor: palette.controlBorder },
   quiet: { backgroundColor: 'transparent', borderColor: palette.darkBorder },
+  destructive: { borderColor: palette.error },
+  pressedPaper: { backgroundColor: palette.pressedPaper },
+  pressedQuiet: { backgroundColor: palette.darkRaised },
   pressed: { backgroundColor: palette.rustPressed },
-  actionText: { color: palette.cream, fontSize: 14, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
-  secondaryText: { color: palette.ink },
+  disabledPaper: { backgroundColor: palette.disabledPaper, borderColor: palette.border },
+  disabledDark: { backgroundColor: palette.disabledDark, borderColor: palette.darkBorder },
+  actionText: { ...typography.label, textAlign: 'center', flexShrink: 1 },
   headerButton: { width: dimensions.touch, height: dimensions.touch, borderRadius: radius.field,
     alignItems: 'center', justifyContent: 'center', backgroundColor: palette.leather },
   empty: { alignItems: 'center', paddingVertical: space.xxl },
@@ -193,6 +213,8 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
   error: { padding: space.md, borderColor: palette.error },
-  errorText: { ...typography.body, color: palette.error, fontWeight: '600' },
-  startup: { flex: 1, padding: space.xxl, justifyContent: 'center', alignItems: 'center', gap: space.lg, backgroundColor: palette.coal },
+  errorLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  errorText: { ...typography.body, flex: 1, color: palette.error, fontWeight: '600' },
+  startup: { flexGrow: 1, padding: space.lg, justifyContent: 'center', alignItems: 'center', gap: space.sm, backgroundColor: palette.coal },
+  startupMark: { width: 144, height: 144 },
 });

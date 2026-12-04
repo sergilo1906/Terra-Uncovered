@@ -1,9 +1,9 @@
 // Presenta els viatges, els recorreguts i les notes que l'usuari hi ha desat.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, memo, useCallback, useRef, useState } from 'react';
-import { Alert, BackHandler, FlatList, type ListRenderItemInfo, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, BackHandler, FlatList, type ListRenderItemInfo, Modal, Pressable, StyleSheet, Text, type TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { atlasFields } from '../components/AtlasFields';
+import { AtlasInput, atlasFields } from '../components/AtlasFields';
 import { CalendarFilter, fullCalendar } from '../components/CalendarFilter';
 import { Ledger, ReadState, SectionHeading } from '../components/Editorial';
 import { ExpeditionFinds } from '../components/ExpeditionFinds';
@@ -220,7 +220,7 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
   }
   return (
     <Page title={trip.title || (trip.automatic ? copy.automaticTrip : t.untitledTrip)} standalone profile={false} back={back}>
-      <Panel style={styles.leaf}>
+      <Panel textured style={styles.leaf}>
         <Text style={typography.eyebrow}>{formatDate(trip.startedAt, lang)}</Text>
         {data && <Text style={typography.title}>{startPlace(data[0], lang, t.placeUnknown)}</Text>}
         <JourneyMetrics trip={trip} newMeters={finds.data?.newMeters} />
@@ -243,11 +243,11 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
         <Text style={typography.eyebrow}>{t.journeyNotes}</Text>
         {editing ? (
           <>
-            <TextInput accessibilityLabel={t.tripName} placeholder={t.untitledTrip} placeholderTextColor={palette.muted}
+            <AtlasInput label={t.tripName} placeholder={t.untitledTrip}
               value={name} onChangeText={setName} maxLength={72} returnKeyType="next" submitBehavior="submit"
-              onSubmitEditing={() => notesInput.current?.focus()} style={atlasFields.input} />
-            <TextInput ref={notesInput} accessibilityLabel={t.journeyNotes} placeholder={t.journeyNotes} placeholderTextColor={palette.muted}
-              value={notes} onChangeText={setNotes} maxLength={5_000} multiline style={[atlasFields.input, styles.notes]} />
+              onSubmitEditing={() => notesInput.current?.focus()} />
+            <AtlasInput ref={notesInput} label={t.journeyNotes}
+              value={notes} onChangeText={setNotes} maxLength={5_000} multiline style={styles.notes} />
             <View style={atlasFields.actions}>
               <Action label={t.save} disabled={busy} compact onPress={async () => {
                 if (await updateJournal(trip.id, name, notes)) setEditing(false);
@@ -278,7 +278,7 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
           <Action label={words.shareMap} icon="map" compact secondary disabled={exporting} onPress={confirmImage} />
         </View>
       </Panel>}
-      {trip.endedAt !== null && <Action label={words.removeTrip} compact secondary disabled={busy} onPress={() => {
+      {trip.endedAt !== null && <Action label={words.removeTrip} compact variant="destructive" disabled={busy} onPress={() => {
         Alert.alert(words.removeTrip, words.removeTripBody, [
           { text: t.cancel, style: 'cancel' },
           { text: t.erase, style: 'destructive', onPress: () => { void removeJournal(trip.id); } },
