@@ -1,5 +1,6 @@
 // Converteix les xifres emmagatzemades en text segons l'idioma i la unitat.
 import type { Language } from '../i18n/strings';
+import type { GoalMetric } from '../types/exploration';
 
 export type Units = 'metric' | 'imperial';
 const mile = 1_609.344;
@@ -37,8 +38,15 @@ export function formatKilometers(meters: number, language: Language, units: Unit
   return units === 'imperial' ? `${formatNumber(meters / mile, language, 3)} mi` : `${formatNumber(meters / 1_000, language, 3)} km`;
 }
 
-export function formatSquareKilometers(area: number, language: Language) {
-  return `${formatNumber(area / 1_000_000, language, 4)} km²`;
+export function formatSquareKilometers(area: number, language: Language, units: Units = 'metric') {
+  return units === 'imperial' ? `${formatNumber(area / mile ** 2, language, 4)} mi²`
+    : `${formatNumber(area / 1_000_000, language, 4)} km²`;
+}
+
+// Els objectius es guarden sempre en metres, metres quadrats o nombre de viatges.
+export function goalUnitScale(metric: GoalMetric, units: Units = 'metric') {
+  const length = units === 'imperial' ? mile : 1_000;
+  return metric === 'meters' ? length : metric === 'area' ? length ** 2 : 1;
 }
 
 export function formatDuration(milliseconds: number, language: Language) {

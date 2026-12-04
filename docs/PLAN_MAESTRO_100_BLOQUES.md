@@ -73,11 +73,11 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 065 | 29 | Colecciones — tipologías, elementos, progreso, navegación y coleccionismo | Pendiente |
 | 066 | 29 | Progreso — distribución, información, indicadores y accesos | Pendiente |
 | 067 | 29 | Estadísticas — superficies, distancias, actividad, gráficos y periodos | Pendiente |
-| 068 | 29 | XP — fórmulas, acumulación, equilibrio y esfuerzo | Pendiente |
-| 069 | 29 | Rangos — 10 rangos, requisitos, progresión, dificultad y máximo | Pendiente |
+| 068 | 29 | XP — fórmulas, acumulación, equilibrio y esfuerzo | Parcial: corrección remota; validación local pendiente |
+| 069 | 29 | Rangos — 10 rangos, requisitos, progresión, dificultad y máximo | Parcial: corrección remota; validación local pendiente |
 | 070 | 29 | Logros — 52 logros, categorías, requisitos, obtención y persistencia | Pendiente |
 | 071 | 29 | Pantalla de logros — diseño, destacados, filtros, animaciones y claridad | Pendiente |
-| 072 | 29 | Objetivos personales — diarios, semanales, mensuales, edición y seguimiento | Pendiente |
+| 072 | 29 | Objetivos personales — diarios, semanales, mensuales, edición y seguimiento | Parcial: corrección remota; validación local pendiente |
 | 073 | 30 | Motor de expediciones — creación, inicio, pausa, reanudación, finalización y recuperación | Pendiente |
 | 074 | 30 | Datos de expedición — distancias, duración, puntos, superficie y descubrimientos | Pendiente |
 | 075 | 30 | Resumen — recorrido, estadísticas, recompensas, hallazgos y acciones | Pendiente |
@@ -126,3 +126,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - Fase 27: las consultas de pantalla capturan excepciones síncronas y asíncronas y limpian el error previo al reintentar, conservando resultados correctos de la misma vista y descartando respuestas canceladas. Se deshabilitan avanzar/diagnósticos del onboarding y pausa/reanudación mientras hay una operación global en curso. Prueba Jest de resolución de consultas añadida; ejecución, pruebas de hooks y comprobación de navegación nativa pendientes. No se modifican rutas, reglas GPS, datos ni dependencias.
 
 - Fase 28: Descubrir selecciona la posición reciente más nueva entre la registrada y la solicitada manualmente; la simulación no usa una posición real ni solicita el GPS desde esa pantalla. Las búsquedas canceladas dejan de abrir nuevos grupos de catálogos y el directorio oculta los resultados de términos anteriores durante el debounce. Prueba Jest de selección de posición añadida; ejecución y comprobaciones de cancelación y navegación pendientes. No se modifican catálogos, reglas, datos personales ni dependencias.
+
+- Fase 29: los objetivos personales respetan las unidades métricas/imperiales al editar y mostrar sus cantidades; se conserva el almacenamiento en metros, m² y número de expediciones, así como las metas predefinidas. El cálculo de XP rechaza áreas no finitas con un valor defensivo de cero (no modifica estadísticas persistidas). Se mantienen los diez rangos, los 52 logros y todos sus umbrales. Dos pruebas Jest añadidas; ejecución, edición de objetivos y comprobación visual pendientes.

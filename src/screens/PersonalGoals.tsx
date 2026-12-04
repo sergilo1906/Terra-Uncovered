@@ -1,4 +1,4 @@
-// Edita un objectiu diari i un de setmanal i en calcula l'avanç des de SQLite.
+// Edita objectius diaris, setmanals i mensuals; SQLite conserva les unitats originals.
 import { useCallback, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { AtlasChoices, AtlasProgress, atlasFields } from '../components/AtlasFields';
@@ -10,13 +10,13 @@ import { useExploration } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import type { GoalMetric, GoalPeriod } from '../types/exploration';
 import { periodRange } from '../utils/calendar';
-import { formatKilometers, formatNumber, formatSquareKilometers } from '../utils/format';
+import { formatKilometers, formatNumber, formatSquareKilometers, goalUnitScale } from '../utils/format';
 
 const periods = ['day', 'week', 'month'] as const;
-const units: Record<GoalMetric, number> = { meters: 1_000, area: 1_000_000, trips: 1 };
+
 
 export function PersonalGoals({ now }: { now: number }) {
-  const { scope, stats, lang, t, fogEpoch } = useExploration();
+  const { scope, stats, lang, t, fogEpoch, units } = useExploration();
   const words = fieldTrips[lang];
   const day = periodRange('day', now);
   const week = periodRange('week', now);
@@ -35,8 +35,9 @@ export function PersonalGoals({ now }: { now: number }) {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
-  const parsedTarget = /^\d+(?:[.,]\d+)?$/.test(value.trim()) ? Number(value.trim().replace(',', '.')) * units[metric] : 0;
-  const metricLabels = { meters: t.goalDistance, area: t.goalArea, trips: t.trips };
+  const parsedTarget = /^\d+(?:[.,]\d+)?$/.test(value.trim()) ? Number(value.trim().replace(',', '.')) * goalUnitScale(metric, units) : 0;
+  const metricLabels = { meters: units === 'imperial' ? t.goalDistance.replace('(km)', '(mi)') : t.goalDistance,
+    area: units === 'imperial' ? t.goalArea.replace('(km²)', '(mi²)') : t.goalArea, trips: t.trips };
   const presets = {
     day: { metric: 'area', target: 50_000, label: words.challengeNew },
     week: { metric: 'trips', target: 3, label: words.challengeTrips },
@@ -69,14 +70,15 @@ export function PersonalGoals({ now }: { now: number }) {
         const goal = data.goals.find((item) => item.period === period);
         const title = { day: words.daily, week: words.weekly, month: words.monthly }[period];
         const progress = goal ? data.byPeriod[period][goal.metric] : 0;
-        const format = goal?.metric === 'meters' ? formatKilometers : goal?.metric === 'trips' ? formatNumber : formatSquareKilometers;
+        const format = (amount: number) => goal?.metric === 'meters' ? formatKilometers(amount, lang, units)
+          : goal?.metric === 'trips' ? formatNumber(amount, lang) : formatSquareKilometers(amount, lang, units);
         const preset = presets[period];
         return (
           <View key={period} style={{ gap: 8 }}>
             <Text style={typography.subheading}>{title}</Text>
             {goal ? (
               <>
-                <Text style={typography.body}>{format(progress, lang)} / {format(goal.target, lang)}</Text>
+                <Text style={typography.body}>{format(progress)} / {format(goal.target)}</Text>
                 <AtlasProgress value={progress / goal.target} label={title} />
                 {progress >= goal.target && <Text style={typography.body}>{t.goalHit}</Text>}
               </>
@@ -84,7 +86,7 @@ export function PersonalGoals({ now }: { now: number }) {
             {editing === period ? (
               <>
                 <AtlasChoices label={t.goalMetric} selected={metric} onChange={setMetric} options={[
-                  { value: 'meters', label: t.goalDistance }, { value: 'area', label: t.goalArea }, { value: 'trips', label: t.trips },
+                  { value: 'meters', label: metricLabels.meters }, { value: 'area', label: metricLabels.area }, { value: 'trips', label: t.trips },
                 ]} />
                 <TextInput accessibilityLabel={t.goalTarget} value={value} onChangeText={setValue}
                   placeholder={metricLabels[metric]} placeholderTextColor={palette.muted}
@@ -99,13 +101,14 @@ export function PersonalGoals({ now }: { now: number }) {
               </>
             ) : (
               <View style={atlasFields.actions}>
-                {!goal && <Action compact label={preset.label} disabled={busy} onPress={() => {
+                {!goal && <Action compact label={units === 'imperial' && preset.metric === 'area'
+                  ? `${metricLabels.area} · ${formatSquareKilometers(preset.target, lang, units)}` : preset.label} disabled={busy} onPress={() => {
                   void change(() => saveGoal(scope, { period, metric: preset.metric, target: preset.target }));
                 }} />}
                 <Action compact secondary label={goal ? t.editGoal : t.setGoal} disabled={busy} onPress={() => {
                   setEditing(period);
                   setMetric(goal?.metric ?? 'area');
-                  setValue(goal ? String(goal.target / units[goal.metric]) : '');
+                  setValue(goal ? String(goal.target / goalUnitScale(goal.metric, units)) : '');
                   setSaveFailed(false);
                 }} />
               </View>

@@ -72,7 +72,7 @@ const levels = [
 ];
 
 // L'XP prové de l'àrea única acumulada; ni la distància ni repetir una ruta augmenten l'XP.
-export const experienceForArea = (area: number) => Math.floor(Math.max(0, area) / 1_000);
+export const experienceForArea = (area: number) => Number.isFinite(area) ? Math.floor(Math.max(0, area) / 1_000) : 0;
 
 export function explorationLevel(area: number) {
   const xp = experienceForArea(area);
