@@ -4,6 +4,7 @@ import { reducedMotionPreference } from '../src/components/reducedMotionPreferen
 import { experience } from '../src/i18n/experience';
 import { shareAtlasStyle } from '../src/maps/exportStyle';
 import { defaultFilters, mapPreferences } from '../src/maps/mapPreferences';
+import { resolveAtlasQuery } from '../src/services/useAtlasQuery';
 import { periodRange } from '../src/utils/calendar';
 import { chartAreas, chartBarHeight, chartPeriods, chartValue } from '../src/utils/chartPeriods';
 import { formatArea, formatDistance, formatKilometers } from '../src/utils/format';
@@ -125,4 +126,12 @@ test('shares the system motion observer and ignores a late initial read after a 
   expect(remove).toHaveBeenCalledTimes(1);
   emit(false);
   expect(preference.snapshot()).toBe(true);
+});
+
+test('handles synchronous and asynchronous screen query failures and a successful retry', async () => {
+  const current = () => true;
+  await expect(resolveAtlasQuery(() => { throw new Error('sync'); }, current)).resolves.toEqual({ failed: true });
+  await expect(resolveAtlasQuery(async () => { throw new Error('async'); }, current)).resolves.toEqual({ failed: true });
+  await expect(resolveAtlasQuery(async (isCurrent) => isCurrent() ? 42 : 0, current))
+    .resolves.toEqual({ data: 42, failed: false });
 });

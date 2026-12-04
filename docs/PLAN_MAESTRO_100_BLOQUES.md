@@ -17,13 +17,13 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | Revisado, validación nativa parcial |
 | 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | Carrera y observador comprobados, validación nativa parcial |
 | 011 | 27 | Arranque — splash, inicialización, carga y errores | Pendiente |
-| 012 | 27 | Onboarding — introducción, ilustraciones y pasos | Pendiente |
+| 012 | 27 | Onboarding — introducción, ilustraciones y pasos | Parcial: corrección remota; validación local pendiente |
 | 013 | 27 | Primera exploración — permisos, primer descubrimiento y comprensión | Pendiente |
 | 014 | 27 | Navegación inferior — Mapa, Descubrir, Pasaporte y Progreso | Pendiente |
 | 015 | 27 | Navegación secundaria — rutas, redirecciones y retorno | Pendiente |
 | 016 | 27 | Estructura de pantallas — encabezados, contenidos y jerarquía | Pendiente |
-| 017 | 27 | Interacciones — pulsaciones, gestos y respuesta | Pendiente |
-| 018 | 27 | Estados — carga, errores, ausencia, confirmaciones y reintentos | Pendiente |
+| 017 | 27 | Interacciones — pulsaciones, gestos y respuesta | Parcial: corrección remota; validación local pendiente |
+| 018 | 27 | Estados — carga, errores, ausencia, confirmaciones y reintentos | Parcial: corrección remota; validación local pendiente |
 | 019 | 27 | Diseño adaptable — móviles, tabletas y orientación | Pendiente |
 | 020 | 27 | Accesibilidad — TalkBack, VoiceOver, contraste, áreas táctiles y texto | Pendiente |
 | 021 | 25 | Motor cartográfico — MapLibre, configuración, renderizado y arquitectura | PRUEBAS Y EMULADOR · transición MBTiles e iOS pendientes |
@@ -209,3 +209,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 010 | `FieldFeedback.tsx`, `reducedMotionPreference.ts` y `useReducedMotion.ts` | Se prueba la carrera remota y la suscripción única. Se retira el fundido duplicado y se conserva la háptica opcional. Los pulsos físicos y VoiceOver quedan pendientes. |
 
 [Informe de fase 26, capturas, rendimiento y límites](FASE_26_IDENTIDAD_VISUAL_Y_DISENO.md) · [Sistema de diseño](SISTEMA_DE_DISENO.md)
+
+- Fase 27, cambio remoto `8b3b836`. Incorpora captura de errores síncronos y asíncronos, recuperación de consultas y bloqueo de acciones de bienvenida y expedición mientras hay una operación pendiente. La integración conserva la suspensión de consultas de la fase 22.

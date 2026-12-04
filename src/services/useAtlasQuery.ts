@@ -1,22 +1,37 @@
 // Executa una consulta de pantalla i descarta resultats que ja no corresponen a la vista.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-export function useAtlasQuery<T>(key: string, load: (current: () => boolean) => Promise<T>, revision?: string | number, enabled = true) {
+type Loader<T> = (current: () => boolean) => Promise<T>;
+type Outcome<T> = { data: T; failed: false } | { data?: undefined; failed: true };
+
+// També captura errors síncrons de la funció que prepara la consulta.
+export async function resolveAtlasQuery<T>(load: Loader<T>, current: () => boolean): Promise<Outcome<T> | undefined> {
+  if (!current()) return;
+  try {
+    const data = await load(current);
+    if (current()) return { data, failed: false };
+  } catch {
+    if (current()) return { failed: true };
+  }
+}
+
+export function useAtlasQuery<T>(key: string, load: Loader<T>, revision?: string | number, enabled = true) {
   const [attempt, setAttempt] = useState(0);
   const refresh = useCallback(() => setAttempt((value) => value + 1), []);
-  const [result, setResult] = useState<{ key: string; data?: T; failed: boolean }>();
+  const request = useMemo(() => ({ key, load, revision, enabled, attempt }), [key, load, revision, enabled, attempt]);
+  const [result, setResult] = useState<{ request: typeof request; outcome: Outcome<T> }>();
   useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    // Així també capturem els errors que es produeixen abans que el carregador retorni una promesa.
-    void Promise.resolve().then(() => !cancelled ? load(() => !cancelled) : undefined).then((data) => {
-      if (!cancelled) setResult({ key, data, failed: false });
-    }).catch(() => {
-      if (!cancelled) setResult({ key, failed: true });
+    if (!request.enabled) return;
+    let active = true;
+    void Promise.resolve().then(() => resolveAtlasQuery(request.load, () => active)).then((outcome) => {
+      if (active && outcome) setResult({ request, outcome });
     });
-    return () => { cancelled = true; };
-  }, [key, load, revision, attempt, enabled]);
+    return () => { active = false; };
+  }, [request]);
 
-  return { data: result?.key === key ? result.data : undefined, failed: result?.key === key && result.failed,
+  // El reintent amaga l'error al moment. Només les dades de la mateixa vista es poden mostrar mentre recarreguem.
+  const settled = result?.request === request;
+  return { data: result?.request.key === key ? result.outcome.data : undefined,
+    failed: settled && result.outcome.failed, loading: enabled && !settled,
     refresh };
 }
