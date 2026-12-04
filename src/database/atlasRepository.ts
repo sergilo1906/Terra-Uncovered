@@ -22,17 +22,23 @@ export async function listTripRoute(id: number, scope: ExplorationScope) {
     SELECT timestamp, latitude, longitude, segment FROM route_points WHERE trip_id = ? ORDER BY timestamp`, id);
 }
 
-// La miniatura conserva els talls de senyal i només carrega una mostra del recorregut.
+// Conservem els extrems de cada tram, fins i tot si és massa curt per al mostreig global.
+// La mida és orientativa: els talls de senyal poden requerir més punts.
 export async function listTripPreview(id: number, scope: ExplorationScope, sampleSize = 48) {
+  if (!Number.isSafeInteger(sampleSize) || sampleSize < 1) throw new Error('Invalid route sample size.');
   return (await database(scope)).getAllAsync<RoutePoint>(`
     WITH numbered AS (
       SELECT timestamp, latitude, longitude, segment,
         ROW_NUMBER() OVER (ORDER BY timestamp) AS position,
-        COUNT(*) OVER () AS length
+        COUNT(*) OVER () AS length,
+        LAG(segment) OVER (ORDER BY timestamp) AS previous_segment,
+        LEAD(segment) OVER (ORDER BY timestamp) AS next_segment
       FROM route_points WHERE trip_id = ?
     )
     SELECT timestamp, latitude, longitude, segment FROM numbered
-    WHERE position = length OR (position - 1) % MAX(1, (length + ? - 1) / ?) = 0
+    WHERE previous_segment IS NULL OR next_segment IS NULL
+      OR previous_segment <> segment OR next_segment <> segment
+      OR (position - 1) % MAX(1, (length + ? - 1) / ?) = 0
     ORDER BY timestamp`, id, sampleSize, sampleSize);
 }
 

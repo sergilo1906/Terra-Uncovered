@@ -91,3 +91,12 @@ test('converts personal goal amounts without changing their stored SI units', ()
   expect(goalUnitScale('trips', 'imperial')).toBe(1);
   expect(formatSquareKilometers(goalUnitScale('area', 'imperial'), 'en', 'imperial')).toBe('1 mi²');
 });
+
+test('rejects invalid route points instead of exporting malformed GPX or GeoJSON', () => {
+  const point = { latitude: 51.9, longitude: -8.5, timestamp: 1000, segment: 0 };
+  for (const invalid of [{ latitude: NaN }, { latitude: 91 }, { longitude: 181 },
+    { timestamp: Infinity }, { timestamp: 9e15 }, { segment: -1 }, { segment: 0.5 }]) {
+    expect(() => formatRoute([{ ...point, ...invalid }], 'Atlas', 'gpx')).toThrow('Invalid route point.');
+    expect(() => formatRoute([{ ...point, ...invalid }], 'Atlas', 'geojson')).toThrow('Invalid route point.');
+  }
+});

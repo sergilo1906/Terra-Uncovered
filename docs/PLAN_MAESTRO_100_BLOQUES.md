@@ -79,13 +79,13 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 071 | 29 | Pantalla de logros — diseño, destacados, filtros, animaciones y claridad | Pendiente |
 | 072 | 29 | Objetivos personales — diarios, semanales, mensuales, edición y seguimiento | Parcial: corrección remota; validación local pendiente |
 | 073 | 30 | Motor de expediciones — creación, inicio, pausa, reanudación, finalización y recuperación | Pendiente |
-| 074 | 30 | Datos de expedición — distancias, duración, puntos, superficie y descubrimientos | Pendiente |
-| 075 | 30 | Resumen — recorrido, estadísticas, recompensas, hallazgos y acciones | Pendiente |
-| 076 | 30 | Diario — listado, tarjetas, filtros, países y paginación | Pendiente |
-| 077 | 30 | Ficha de expedición — información, recorrido, nombre, notas y eliminación | Pendiente |
+| 074 | 30 | Datos de expedición — distancias, duración, puntos, superficie y descubrimientos | Parcial: corrección remota; validación local pendiente |
+| 075 | 30 | Resumen — recorrido, estadísticas, recompensas, hallazgos y acciones | Parcial: corrección remota; validación local pendiente |
+| 076 | 30 | Diario — listado, tarjetas, filtros, países y paginación | Parcial: corrección remota; validación local pendiente |
+| 077 | 30 | Ficha de expedición — información, recorrido, nombre, notas y eliminación | Parcial: corrección remota; validación local pendiente |
 | 078 | 30 | Fotografías — selección, almacenamiento, límites, visualización y eliminación | Pendiente |
 | 079 | 30 | Historial cartográfico — fechas, periodos, comparación y acumulación | Pendiente |
-| 080 | 30 | Exportación y compartición — postales, imágenes, GPX, GeoJSON, privacidad y compatibilidad | Pendiente |
+| 080 | 30 | Exportación y compartición — postales, imágenes, GPX, GeoJSON, privacidad y compatibilidad | Parcial: corrección remota; validación local pendiente |
 | 081 | 31 | Configuración general — menú, categorías, navegación, organización y claridad | Pendiente |
 | 082 | 31 | Configuración de exploración — perfiles, precisión, permisos, seguimiento y diagnóstico | Pendiente |
 | 083 | 31 | Preferencias — idiomas, unidades, movimiento reducido, háptica y mapa | Pendiente |
@@ -128,3 +128,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - Fase 28: Descubrir selecciona la posición reciente más nueva entre la registrada y la solicitada manualmente; la simulación no usa una posición real ni solicita el GPS desde esa pantalla. Las búsquedas canceladas dejan de abrir nuevos grupos de catálogos y el directorio oculta los resultados de términos anteriores durante el debounce. Prueba Jest de selección de posición añadida; ejecución y comprobaciones de cancelación y navegación pendientes. No se modifican catálogos, reglas, datos personales ni dependencias.
 
 - Fase 29: los objetivos personales respetan las unidades métricas/imperiales al editar y mostrar sus cantidades; se conserva el almacenamiento en metros, m² y número de expediciones, así como las metas predefinidas. El cálculo de XP rechaza áreas no finitas con un valor defensivo de cero (no modifica estadísticas persistidas). Se mantienen los diez rangos, los 52 logros y todos sus umbrales. Dos pruebas Jest añadidas; ejecución, edición de objetivos y comprobación visual pendientes.
+
+- Fase 30: el muestreo del diario y resumen conserva los extremos de todos los tramos, incluidos los cortos; el presupuesto de puntos pasa a ser orientativo y se valida el tamaño de muestra. GPX y GeoJSON rechazan puntos inválidos en vez de escribir archivos incorrectos. La consulta SQL se comprobó externamente con SQLite 3.46.1: tres tramos y una ruta continua de 1.000 puntos. Pruebas Jest añadidas; suite completa y exportación nativa pendientes. No se modifican datos históricos, GPS, reglas ni dependencias.

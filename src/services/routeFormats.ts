@@ -8,6 +8,15 @@ const xmlText = (text: string) => text.replace(/[\u0000-\u0008\u000B\u000C\u000E
   .replace(/[&<>"']/g, (character) => escapes[character]);
 
 export function formatRoute(points: RoutePoint[], title: string, format: RouteFormat) {
+  // No exportem coordenades impossibles ni inventem un recorregut per substituir una dada malmesa.
+  for (const point of points) {
+    if (!Number.isFinite(point.latitude) || Math.abs(point.latitude) > 90 ||
+      !Number.isFinite(point.longitude) || Math.abs(point.longitude) > 180 ||
+      !Number.isSafeInteger(point.timestamp) || Math.abs(point.timestamp) > 8.64e15 ||
+      !Number.isSafeInteger(point.segment) || point.segment < 0) {
+      throw new Error('Invalid route point.');
+    }
+  }
   if (format === 'geojson') {
     const { geometry } = journeyGeometry(points, false);
     return JSON.stringify({ ...geometry, features: geometry.features.map((feature) =>
