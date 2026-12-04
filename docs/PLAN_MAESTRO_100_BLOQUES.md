@@ -61,13 +61,13 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 053 | 24 | Viajero — distancia, superficie y dificultad | Parcial: corrección remota; validación local pendiente |
 | 054 | 24 | Desbloqueo nacional — dos tercios más capital o todas las zonas y excepciones | Pendiente |
 | 055 | 24 | Distancias únicas y recompensas — duplicados, evidencia y registro | Pendiente |
-| 056 | 28 | Directorio territorial — búsqueda, listado, clasificación, filtros e historial | Pendiente |
+| 056 | 28 | Directorio territorial — búsqueda, listado, clasificación, filtros e historial | Parcial: corrección remota; validación local pendiente |
 | 057 | 28 | Ficha territorial — información, objetivos, requisitos, recompensas y mapa | Pendiente |
 | 058 | 24 | Catálogo de lugares — capitales, monumentos, categorías, iconos y calidad | Pendiente |
 | 059 | 24 | Motor de visitas — evidencia, proximidad, confirmación, persistencia y errores | Parcial: corrección remota; validación local pendiente |
 | 060 | 28 | Pantalla de lugares — filtros, distancias, categorías, estados y ficha | Pendiente |
-| 061 | 28 | Buscador general — territorios, lugares, marcadores y resultados | Pendiente |
-| 062 | 28 | Recomendaciones — cercanía, próximos territorios, región y utilidad | Pendiente |
+| 061 | 28 | Buscador general — territorios, lugares, marcadores y resultados | Parcial: corrección remota; validación local pendiente |
+| 062 | 28 | Recomendaciones — cercanía, próximos territorios, región y utilidad | Parcial: corrección remota; validación local pendiente |
 | 063 | 29 | Pasaporte — portada, identidad, estadísticas, fechas y estructura | Pendiente |
 | 064 | 29 | Sellos — obtención, diseño, categorías, ordenación, detalles e historial | Pendiente |
 | 065 | 29 | Colecciones — tipologías, elementos, progreso, navegación y coleccionismo | Pendiente |
@@ -124,3 +124,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - Fase 26: se normaliza el porcentaje visual finito de los indicadores y se omite el valor accesible cuando es desconocido; los selectores radio comunican checked y se evita que la consulta inicial de movimiento reducido sobrescriba un evento posterior del sistema. Prueba Jest de normalización añadida; ejecución y validación TalkBack/VoiceOver y de la carrera asíncrona pendientes. Se mantienen paleta, identidad, recursos y dependencias; no se modifica el progreso almacenado.
 
 - Fase 27: las consultas de pantalla capturan excepciones síncronas y asíncronas y limpian el error previo al reintentar, conservando resultados correctos de la misma vista y descartando respuestas canceladas. Se deshabilitan avanzar/diagnósticos del onboarding y pausa/reanudación mientras hay una operación global en curso. Prueba Jest de resolución de consultas añadida; ejecución, pruebas de hooks y comprobación de navegación nativa pendientes. No se modifican rutas, reglas GPS, datos ni dependencias.
+
+- Fase 28: Descubrir selecciona la posición reciente más nueva entre la registrada y la solicitada manualmente; la simulación no usa una posición real ni solicita el GPS desde esa pantalla. Las búsquedas canceladas dejan de abrir nuevos grupos de catálogos y el directorio oculta los resultados de términos anteriores durante el debounce. Prueba Jest de selección de posición añadida; ejecución y comprobaciones de cancelación y navegación pendientes. No se modifican catálogos, reglas, datos personales ni dependencias.

@@ -20,6 +20,7 @@ import { atlasCoordinates, discoverNearby, isVisitableLandmark, landmarkPosition
 import { useAtlasSession } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import type { Fix } from '../types/exploration';
+import { discoveryPosition } from '../utils/discoveryPosition';
 import { formatDistance } from '../utils/format';
 import { distanceMeters } from '../utils/geo';
 
@@ -35,8 +36,7 @@ export function DiscoverScreen() {
   const [finding, setFinding] = useState(false);
   const [issue, setIssue] = useState<StringKey>();
   const load = useCallback(async () => {
-    const fix = located ?? await latestRecordedFix(scope);
-    const current = fix && (scope === 'simulation' || Date.now() - fix.timestamp < 120_000) ? fix : undefined;
+    const current = discoveryPosition(scope, await latestRecordedFix(scope), located);
     return { ...(await discoverNearby(scope, current)), position: current };
   }, [located, scope]);
   const suggestions = useAtlasQuery(`${scope}:${fogEpoch}:${appActive}`, load);
@@ -46,7 +46,7 @@ export function DiscoverScreen() {
     const timer = setTimeout(() => setStableTerm(term.trim()), 250);
     return () => clearTimeout(timer);
   }, [term]);
-  const loadSearch = useCallback(() => stableTerm.length >= 2 ? searchAtlas(stableTerm, scope) : Promise.resolve(undefined), [stableTerm, scope]);
+  const loadSearch = useCallback((current: () => boolean) => stableTerm.length >= 2 ? searchAtlas(stableTerm, scope, current) : Promise.resolve(undefined), [stableTerm, scope]);
   const search = useAtlasQuery(`${scope}:${fogEpoch}:${stableTerm}`, loadSearch);
   const searching = term.trim().length >= 2;
   const list = suggestions.data;
@@ -64,7 +64,7 @@ export function DiscoverScreen() {
   }
 
   async function locate() {
-    if (finding) return;
+    if (finding || scope !== 'real') return;
     setFinding(true);
     setIssue(undefined);
     try {
@@ -112,7 +112,7 @@ export function DiscoverScreen() {
           list.near.length ? <Panel style={styles.rows}>{list.near.map((place) => landmarkRow(place, true))}</Panel>
             : <Text style={typography.bodyLight}>{placeWords.noPlaces}</Text>
         ) : <Panel><Text style={typography.body}>{words.nearWithoutPosition}</Text>
-          <Action label={finding ? t.locating : words.yourLocation} icon="gps" secondary compact disabled={finding} onPress={() => { void locate(); }} />
+          {scope === 'real' && <Action label={finding ? t.locating : words.yourLocation} icon="gps" secondary compact disabled={finding} onPress={() => { void locate(); }} />}
           {issue && <Text accessibilityRole="alert" style={typography.body}>{t[issue]}</Text>}
           {(issue === 'foregroundDenied' || issue === 'gpsDisabled') && <Action label={t.systemSettings} secondary compact
             onPress={() => openLocationSettings(issue === 'gpsDisabled')} />}

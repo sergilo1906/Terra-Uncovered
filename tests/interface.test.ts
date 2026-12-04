@@ -5,6 +5,7 @@ import { shareAtlasStyle } from '../src/maps/exportStyle';
 import { defaultFilters, mapPreferences } from '../src/maps/mapPreferences';
 import { resolveAtlasQuery } from '../src/services/useAtlasQuery';
 import { periodRange } from '../src/utils/calendar';
+import { discoveryPosition } from '../src/utils/discoveryPosition';
 import { chartAreas, chartPeriods } from '../src/utils/chartPeriods';
 import { formatArea, formatDistance, formatKilometers } from '../src/utils/format';
 
@@ -77,4 +78,19 @@ test('handles synchronous and asynchronous screen query failures and a successfu
   await expect(resolveAtlasQuery(async () => { throw new Error('async'); }, current)).resolves.toEqual({ failed: true });
   await expect(resolveAtlasQuery(async (isCurrent) => isCurrent() ? 42 : 0, current))
     .resolves.toEqual({ data: 42, failed: false });
+});
+
+test('uses the newest recent position for discovery without mixing simulation and real locations', () => {
+  const now = 500_000;
+  const manual = { latitude: 51.9, longitude: -8.5, accuracy: 10, timestamp: now - 20_000 };
+  const newer = { ...manual, latitude: 52, timestamp: now - 1000 };
+  const old = { ...manual, timestamp: now - 120_000 };
+  expect(discoveryPosition('real', newer, manual, now)).toEqual(newer);
+  expect(discoveryPosition('real', old, manual, now)).toEqual(manual);
+  expect(discoveryPosition('real', newer, old, now)).toEqual(newer);
+  expect(discoveryPosition('real', old, undefined, now)).toBeUndefined();
+  expect(discoveryPosition('real', { ...newer, latitude: NaN }, undefined, now)).toBeUndefined();
+  expect(discoveryPosition('real', { ...newer, timestamp: now + 3000 }, undefined, now)).toBeUndefined();
+  expect(discoveryPosition('simulation', old, manual, now)).toEqual(old);
+  expect(discoveryPosition('simulation', undefined, manual, now)).toBeUndefined();
 });
