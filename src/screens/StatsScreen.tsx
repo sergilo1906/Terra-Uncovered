@@ -1,5 +1,5 @@
 // Les xifres del període i el terreny atorgat es calculen per separat a partir de SQLite.
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AtlasProgress } from '../components/AtlasFields';
@@ -26,6 +26,7 @@ import { PersonalGoals } from './PersonalGoals';
 export function StatsScreen() {
   const { t, lang, units, scope, fogEpoch, appActive } = useAtlasSession();
   const router = useRouter();
+  const visible = useIsFocused() && appActive;
   const words = experience[lang];
   const [selection, setSelection] = useState(fullCalendar);
   const [goals, showGoals] = useState(false);
@@ -52,16 +53,16 @@ export function StatsScreen() {
     ]);
     return { ...progress.stats, newMeters: unique, stamps, undated: !!undated };
   }, [scope]);
-  const ledger = useAtlasQuery(`${scope}:${fogEpoch}:${appActive}`, load);
+  const ledger = useAtlasQuery(`${scope}:${fogEpoch}`, load, undefined, visible);
   const refresh = ledger.refresh;
-  useFocusEffect(useCallback(() => { setNow(Date.now()); refresh(); }, [refresh]));
+  useFocusEffect(useCallback(() => { setNow(Date.now()); }, []));
   const loadWindow = useCallback(async () => {
     const [days, total] = await Promise.all([
       getDailyAreas(scope, firstDay, lastDay), range ? progressInPeriod(scope, range.start, range.end) : undefined,
     ]);
     return { days, total };
   }, [firstDay, lastDay, range, scope]);
-  const window = useAtlasQuery(`${scope}:${fogEpoch}:${period}:${firstDay}:${lastDay}`, loadWindow, ledger.data?.area);
+  const window = useAtlasQuery(`${scope}:${fogEpoch}:${period}:${firstDay}:${lastDay}`, loadWindow, ledger.data?.area, visible);
   const total = ledger.data;
   const stats = all ? total : window.data?.total;
   const counts = useMemo(() => countStamps(total?.stamps ?? [],
@@ -71,7 +72,7 @@ export function StatsScreen() {
     (!range || when >= +range.start && when < +range.end) ? [territory] : []), [total, range]);
   const measureArea = useCallback((current: () => boolean) => measure && awarded.length
     ? estimateRevealedArea(awarded, current).then((value) => value ?? null) : Promise.resolve(undefined), [awarded, measure]);
-  const revealed = useAtlasQuery(`${scope}:${fogEpoch}:${awarded.join(',')}`, measureArea);
+  const revealed = useAtlasQuery(`${scope}:${fogEpoch}:${awarded.join(',')}`, measureArea, undefined, visible && measure);
   const areas = window.data ? chartAreas(bins, window.data.days) : undefined;
   const trendData = areas?.some((value) => value > 0);
   const level = total ? explorationLevel(total.area) : null;

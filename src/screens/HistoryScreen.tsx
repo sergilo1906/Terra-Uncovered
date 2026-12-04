@@ -1,7 +1,7 @@
 // Permet veure la boira de dates anteriors amb una consulta de només lectura.
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { BackHandler, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { AtlasChoices } from '../components/AtlasFields';
 import { CalendarFilter, fullCalendar } from '../components/CalendarFilter';
 import { foundation, space, typography } from '../components/theme';
@@ -37,7 +37,7 @@ export function HistoryScreen() {
   const words = fieldTrips[lang];
   const ui = experience[lang];
   const copy = mapViewWords[lang];
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const [selection, setSelection] = useState(fullCalendar);
   const [shortcut, setShortcut] = useState<Shortcut>();
   const [onlyNew, setOnlyNew] = useState(false);
@@ -45,6 +45,17 @@ export function HistoryScreen() {
   const [compare, setCompare] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [filters, setFilters] = useState(false);
+  const closeOverlay = useCallback(() => {
+    if (fullscreen) setFullscreen(false);
+    else if (filters) setFilters(false);
+    else return false;
+    return true;
+  }, [fullscreen, filters]);
+  // El gest d'Android tanca el calendari o la pantalla completa abans de sortir del mapa històric.
+  useFocusEffect(useCallback(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', closeOverlay);
+    return () => subscription.remove();
+  }, [closeOverlay]));
   const firstDay = useCallback(async () => (await database(scope)).getFirstAsync<{ at: number | null }>(
     'SELECT MIN(first_discovered_at) AS at FROM cells WHERE first_discovered_at IS NOT NULL'), [scope]);
   const first = useAtlasQuery(`${scope}:${fogEpoch}`, firstDay).data?.at;
@@ -55,10 +66,10 @@ export function HistoryScreen() {
   const before = compare ? undefined : cutoff;
   const since = compare ? undefined : shortcut === 'firstMonth' ? firstMonth?.start.getTime() : shortcut ? shortcutStart(shortcut, now) :
     onlyNew ? range?.start.getTime() : undefined;
-  return <ExplorationMap historical before={before} since={since} compact={width < 355 || height < 610}
+  return <ExplorationMap historical before={before} since={since} compact={width < 355 || height < 610 || width / fontScale < 275}
     fullscreen={fullscreen} onFullscreen={() => setFullscreen((value) => !value)}
     header={<FieldHeader map title={words.historicalMap} detail={compare ? ui.now : undefined} profile={false}
-      back={() => { if (router.canGoBack()) router.back(); else router.replace('/progress'); }} />}
+      back={() => { if (closeOverlay()) return; if (router.canGoBack()) router.back(); else router.replace('/progress'); }} />}
     footer={(_, share, sharing) => <View style={{ maxWidth: 525, width: '100%', alignSelf: 'center' }}>
       <Panel style={{ padding: space.md }}>
         <View style={foundation.actions}>

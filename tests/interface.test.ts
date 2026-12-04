@@ -8,6 +8,7 @@ import { resolveAtlasQuery } from '../src/services/useAtlasQuery';
 import { periodRange } from '../src/utils/calendar';
 import { chartAreas, chartBarHeight, chartPeriods, chartValue } from '../src/utils/chartPeriods';
 import { formatArea, formatDistance, formatKilometers } from '../src/utils/format';
+import { mapRoutePlace, routeCountry, routeRecordId } from '../src/utils/routeParams';
 
 function luminance(color: string) {
   const [r, g, b] = [1, 3, 5].map((index) => Number.parseInt(color.slice(index, index + 2), 16) / 255)
@@ -134,4 +135,32 @@ test('handles synchronous and asynchronous screen query failures and a successfu
   await expect(resolveAtlasQuery(async () => { throw new Error('async'); }, current)).resolves.toEqual({ failed: true });
   await expect(resolveAtlasQuery(async (isCurrent) => isCurrent() ? 42 : 0, current))
     .resolves.toEqual({ data: 42, failed: false });
+});
+
+test('discards a late query after the filter changes and leaves an inactive query unopened', async () => {
+  let active = true;
+  let resolve!: (value: string) => void;
+  const old = resolveAtlasQuery(() => new Promise<string>((done) => { resolve = done; }), () => active);
+  active = false;
+  await expect(resolveAtlasQuery(async () => 'new filter', () => true))
+    .resolves.toEqual({ data: 'new filter', failed: false });
+  resolve('old filter');
+  await expect(old).resolves.toBeUndefined();
+  const load = jest.fn(async () => 'hidden');
+  await expect(resolveAtlasQuery(load, () => false)).resolves.toBeUndefined();
+  expect(load).not.toHaveBeenCalled();
+});
+
+test('accepts a precise zero coordinate and rejects ambiguous or empty route parameters', () => {
+  const route = { placeLat: '0', placeLon: '-8.123', placeFocus: 'select', placeZoom: '8.5', markerId: '23' };
+  expect(mapRoutePlace(route)).toMatchObject({ latitude: 0, longitude: -8.123, zoom: 8.5, markerId: 23 });
+  for (const invalid of ['', ' ', '0x1', 'Infinity', '91', ['10']]) {
+    expect(mapRoutePlace({ ...route, placeLat: invalid })).toBeUndefined();
+  }
+  expect(mapRoutePlace({ ...route, placeLon: '-181' })).toBeUndefined();
+  expect(mapRoutePlace({ ...route, placeFocus: ['select'], markerId: '2' })).toBeUndefined();
+  expect(routeRecordId('9007199254740993')).toBeUndefined();
+  expect(routeRecordId('1e3')).toBeUndefined();
+  expect(routeCountry('ESP')).toBe('ESP');
+  expect(routeCountry(['ESP'])).toBeUndefined();
 });

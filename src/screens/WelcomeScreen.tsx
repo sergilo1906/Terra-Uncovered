@@ -1,6 +1,7 @@
 // L'usuari pot veure tot l'atles abans de decidir si vol donar accés a la ubicació.
-import { type ComponentRef, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { type ComponentRef, useCallback, useRef, useState } from 'react';
+import { BackHandler, Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FieldIcon, type FieldIconName } from '../components/FieldIcon';
 import { Action, BrandSignature, ErrorBanner } from '../components/ui';
@@ -20,17 +21,44 @@ export function WelcomeScreen() {
   const [step, setStep] = useState(0);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const finishing = useRef(false);
+  const [opening, setOpening] = useState<'map' | 'automatic'>();
+  const blocked = busy || opening !== undefined;
   const words = experience[lang];
   const { width, height, fontScale } = useWindowDimensions();
   const wide = width >= 750 && fontScale <= 1.45;
   const plate = wide ? Math.min(width - 2 * space.gutter, 920) * .46 : width - 2 * space.gutter;
-  const artHeight = step === 0 ? Math.round(plate / 2) : wide ? 345 : Math.min(248, Math.max(120, height * 0.28));
+  const artHeight = step === 0 ? Math.round(Math.min(plate / 2, height * (fontScale > 1.5 ? 0.23 : 0.42)))
+    : wide ? 345 : Math.min(248, Math.max(120, height * 0.28));
   const last = step === words.welcome.length - 1;
   const [title, description] = words.welcome[step];
 
-  function show(next: number) {
+  const show = useCallback((next: number) => {
     setStep(next);
     scroll.current?.scrollTo({ y: 0, animated: false });
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (blocked) return true;
+      if (step === 0) return false;
+      show(step - 1);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [blocked, show, step]));
+
+  // El procés de permisos pot obrir una finestra del sistema. Només n'engeguem un.
+  async function finish(mode: 'map' | 'automatic') {
+    if (busy || finishing.current) return;
+    finishing.current = true;
+    setOpening(mode);
+    try {
+      if (mode === 'map' || await changeAutomatic(true)) await completeWelcome();
+    } finally {
+      finishing.current = false;
+      setOpening(undefined);
+    }
   }
 
   return <SafeAreaView style={styles.screen}>
@@ -55,16 +83,15 @@ export function WelcomeScreen() {
           <ErrorBanner />
           <View style={styles.buttons}>
             {last ? <>
-              <Action label={words.openMap} pending={busy} icon="map" onPress={completeWelcome} />
-              <Action label={gpsWords[lang].startAutomatic} secondary icon="gps" disabled={busy} onPress={async () => {
-                if (await changeAutomatic(true)) await completeWelcome();
-              }} />
+              <Action label={words.openMap} disabled={blocked} pending={opening === 'map'} icon="map" onPress={() => finish('map')} />
+              <Action label={gpsWords[lang].startAutomatic} secondary icon="gps" disabled={blocked}
+                pending={opening === 'automatic'} onPress={() => finish('automatic')} />
             </> : <>
-              <Action label={words.next} disabled={busy} onPress={() => show(step + 1)} />
-              <Action label={words.skip} disabled={busy} secondary onPress={completeWelcome} />
+              <Action label={words.next} disabled={blocked} onPress={() => show(step + 1)} />
+              <Action label={words.skip} disabled={blocked} pending={opening === 'map'} secondary onPress={() => finish('map')} />
             </>}
-            {step > 0 && <Action label={t.goBack} icon="back" disabled={busy} variant="quiet" onPress={() => show(step - 1)} />}
-            {betaMetricsAvailable && step === 0 && <Action label={betaTitle[lang]} secondary disabled={busy}
+            {step > 0 && <Action label={t.goBack} icon="back" disabled={blocked} variant="quiet" onPress={() => show(step - 1)} />}
+            {betaMetricsAvailable && step === 0 && <Action label={betaTitle[lang]} secondary disabled={blocked}
               onPress={() => setShowDiagnostics((open) => !open)} />}
           </View>
           {betaMetricsAvailable && step === 0 && showDiagnostics && <BetaDiagnostics lang={lang} welcome />}

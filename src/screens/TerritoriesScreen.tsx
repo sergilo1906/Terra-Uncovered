@@ -19,19 +19,22 @@ import { atlasCoordinates, searchAtlas, type TerritoryProgress } from '../servic
 import { useAtlasSession, useExploration } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import { useUnlockRevision } from '../unlock/useUnlockRevision';
+import { routeText } from '../utils/routeParams';
 
 export function TerritoriesScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  return id ? <TerritoryDetails key={id} id={id} /> : <TerritoryDirectory />;
+  const { id: param } = useLocalSearchParams<{ id?: string }>();
+  const id = routeText(param);
+  return param !== undefined ? <TerritoryDetails key={id} id={id} /> : <TerritoryDirectory />;
 }
 
-function TerritoryDetails({ id }: { id: string }) {
+function TerritoryDetails({ id }: { id?: string }) {
   const { t, lang, scope, fogEpoch, appActive } = useAtlasSession();
   const router = useRouter();
   const words = unlockWords[lang];
   const labels = mapViewWords[lang];
   const revision = useUnlockRevision(scope);
   const load = useCallback(async () => {
+    if (!id) return null;
     const record = await territorialProgress(id, scope);
     const parent = record && record.entry.kind !== 'country' ? await territoryEntry(`country:${record.entry.country}`) : null;
     return record ? { record, parent } : null;
@@ -52,6 +55,7 @@ function TerritoryDetails({ id }: { id: string }) {
             const { lat, lon, kind } = detail.record.entry;
             router.dismissTo({ pathname: '/explore', params: {
               ...atlasCoordinates(lat, lon), territoryId: detail.record.entry.id, placeZoom: kind === 'country' ? '5' : '9',
+              recordKind: 'territory', recordId: detail.record.entry.id,
             } });
           }} />
           {parent && <Action compact secondary label={parent[lang]}

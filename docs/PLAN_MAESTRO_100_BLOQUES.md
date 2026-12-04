@@ -16,16 +16,16 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 008 | 26 | Sistema de diseño — espaciados, bordes, proporciones y alineaciones | Documentado, validación nativa parcial |
 | 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | Revisado, validación nativa parcial |
 | 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | Carrera y observador comprobados, validación nativa parcial |
-| 011 | 27 | Arranque — splash, inicialización, carga y errores | Pendiente |
-| 012 | 27 | Onboarding — introducción, ilustraciones y pasos | Parcial: corrección remota; validación local pendiente |
-| 013 | 27 | Primera exploración — permisos, primer descubrimiento y comprensión | Pendiente |
-| 014 | 27 | Navegación inferior — Mapa, Descubrir, Pasaporte y Progreso | Pendiente |
-| 015 | 27 | Navegación secundaria — rutas, redirecciones y retorno | Pendiente |
-| 016 | 27 | Estructura de pantallas — encabezados, contenidos y jerarquía | Pendiente |
-| 017 | 27 | Interacciones — pulsaciones, gestos y respuesta | Parcial: corrección remota; validación local pendiente |
-| 018 | 27 | Estados — carga, errores, ausencia, confirmaciones y reintentos | Parcial: corrección remota; validación local pendiente |
-| 019 | 27 | Diseño adaptable — móviles, tabletas y orientación | Pendiente |
-| 020 | 27 | Accesibilidad — TalkBack, VoiceOver, contraste, áreas táctiles y texto | Pendiente |
+| 011 | 27 | Arranque — splash, inicialización, carga y errores | Compilación y arranque Android comprobados, validación parcial |
+| 012 | 27 | Onboarding — introducción, ilustraciones y pasos | Recorrido y omisión comprobados en Android, validación parcial |
+| 013 | 27 | Primera exploración — permisos, primer descubrimiento y comprensión | Primera huella y revocación verificadas con el proveedor GPS del emulador |
+| 014 | 27 | Navegación inferior — Mapa, Descubrir, Pasaporte y Progreso | Conservación de búsqueda comprobada en Android, validación parcial |
+| 015 | 27 | Navegación secundaria — rutas, redirecciones y retorno | Ficha, retorno y parámetros inválidos comprobados en Android |
+| 016 | 27 | Estructura de pantallas — encabezados, contenidos y jerarquía | Inventario y recorridos registrados, validación parcial |
+| 017 | 27 | Interacciones — pulsaciones, gestos y respuesta | Bloqueos y controles principales revisados, validación parcial |
+| 018 | 27 | Estados — carga, errores, ausencia, confirmaciones y reintentos | Reintento y descarte obsoleto comprobados, validación parcial |
+| 019 | 27 | Diseño adaptable — móviles, tabletas y orientación | Diseño adaptable y texto ampliado comprobados en emulador |
+| 020 | 27 | Accesibilidad — TalkBack, VoiceOver, contraste, áreas táctiles y texto | Servicio TalkBack, árbol Android y contrastes comprobados, validación parcial |
 | 021 | 25 | Motor cartográfico — MapLibre, configuración, renderizado y arquitectura | PRUEBAS Y EMULADOR · transición MBTiles e iOS pendientes |
 | 022 | 25 | Diseño visual — atlas, colores, texturas, estilos y acabados | VERIFICADO EN EMULADOR · relieve real |
 | 023 | 25 | Representación mundial — continentes, países, océanos, islas y entidades especiales | VERIFICADO EN EMULADOR · atlas básico y en línea |
@@ -211,3 +211,20 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 [Informe de fase 26, capturas, rendimiento y límites](FASE_26_IDENTIDAD_VISUAL_Y_DISENO.md) · [Sistema de diseño](SISTEMA_DE_DISENO.md)
 
 - Fase 27, cambio remoto `8b3b836`. Incorpora captura de errores síncronos y asíncronos, recuperación de consultas y bloqueo de acciones de bienvenida y expedición mientras hay una operación pendiente. La integración conserva la suspensión de consultas de la fase 22.
+
+## Evidencia local de los diez bloques de navegación
+
+| Bloque | Archivos y subapartados | Cambio y evidencia | Límite |
+| --- | --- | --- | --- |
+| 011 | `app/_layout.tsx`, `ExplorationProvider`, `Startup` | Arranque en frío medido, reintento serializado y mantenimiento diferido. | Almacenamiento agotado e inicio nativo iOS. |
+| 012 | `WelcomeScreen`, `experience.ts`, preferencias SQLite | Bloqueo remoto aplicado a todos los controles de la transición, cuatro pasos y vuelta con Atrás. Se comprobó omitir y reabrir. | Validación de comprensión con usuarios nuevos. |
+| 013 | `ExploreScreen`, `useAtlasBrief`, `preferences.ts`, `localBackup.ts` | Primera huella en SQLite con el proveedor GPS del emulador, una sola expedición y conservación al revocar el permiso. Se comprobó el resumen desde el último acceso. | Ruta a pie, suspensión física y mediciones de GPS. |
+| 014 | `app/(field)/_layout.tsx`, `DiscoverScreen`, `StatsScreen`, `PassportScreen` | Se mantienen cuatro destinos. Suspensión de consultas ocultas y búsqueda conservada al cambiar de pestaña. | Fluidez y lector de pantalla en teléfonos. |
+| 015 | `routeParams.ts`, `+not-found.tsx`, fichas, diario e historial | Se comprueba volver desde el mapa a la ficha e informar de un viaje inexistente. | Gestos nativos de iOS. |
+| 016 | `Page`, `FieldHeader`, inventario de pantallas | Se conserva la jerarquía de atlas y se facilita cerrar el teclado al desplazar. | Inspección en tamaños reales de iPhone. |
+| 017 | `Action`, bienvenida, mapa, diario e historial | Bloqueo de acciones ocupadas, estados de selección y guardado de una nota en la base de prueba. | Gestos y confirmaciones menos frecuentes de todo el inventario. |
+| 018 | `useAtlasQuery`, `Startup`, `tests/atlasQuery.test.ts` | Se integró la captura remota de errores. Pruebas React verifican reintento, caché de vista, consultas suspendidas y respuestas tardías. | Error de almacenamiento lleno en dispositivo. |
+| 019 | Bienvenida, mapa, historial y contenedores comunes | Áreas seguras y anchura efectiva de texto tienen tratamientos compartidos. Capturas Android al 100, 125, 150 y 200 %. | Tablet e iPhone físicos. |
+| 020 | `AtlasChoices`, `ReadState`, `useReducedMotion` y traducciones | TalkBack conectado, estados de radio expuestos en Android, títulos y acciones accesibles con contraste unitario. | Recorrido audible completo, VoiceOver y estímulos hápticos reales. |
+
+[Informe de fase 27, inventario, capturas y rendimiento](FASE_27_NAVEGACION_Y_EXPERIENCIA.md)

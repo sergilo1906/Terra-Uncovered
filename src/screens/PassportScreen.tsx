@@ -1,5 +1,5 @@
 // El passaport distingeix l'arribada, el desbloqueig i els llocs visitats. Cada segell prové d'un registre desat.
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { BackHandler, FlatList, StyleSheet, Text, View } from 'react-native';
 import { AtlasChoices } from '../components/AtlasFields';
@@ -45,9 +45,8 @@ export function PassportScreen() {
   const unlockRevision = useUnlockRevision(scope, true);
   const landmarkRevision = useLandmarkRevision();
   const load = useCallback(() => passportLedger(scope), [scope]);
-  const query = useAtlasQuery(`${scope}:${fogEpoch}:${appActive}`, load, `${unlockRevision}:${landmarkRevision}`);
-  const refresh = query.refresh;
-  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  const focused = useIsFocused();
+  const query = useAtlasQuery(`${scope}:${fogEpoch}`, load, `${unlockRevision}:${landmarkRevision}`, focused && appActive);
   useFocusEffect(useCallback(() => {
     if (!selected && !collection) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -118,7 +117,7 @@ export function PassportScreen() {
       contentContainerStyle={[foundation.column, foundation.pageContent]} ListHeaderComponent={<View style={styles.sections}>{header}</View>}
       ListEmptyComponent={tab === 'collections' ? undefined : query.data ? <EmptyState icon="globe" title={words.passportEmpty}
         message={words.passportEmptyBody} action={{ label: words.openMap, onPress: () => router.navigate('/explore') }} /> :
-        <ReadState loading={t.loadingRecords} failed={query.failed ? t.databaseError : undefined} retry={{ label: t.retry, onPress: refresh }} />}
+        <ReadState loading={t.loadingRecords} failed={query.failed ? t.databaseError : undefined} retry={{ label: t.retry, onPress: query.refresh }} />}
       renderItem={({ item }) => {
         const { tone, label } = stampLayout[item.kind];
         const place = item.kind === 'countryVisit' || item.kind === 'countryAward' ? undefined : lang === 'en' ? item.countryEn : item.countryEs;

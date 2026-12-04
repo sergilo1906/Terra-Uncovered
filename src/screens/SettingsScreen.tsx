@@ -21,6 +21,7 @@ import { atlasCredits } from '../maps/atlasStyle';
 import { useAtlasSession, useExploration } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import type { GpsPower } from '../types/exploration';
+import { routeCountry, routeText } from '../utils/routeParams';
 import { BackupSettings } from './BackupSettings';
 import { BetaDiagnostics } from './BetaDiagnostics';
 import { betaMetricsAvailable } from '../services/betaMetrics';
@@ -47,7 +48,9 @@ export function SettingsScreen() {
   const { t, lang, scope } = useAtlasSession();
   const router = useRouter();
   const { section, gps: openGps, country, area } = useLocalSearchParams<{ section?: string; gps?: string; country?: string; area?: string }>();
-  const requested = openGps === '1' ? 'exploration' : isSection(section) ? section : undefined;
+  const initialCountry = routeCountry(country);
+  const requested = openGps === '1' ? 'exploration'
+    : isSection(section) && (scope === 'real' || !personalSections.includes(section)) ? section : undefined;
   const [selection, setSelection] = useState({ requested, selected: requested });
   const selected = selection.requested === requested ? selection.selected : requested;
   const select = useCallback((value?: Section) => setSelection({ requested, selected: value }), [requested]);
@@ -78,10 +81,10 @@ export function SettingsScreen() {
     </Panel>}
     {selected === 'exploration' && <TrackingSettings diagnostics={openGps === '1'} />}
     {selected === 'map' && <MapSettings openStorage={() => select('storage')} />}
-    {selected === 'offlineMaps' && scope === 'real' && <OfflineMapSettings initialArea={area} />}
+    {selected === 'offlineMaps' && scope === 'real' && <OfflineMapSettings initialArea={routeText(area, 300)} />}
     {selected === 'storage' && scope === 'real' && <StorageSettings select={select} />}
     {selected === 'backups' && scope === 'real' && <BackupSettings />}
-    {selected === 'catalogs' && scope === 'real' && <GeographySettings key={country} initialCountry={country} />}
+    {selected === 'catalogs' && scope === 'real' && <GeographySettings key={initialCountry} initialCountry={initialCountry} />}
     {selected === 'privacy' && <DataSettings openBackups={() => select('backups')} />}
     {selected === 'preferences' && <DeviceSettings />}
     {selected === 'information' && <InfoSettings />}

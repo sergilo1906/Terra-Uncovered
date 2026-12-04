@@ -18,3 +18,11 @@ export function savePreference(key: string, value: string) {
     key, value,
   ));
 }
+
+// Posem totes dues preferències al dia juntes. L'atles amb rastres antics ja té un primer descobriment.
+export function saveWelcome() {
+  return write((db) => db.runAsync(`INSERT INTO preferences (key, value)
+    VALUES ('welcomed', 'true'),
+      ('firstTracePending', CASE WHEN EXISTS (SELECT 1 FROM cells) THEN 'false' ELSE 'true' END)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value`));
+}

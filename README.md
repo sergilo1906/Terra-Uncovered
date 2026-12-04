@@ -20,6 +20,8 @@ La exploración automática se activa voluntariamente desde la bienvenida o Ajus
 
 La interfaz de la fase 17 ofrece **Mapa**, **Explorar**, **Pasaporte** y **Progreso**. Explorar reúne la búsqueda y los objetivos locales. Progreso reúne estadísticas, diario, recompensas y mapa histórico. Ajustes se abre desde la cabecera. [Diseño y verificación de la fase 17](docs/FASE_17_DISENO_UI_UX.md)
 
+Las revisiones actuales documentan el estilo compartido, la bienvenida, las rutas entre fichas y la recuperación ante errores. [Sistema de diseño](docs/SISTEMA_DE_DISENO.md) · [Navegación y experiencia](docs/FASE_27_NAVEGACION_Y_EXPERIENCIA.md)
+
 Documentación histórica del desarrollo · [Fase 12, generador geográfico](docs/FASE_12_GENERADOR_GEOGRAFICO.md) · [Fase 13, capitales y lugares](docs/FASE_13_CAPITALES_Y_LUGARES.md) · [Fase 14, desbloqueo](docs/FASE_14_MOTOR_DESBLOQUEO.md) · [Fase 15, GPS automático](docs/FASE_15_GPS_AUTOMATICO.md) · [Fase 16, atlas y niebla](docs/FASE_16_MAPA_Y_NIEBLA.md) · [Fase 18, uso sin conexión y persistencia](docs/FASE_18_OFFLINE_Y_PERSISTENCIA.md)
 
 ## Ejecutar en Windows

@@ -76,21 +76,21 @@ export function BrandSignature({ onPaper = false }: { onPaper?: boolean }) {
   </View>;
 }
 
-export function FieldHeader({ back, map = false, profile = true, title, detail }: {
-  back?: () => void; map?: boolean; profile?: boolean; title?: string; detail?: string;
+export function FieldHeader({ back, backLabel, map = false, profile = true, title, detail }: {
+  back?: () => void; backLabel?: string; map?: boolean; profile?: boolean; title?: string; detail?: string;
 }) {
   const { t } = useAtlasSession();
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
   return (
     <View style={[styles.header, map && styles.mapHeader]}>
-      {back ? <IconButton name="back" label={t.goBack} onPress={back} /> : map ? <FieldMark size={21} /> : null}
+      {back ? <IconButton name="back" label={backLabel ?? t.goBack} onPress={back} /> : map ? <FieldMark size={21} /> : null}
       <View style={styles.headerCopy}>
         {title && <Text accessibilityRole={map ? 'header' : undefined}
           style={[styles.wordmark, map && styles.mapWordmark, map && width / fontScale < 355 && styles.narrowWordmark]}>{title}</Text>}
         {detail && <Text style={styles.headerDetail}>{detail}</Text>}
       </View>
-      {profile && <IconButton name="profile" label={t.profileSettings} onPress={() => router.push('/settings')} />}
+      {profile && <IconButton name="profile" label={t.profileSettings} onPress={() => router.navigate('/settings')} />}
     </View>
   );
 }
@@ -110,6 +110,7 @@ export function Page({ title, subtitle, children, back, profile = true, scroll =
       <View style={styles.page}>
         {scroll ? (
           <ScrollView contentContainerStyle={[foundation.column, foundation.pageContent, styles.content]} keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
             {heading}{children}
           </ScrollView>
@@ -169,7 +170,10 @@ export function Startup() {
         {error ? <>
           <Text accessibilityRole="alert" style={[typography.bodyLight, styles.center]}>{t[error]}</Text>
           <Action label={t.retry} onPress={() => { void load(); }} />
-        </> : <ActivityIndicator accessibilityLabel={t.loadingRecords} color={palette.gold} />}
+        </> : <View accessible accessibilityLabel={t.loadingRecords} accessibilityState={{ busy: true }} style={styles.startupStatus}>
+          <ActivityIndicator accessible={false} color={palette.gold} />
+          <Text style={[typography.bodyLight, styles.center]}>{t.loadingRecords}</Text>
+        </View>}
       </ScrollView>
     </SafeAreaView>
   );
@@ -217,4 +221,5 @@ const styles = StyleSheet.create({
   errorText: { ...typography.body, flex: 1, color: palette.error, fontWeight: '600' },
   startup: { flexGrow: 1, padding: space.lg, justifyContent: 'center', alignItems: 'center', gap: space.sm, backgroundColor: palette.coal },
   startupMark: { width: 144, height: 144 },
+  startupStatus: { alignItems: 'center', gap: space.sm },
 });

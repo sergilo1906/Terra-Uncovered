@@ -400,6 +400,20 @@ test('leaves a break when foreground exploration resumes after the screen was lo
   db.close();
 });
 
+test('records welcome preferences together and never treats existing cells as a first discovery', async () => {
+  const { getPreferences, saveWelcome } = require('../src/database/preferences') as typeof import('../src/database/preferences');
+  await eraseProgress('real', true);
+  await saveWelcome();
+  expect(await getPreferences()).toMatchObject({ welcomed: 'true', firstTracePending: 'true' });
+  const id = await createTrip('foreground');
+  await recordFixes([{ ...position, timestamp: (await activeTrip())!.recordingSince + 1 }], 'foreground', id);
+  const cells = (await getStats()).cells;
+  expect(cells).toBeGreaterThan(0);
+  await saveWelcome();
+  expect(await getPreferences()).toMatchObject({ welcomed: 'true', firstTracePending: 'false' });
+  expect((await getStats()).cells).toBe(cells);
+});
+
 test('records real daily area and a midnight split for distance and duration, with no XP for replaying the same place', async () => {
   const midnight = new Date(2026, 4, 12).getTime();
   const now = jest.spyOn(Date, 'now').mockReturnValue(midnight - 2_001);

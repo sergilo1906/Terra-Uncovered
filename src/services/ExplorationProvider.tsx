@@ -10,7 +10,7 @@ import { deleteTripEntry, updateTripEntry } from '../database/atlasRepository';
 import { localDataFailure } from '../database/failures';
 import { finishWithAutomaticCapture, gpsSnapshot, setAutomaticCapture, setGpsPaused } from '../database/gpsInbox';
 import { resolveSimulatedLandmarkSamples } from '../database/landmarkVisits';
-import { getPreferences, savePreference } from '../database/preferences';
+import { getPreferences, savePreference, saveWelcome } from '../database/preferences';
 import { processUnlocks } from '../database/unlocks';
 import type { SimulationScenario } from '../development/simulationRoute';
 import type { SavedStroke } from '../exploration/territory';
@@ -64,6 +64,7 @@ function useExplorationState() {
   const [catalogPolicy, setCatalogPolicy] = useState<CatalogPolicy>('off');
   const [busy, setBusy] = useState(false);
   const commandRunning = useRef(false);
+  const initializationRunning = useRef(false);
   const opened = useRef(false);
   const leftForeground = useRef(false);
   const refreshId = useRef(0);
@@ -117,6 +118,10 @@ function useExplorationState() {
   }
 
   const load = useCallback(async () => {
+    // L'error deixa pas a la càrrega i la mateixa inicialització només s'executa una vegada.
+    if (initializationRunning.current) return;
+    initializationRunning.current = true;
+    setError(null);
     try {
       const saved = await getPreferences();
       setPreference(saved.language === 'es' || saved.language === 'en' ? saved.language : 'system');
@@ -136,14 +141,24 @@ function useExplorationState() {
       stopAfterReadFailure();
       setError(localDataFailure(failure) ?? 'databaseError');
       void recordBeta({ databaseError: 1 });
+    } finally {
+      initializationRunning.current = false;
     }
   }, [refresh, stopAfterReadFailure]);
 
   useEffect(() => {
-    try { removeTemporaryBackups(); } catch { /* El cau es tornarà a comprovar a l'inici següent. */ }
-    try { pruneShareExports(); } catch { /* L'error de cau no afecta les dades originals. */ }
     void Promise.resolve().then(load);
   }, [load]);
+
+  useEffect(() => {
+    if (!ready) return;
+    // Les còpies i exportacions temporals es netegen quan la primera vista ja està disponible.
+    const cleanup = requestIdleCallback(() => {
+      try { removeTemporaryBackups(); } catch { /* Ho tornarem a provar en obrir l'atles. */ }
+      try { pruneShareExports(); } catch { /* Les dades originals continuen disponibles. */ }
+    });
+    return () => cancelIdleCallback(cleanup);
+  }, [ready]);
 
   useEffect(() => {
     if (!ready) return;
@@ -322,8 +337,7 @@ function useExplorationState() {
       if (__DEV__ && scopeRef.current === 'simulation') { resetFogCache(); changeJournal((value) => value + 1); await refresh(); }
     },
     completeWelcome: () => run(async () => {
-      await savePreference('firstTracePending', 'true');
-      await savePreference('welcomed', 'true');
+      await saveWelcome();
       setWelcomed(true);
       void recordBeta({ onboarding: 1 });
     }),

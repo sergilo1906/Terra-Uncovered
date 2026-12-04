@@ -258,7 +258,9 @@ async function restoreValidatedFile(folder: Directory, staged: File, confirm: (s
     await source.runAsync(`UPDATE trips SET paused_at=COALESCE(paused_at,?),task_error_at=NULL,
       anchor_lat=NULL,anchor_lng=NULL,anchor_accuracy=NULL,footprint='[]' WHERE ended_at IS NULL`, Date.now());
     await source.execAsync(`UPDATE gps_runtime SET paused=1,error=NULL WHERE id=1;
-      DELETE FROM preferences WHERE key='localGpsNoticesSince'; PRAGMA application_id=0`);
+      DELETE FROM preferences WHERE key IN ('localGpsNoticesSince', 'lastAtlasVisitAt')
+        OR (key='firstTracePending' AND EXISTS (SELECT 1 FROM cells));
+      PRAGMA application_id=0`);
     await assertIntegrity(source);
     const details = await backupSummary(source, version);
     const live = await database();

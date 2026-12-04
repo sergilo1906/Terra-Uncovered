@@ -58,6 +58,8 @@ import { WorldLabels } from './WorldLabels';
 
 interface MapProps {
   header?: ReactNode;
+  recordBack?: () => void;
+  highlightPlace?: boolean;
   footer: (position: Fix | null, share: () => void, sharing: boolean) => ReactNode;
   compact: boolean;
   fullscreen: boolean;
@@ -87,7 +89,7 @@ export function ExplorationMap(props: MapProps) {
   return <AtlasMap {...props} restored={restoreViewport(saved.data)} />;
 }
 
-function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored, historical = false, before, since, place, optionsRequest, offlineMap }: MapProps & { restored?: AtlasViewport }) {
+function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscreen, onFullscreen, restored, historical = false, before, since, place, optionsRequest, offlineMap }: MapProps & { restored?: AtlasViewport }) {
   const { fix, trip, fogUpdate, fogEpoch, scope, lang, t, scenario, appActive, localAtlasOnly, units, gps } = useExploration();
   const navigation = useNavigation();
   const router = useRouter();
@@ -167,6 +169,9 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
     return () => clearTimeout(timer);
   }, [positionTick, appActive]);
   const bearing = !stalePosition && course?.timestamp === positionTick ? course?.bearing : undefined;
+  const linkedPlace = useMemo<Feature<Point> | undefined>(() => place && highlightPlace ? {
+    type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [place.longitude, place.latitude] },
+  } : undefined, [place, highlightPlace]);
 
   const [viewState, setViewState] = useState<AtlasViewport>(() => restored ?? ({
     center: (nativeFix && !stalePosition
@@ -618,6 +623,12 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
               'icon-allow-overlap': true, 'icon-ignore-placement': true }} />
           </GeoJSONSource>
         )}
+        {linkedPlace && <GeoJSONSource id="atlas-linked-place" data={linkedPlace}>
+          <Layer type="circle" id="atlas-linked-place-ring" paint={{
+            'circle-color': atlas.paper, 'circle-opacity': 0.21, 'circle-radius': 14,
+            'circle-stroke-color': atlas.ink, 'circle-stroke-width': 2,
+          }} />
+        </GeoJSONSource>}
         {accuracy && <GeoJSONSource id="atlas-gps-accuracy-source" data={accuracy}>
           <Layer id="atlas-gps-accuracy-wash" type="fill" minzoom={13}
             paint={{ 'fill-color': atlas.red, 'fill-opacity': 0.12 }} />
@@ -642,7 +653,7 @@ function AtlasMap({ header, footer, compact, fullscreen, onFullscreen, restored,
         {!fullscreen && <View pointerEvents="none" style={[styles.statusInset, { height: safe.top }]} />}
         <View pointerEvents="box-none" style={[styles.top, styles.anchored, { top, left, right }]}>
           {!fullscreen && <View onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
-            {header ?? <FieldHeader map title={mapTitle?.name ?? words.world} detail={
+            {header ?? <FieldHeader map back={recordBack} backLabel={t.backToRecord} title={mapTitle?.name ?? words.world} detail={
               `${mapTitle?.selected ? words.selected : words.viewing} · ${stalePosition ? words.lastLocation :
                 currentPosition ? cameraMode === 'free' ? copy.gpsAvailable : copy[cameraMode] : words.unknownLocation}`
             } />}

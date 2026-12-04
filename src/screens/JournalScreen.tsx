@@ -28,6 +28,7 @@ import { shareExpeditionImage } from '../services/shareAtlas';
 import type { RoutePoint, Trip } from '../types/exploration';
 import { formatArea, formatDate, formatDuration, formatKilometers, formatNumber, type Units } from '../utils/format';
 import { periodRange } from '../utils/calendar';
+import { routeRecordId } from '../utils/routeParams';
 import { JourneyPhotos } from './JourneyPhotos';
 
 const firstPage: JournalCursor[] = [];
@@ -60,12 +61,13 @@ export function JournalScreen() {
     `${journalRevision}:${stats.trips}:${trip?.id}:${country ? trip?.meters : ''}`);
   const visible = page.data?.trips ?? [];
   const filterCountry = countries.data?.find((place) => place.kind === 'country' && place.id === country);
-  const openId = Number(openTrip);
-  const loadLinked = useCallback(() => Number.isSafeInteger(openId) && openId > 0 ? getFinishedTrip(openId, scope) : Promise.resolve(null),
+  const openId = routeRecordId(openTrip);
+  const hasLink = openTrip !== undefined && openTrip !== '';
+  const loadLinked = useCallback(() => openId === undefined ? Promise.resolve(null) : getFinishedTrip(openId, scope),
     [openId, scope]);
-  const direct = useAtlasQuery(`${scope}:${fogEpoch}:${openTrip ?? ''}`, loadLinked, journalRevision);
+  const direct = useAtlasQuery(`${scope}:${fogEpoch}:${openId ?? ''}`, loadLinked, journalRevision, hasLink);
   const selected = (selection?.scope === scope && selection.epoch === fogEpoch
-    ? (trip?.id === selection.id ? trip : visible.find((item) => item.id === selection.id)) : undefined) ?? direct.data;
+    ? (trip?.id === selection.id ? trip : visible.find((item) => item.id === selection.id)) : undefined) ?? (hasLink ? direct.data : undefined);
   const closeEntry = useCallback(() => {
     setSelection(undefined);
     if (openTrip) router.setParams({ openTrip: '' });
@@ -75,14 +77,20 @@ export function JournalScreen() {
   const hasEntry = !!selected;
   useFocusEffect(useCallback(() => {
     setNow(Date.now());
-    if (!hasEntry) return;
+    if (!hasEntry && !hasLink) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       closeEntry();
       return true;
     });
     return () => subscription.remove();
-  }, [hasEntry, closeEntry]));
+  }, [hasEntry, hasLink, closeEntry]));
   if (selected) return <JourneyEntry trip={selected} back={closeEntry} startEditing={!!openTrip} />;
+  if (hasLink) return <Page title={copy.journal} standalone profile={false} back={closeEntry}>
+    {direct.data === null ? <EmptyState icon="journal" message={words.expeditionUnavailable}
+      action={{ label: t.backToJournal, onPress: closeEntry }} /> :
+      <ReadState loading={t.loadingRecords} failed={direct.failed ? t.databaseError : undefined}
+        retry={{ label: t.retry, onPress: direct.refresh }} />}
+  </Page>;
   return (
     <Page title={copy.journal} standalone profile={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/progress'); }} scroll={false}>
       <FlatList data={visible} keyExtractor={(trip) => String(trip.id)} initialNumToRender={4}

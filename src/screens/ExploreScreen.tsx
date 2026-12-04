@@ -16,45 +16,54 @@ import { useAtlasSession, useExploration } from '../services/ExplorationProvider
 import { useAtlasBrief } from '../services/useAtlasBrief';
 import type { Fix } from '../types/exploration';
 import { formatArea, formatDistance, formatKilometers, formatNumber } from '../utils/format';
+import { mapRoutePlace, routeCountry, routeText } from '../utils/routeParams';
 
 export function ExploreScreen() {
   const { scope } = useAtlasSession();
   const [fullscreen, setFullscreen] = useState(false);
   const navigation = useNavigation();
-  const { placeLat, placeLon, placeFocus, placeZoom, territoryId, markerId, atlasOptions, offlineMap } = useLocalSearchParams<{
+  const router = useRouter();
+  const { placeLat, placeLon, placeFocus, placeZoom, territoryId, markerId, atlasOptions, offlineMap,
+    recordKind, recordId: recordParam, recordCountry } = useLocalSearchParams<{
     placeLat?: string; placeLon?: string; placeFocus?: string; placeZoom?: string; territoryId?: string; markerId?: string; atlasOptions?: string;
-    offlineMap?: string;
+    offlineMap?: string; recordKind?: string; recordId?: string; recordCountry?: string;
   }>();
-  const place = useMemo(() => {
-    const latitude = Number(placeLat), longitude = Number(placeLon);
-    if (!placeFocus || !Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return;
-    const zoom = Number(placeZoom);
-    const marker = Number(markerId);
-    return { latitude, longitude, key: placeFocus, territory: territoryId,
-      zoom: Number.isFinite(zoom) && zoom >= 1 && zoom <= 20 ? zoom : undefined,
-      markerId: Number.isSafeInteger(marker) && marker > 0 ? marker : undefined };
-  }, [placeLat, placeLon, placeFocus, placeZoom, territoryId, markerId]);
+  const place = useMemo(() => mapRoutePlace({ placeLat, placeLon, placeFocus, placeZoom, territoryId, markerId }),
+    [placeLat, placeLon, placeFocus, placeZoom, territoryId, markerId]);
+  const recordId = place && (recordKind === 'place' || recordKind === 'territory') ? routeText(recordParam) : undefined;
+  const returnToRecord = useCallback(() => {
+    if (!recordId) return false;
+    // Consumim el retorn perquè el botó enrere de la fitxa no torni a obrir-la.
+    router.setParams({ recordKind: '', recordId: '', recordCountry: '' });
+    if (recordKind === 'place') router.navigate({ pathname: '/places', params: { placeId: recordId, country: routeCountry(recordCountry) } });
+    else router.navigate({ pathname: '/territories', params: { id: recordId } });
+    return true;
+  }, [recordId, recordKind, recordCountry, router]);
   const reduced = useReducedMotion();
-  const { width, height } = useWindowDimensions();
-  const compact = width < 355 || height < 610;
+  const { width, height, fontScale } = useWindowDimensions();
+  const compact = width < 355 || height < 610 || width / fontScale < 275;
 
   useLayoutEffect(() => {
     navigation.setOptions({ tabBarStyle: fullscreen ? { display: 'none' } : atlasTabBar });
   }, [fullscreen, navigation]);
 
   useFocusEffect(useCallback(() => {
-    if (!fullscreen) return;
-    const statusBar = StatusBar.pushStackEntry({ hidden: true, animated: !reduced });
-    const back = BackHandler.addEventListener('hardwareBackPress', () => { setFullscreen(false); return true; });
-    return () => { back.remove(); StatusBar.popStackEntry(statusBar); };
-  }, [fullscreen, reduced]));
+    const statusBar = fullscreen ? StatusBar.pushStackEntry({ hidden: true, animated: !reduced }) : undefined;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!fullscreen) return returnToRecord();
+      setFullscreen(false);
+      return true;
+    });
+    return () => { back.remove(); if (statusBar) StatusBar.popStackEntry(statusBar); };
+  }, [fullscreen, reduced, returnToRecord]));
 
   return (
     <View style={styles.screen}>
       <ExplorationMap key={scope} compact={compact} fullscreen={fullscreen} place={place}
-        offlineMap={offlineMap}
+        recordBack={recordId ? returnToRecord : undefined} highlightPlace={!!recordId && recordKind === 'place'}
+        offlineMap={routeText(offlineMap)}
         onFullscreen={() => setFullscreen((value) => !value)}
-        optionsRequest={atlasOptions}
+        optionsRequest={routeText(atlasOptions)}
         footer={(position, share, sharing) => <ExpeditionPanel position={position} share={share} sharing={sharing} />} />
     </View>
   );
@@ -125,7 +134,7 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
       <View style={styles.sheet}>
         <View style={[styles.sheetTop, stacked && styles.stacked]}>
           <Pressable onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded }}
-            accessibilityLabel={`${expanded ? t.panelClose : t.panelOpen} · ${status} · ${t.area} ${area}`}
+            accessibilityLabel={`${expanded ? t.panelClose : t.panelOpen} · ${status} · ${t.area} ${area}${first ? ` · ${copy.firstReveal}` : ''}`}
             style={({ pressed }) => [styles.summaryButton, pressed && foundation.pressed]}>
             <View style={styles.readout}>
               <View style={styles.status}>

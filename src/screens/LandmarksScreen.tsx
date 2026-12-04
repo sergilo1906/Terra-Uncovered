@@ -20,22 +20,25 @@ import { useAtlasSession } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import { formatDate, formatDistance, formatNumber } from '../utils/format';
 import { distanceMeters } from '../utils/geo';
+import { routeCountry, routeText } from '../utils/routeParams';
 
 const preferenceKey = 'landmarkNotices';
 const ranges = [5, 25, 100];
 
 export function LandmarksScreen() {
   const { placeId, country } = useLocalSearchParams<{ placeId?: string; country?: string }>();
-  return placeId ? <LandmarkDetail key={placeId} id={placeId} country={country} /> : <LandmarkCatalogue />;
+  const id = routeText(placeId);
+  return placeId !== undefined ? <LandmarkDetail key={id} id={id} country={routeCountry(country)} /> : <LandmarkCatalogue />;
 }
 
-function LandmarkDetail({ id, country }: { id: string; country?: string }) {
+function LandmarkDetail({ id, country }: { id?: string; country?: string }) {
   const { lang, t, scope, units, fogEpoch, appActive } = useAtlasSession();
   const words = experience[lang];
   const labels = landmarkWords[lang];
   const router = useRouter();
   const revision = useLandmarkRevision();
   const load = useCallback(async () => {
+    if (!id) return null;
     const [place, visits, fix] = await Promise.all([getLandmark(id, country), landmarkVisits([id], scope), latestRecordedFix(scope)]);
     const nation = country ?? place?.country;
     const parent = nation ? await territoryEntry(`country:${nation}`) : null;
@@ -56,7 +59,8 @@ function LandmarkDetail({ id, country }: { id: string; country?: string }) {
   const distance = place && fix ? formatDistance(distanceMeters(fix, landmarkPosition(place)), lang, units) : undefined;
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/discover'); };
   return <Page standalone profile={false} back={back}>
-    {!query.data ? <ReadState loading={t.loadingRecords} failed={query.failed ? t.databaseError : undefined}
+    {query.data === null ? <EmptyState icon="pin" title={words.places} message={t.routeUnavailable} />
+      : !query.data ? <ReadState loading={t.loadingRecords} failed={query.failed ? t.databaseError : undefined}
       retry={{ label: t.retry, onPress: query.refresh }} /> : !place ? <EmptyState icon="pin"
       title={visit ? lang === 'es' ? visit.name_es : visit.name_en : words.places} message={words.landmarkUnavailable}
       action={{ label: words.download, onPress: () => router.push({ pathname: '/settings', params: { section: 'catalogs', country } }) }} /> :
@@ -79,7 +83,7 @@ function LandmarkDetail({ id, country }: { id: string; country?: string }) {
         {place.access === 'exterior' && <Text style={typography.body}>{words.usableExterior}</Text>}
         <Text style={typography.small}>{labels.exterior}</Text>
         <Action label={labels.openMap} icon="map" onPress={() => router.dismissTo({ pathname: '/explore',
-          params: atlasCoordinates(place.lat, place.lon) })} />
+          params: { ...atlasCoordinates(place.lat, place.lon), recordKind: 'place', recordId: place.id, recordCountry: place.country } })} />
         {!!query.data.linked.filter(Boolean).length && <Text accessibilityRole="header" style={typography.subheading}>{words.landmarkUse}</Text>}
         {query.data.linked.map((entry) => entry && <EntryRow key={entry.id} title={entry[lang]} detail={words.objective}
           onPress={() => router.push({ pathname: '/territories', params: { id: entry.id } })} />)}

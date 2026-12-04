@@ -12,7 +12,7 @@ type Brief = Awaited<ReturnType<typeof discoveriesAfter>>;
 export function useAtlasBrief(enabled: boolean, active: boolean, epoch: number, cells: number) {
   const [stored, setBrief] = useState<{ epoch: number; value: Brief }>();
   const [seenFirst, setSeenFirst] = useState(false);
-  const [first, setFirst] = useState(false);
+  const [first, setFirst] = useState<{ epoch: number; pending: boolean }>();
 
   useEffect(() => {
     if (!enabled) return;
@@ -29,7 +29,7 @@ export function useAtlasBrief(enabled: boolean, active: boolean, epoch: number, 
       const now = Date.now();
       const start = Number(await getPreference(lastOpened));
       if (!current) return;
-      if (start > 0 && now - start >= minimumAway) {
+      if (Number.isSafeInteger(start) && start > 0 && now - start >= minimumAway) {
         const value = await discoveriesAfter('real', start, now);
         if (!current) return;
         setBrief(value.area || value.newMeters || value.places || value.awards ? { epoch, value } : undefined);
@@ -44,11 +44,14 @@ export function useAtlasBrief(enabled: boolean, active: boolean, epoch: number, 
   useEffect(() => {
     if (!enabled || !active || !hasGround || seenFirst) return;
     let current = true;
-    void getPreference(firstTraceKey).then((flag) => { if (current) setFirst(flag === 'true'); }).catch(() => undefined);
+    void getPreference(firstTraceKey).then((flag) => {
+      if (current) setFirst({ epoch, pending: flag === 'true' });
+    }).catch(() => undefined);
     return () => { current = false; };
   }, [enabled, active, hasGround, epoch, seenFirst]);
 
-  return { first: enabled && hasGround && !seenFirst && first, brief: stored?.epoch === epoch && enabled ? stored.value : undefined,
+  return { first: enabled && hasGround && !seenFirst && first?.epoch === epoch && first.pending,
+    brief: stored?.epoch === epoch && enabled ? stored.value : undefined,
     closeFirst: () => {
       setSeenFirst(true);
       void savePreference(firstTraceKey, 'false').catch(() => undefined);

@@ -17,16 +17,18 @@ import { useAtlasSession } from '../services/ExplorationProvider';
 import { shareExpeditionImage } from '../services/shareAtlas';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import { formatArea, formatDate, formatDuration, formatKilometers, formatNumber } from '../utils/format';
+import { routeRecordId } from '../utils/routeParams';
 
 export function ExpeditionSummaryScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id: param } = useLocalSearchParams<{ id: string }>();
+  const id = routeRecordId(param);
   const { scope, lang, t, units, fogEpoch } = useAtlasSession();
   const words = fieldTrips[lang];
   const copy = experience[lang];
   const [sharing, setSharing] = useState(false);
   const load = useCallback(async () => {
-    const trip = Number.isSafeInteger(Number(id)) && Number(id) > 0 ? await getFinishedTrip(Number(id), scope) : null;
+    const trip = id === undefined ? null : await getFinishedTrip(id, scope);
     if (!trip || trip.endedAt === null) return null;
     const closed = { ...trip, endedAt: trip.endedAt };
     const [points, rewards, finds] = await Promise.all([
@@ -74,7 +76,7 @@ export function ExpeditionSummaryScreen() {
           icon={<AtlasStamp tone="region" size={37} />} />)}</Panel>
       </>}
       <View style={foundation.actions}>
-        <Action icon="journal" label={copy.notes} onPress={() => router.dismissTo({ pathname: '/journal', params: { openTrip: id } })} />
+        <Action icon="journal" label={copy.notes} onPress={() => router.dismissTo({ pathname: '/journal', params: { openTrip: String(trip.id) } })} />
         {!!record.points.length && <Action icon="map" label={words.shareMap} secondary disabled={sharing} onPress={share} />}
       </View>
     </>}

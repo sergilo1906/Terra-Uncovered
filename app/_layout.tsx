@@ -2,6 +2,7 @@
 import { getLocales } from 'expo-localization';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { useRef, useState } from 'react';
 import { StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FieldFeedback } from '../src/components/FieldFeedback';
@@ -23,9 +24,16 @@ function showAtlas() {
 // La pantalla de recuperació no mostra l'excepció ni dades que puguin sortir als registres.
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   const t = translations[getLocales()[0]?.languageCode === 'es' ? 'es' : 'en'];
+  const running = useRef(false);
+  const [pending, setPending] = useState(false);
   return <View style={styles.recovery} onLayout={showAtlas}>
     <Text accessibilityRole="alert" style={typography.bodyLight}>{t.unexpectedError}</Text>
-    <Action label={t.retry} onPress={() => { void retry(); }} />
+    <Action label={t.retry} pending={pending} onPress={() => {
+      if (running.current) return;
+      running.current = true;
+      setPending(true);
+      void retry().catch(() => undefined).finally(() => { running.current = false; setPending(false); });
+    }} />
   </View>;
 }
 

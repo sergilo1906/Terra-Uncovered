@@ -109,6 +109,8 @@ El primer recorrido completo registró dos cierres de Android en `MLRNMapViewMod
 
 El APK revisado volvió al mapa tres veces tras pasar al segundo plano y abrió el atlas en orientación horizontal. SQLite conservó el esquema 13, los recuentos de celdas, viajes, huellas, premios y visitas, y la comprobación `PRAGMA quick_check` devolvió `ok`. El registro de cierres de esa pasada quedó vacío. [Mapa al volver](../dist/QA-Fase26/final/58-mapa-despues-de-suspender.png) · [Orientación horizontal](../dist/QA-Fase26/final/44-mapa-apaisado.png) · [Resultados nativos](../dist/QA-Fase26/final/result.json)
 
+La repetición abrió la leyenda plegada, comprobó zoom, rotación, norte, filtros y pantalla completa, y reinició el mapa sin conexión. Las dos comprobaciones pasaron y sus recuentos de progreso se conservaron. [Leyenda](../dist/QA-Fase26/final-reintento/32-leyenda.png) · [Atlas sin conexión](../dist/QA-Fase26/final-reintento/27-sin-conexion.png) · [Resultados de la repetición](../dist/QA-Fase26/final-reintento/result.json)
+
 ## Estado de los bloques
 
 | Bloque | Estado comprobado | Validación pendiente |
