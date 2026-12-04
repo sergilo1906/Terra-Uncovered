@@ -2,7 +2,8 @@
 import { placesAt } from '../src/exploration/places';
 import { journeyGeometry } from '../src/maps/journeyGeometry';
 import { shareAtlasStyle } from '../src/maps/exportStyle';
-import { achievements, explorationLevel } from '../src/services/achievements';
+import { achievements, experienceForArea, explorationLevel } from '../src/services/achievements';
+import { formatSquareKilometers, goalUnitScale } from '../src/utils/format';
 import { formatRoute } from '../src/services/routeFormats';
 import { periodRange, splitByDay } from '../src/utils/calendar';
 
@@ -74,4 +75,19 @@ test('draws each track segment separately and splits a route across the antimeri
   expect(geometry.features[0].geometry).toMatchObject({ coordinates: [expect.any(Array), [180, 10]] });
   expect(geometry.features[1].geometry).toMatchObject({ coordinates: [[-180, 10], expect.any(Array)] });
   expect(Math.abs(view.center[0])).toBeGreaterThan(179);
+});
+
+test('never promotes an invalid area to the legendary rank', () => {
+  for (const area of [NaN, Infinity, -Infinity, -1]) {
+    expect(experienceForArea(area)).toBe(0);
+    expect(explorationLevel(area)).toMatchObject({ xp: 0, number: 1, progress: 0 });
+  }
+});
+test('converts personal goal amounts without changing their stored SI units', () => {
+  expect(goalUnitScale('meters', 'metric')).toBe(1000);
+  expect(goalUnitScale('area', 'metric')).toBe(1000000);
+  expect(goalUnitScale('meters', 'imperial')).toBe(1609.344);
+  expect(goalUnitScale('area', 'imperial')).toBeCloseTo(2589988.110336, 6);
+  expect(goalUnitScale('trips', 'imperial')).toBe(1);
+  expect(formatSquareKilometers(goalUnitScale('area', 'imperial'), 'en', 'imperial')).toBe('1 mi²');
 });

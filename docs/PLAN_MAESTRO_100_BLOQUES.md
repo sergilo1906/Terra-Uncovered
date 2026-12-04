@@ -242,3 +242,5 @@ Fase 28, cambio remoto `7954be7`. Descubrir elige la posición reciente y separa
 | 062 | `useDiscoveryLocation`, `discoveryPosition`, `discoverAtlas`, `utils/geo` | Solo posiciones recientes válidas para cercanía. Viajes anteriores y objetivos locales tienen encabezados propios. Se comprueban distancia, exclusión de visitas previas y conservación de objetivos propios en territorios heredados. | Utilidad percibida y comportamiento de ubicación en trayectos físicos pendientes. |
 
 [Informe de fase 28, capturas, rendimiento y resultados](FASE_28_DESCUBRIR_TERRITORIOS_Y_LUGARES.md)
+
+Fase 29, cambio remoto `ab4f998`. Los objetivos convierten las unidades de edición y el cálculo de experiencia descarta superficies no finitas.
