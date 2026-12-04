@@ -286,7 +286,9 @@ test('retains both countries and the earlier footprints after a simulated border
   expect((await getStats('simulation')).countries).toBe(2);
   expect((await getStats('real')).countries).toBe(0);
   const preview = await atlas.listTripPreview(trip, 'simulation');
-  expect(preview.length).toBeLessThanOrEqual(49);
+  // La mostra pot superar el pressupost base per conservar els extrems dels trams.
+  const segments = new Set((await atlas.listTripRoute(trip, 'simulation')).map(({ segment }) => segment));
+  expect(preview.length).toBeLessThanOrEqual(49 + 2 * Math.max(0, segments.size - 1));
   expect(preview[0].timestamp).toBe(fixes[0].timestamp);
   expect(preview[preview.length - 1].timestamp).toBe(result?.strokes.at(-1)?.timestamp);
   const file = fixture.openFixture(names.simulation);
@@ -302,8 +304,23 @@ test('samples the same ordered points and preserves GPS gaps in a long preview',
     INSERT INTO route_points(trip_id,timestamp,latitude,longitude,accuracy,segment)
     SELECT ?,i,28,-15,5,CASE WHEN i<50 THEN 0 ELSE 1 END FROM seq`, trip);
   expect((await atlas.listTripPreview(trip, 'simulation', 4)).map(({ timestamp, segment }) => [timestamp, segment]))
-    .toEqual([[1, 0], [28, 0], [55, 1], [82, 1], [107, 1]]);
+    .toEqual([[1, 0], [28, 0], [49, 0], [50, 1], [55, 1], [82, 1], [107, 1]]);
   expect(await atlas.listTripPreview(trip + 1, 'simulation')).toEqual([]);
+});
+
+test('keeps short route segments and both endpoints in sampled diary previews', async () => {
+  const trip = await createTrip('foreground', 'simulation');
+  const db = await database('simulation');
+  const start = (await activeTrip('simulation'))!.startedAt;
+  for (let i = 0; i < 12; i++) {
+    await db.runAsync('INSERT INTO route_points (trip_id,timestamp,latitude,longitude,accuracy,segment) VALUES (?,?,?,?,?,?)',
+      trip, start + i * 1000, position.latitude, position.longitude, 5, i < 4 ? 0 : i < 6 ? 1 : 2);
+  }
+  const points = await atlas.listTripPreview(trip, 'simulation', 2);
+  expect(points.map(({ timestamp }) => (timestamp - start) / 1000)).toEqual([0, 3, 4, 5, 6, 11]);
+  expect(points.map(({ segment }) => segment)).toEqual([0, 0, 1, 1, 2, 2]);
+  await expect(atlas.listTripPreview(trip, 'simulation', 0)).rejects.toThrow('Invalid route sample size.');
+  await finishTrip(trip, 'simulation');
 });
 
 test('finds persisted footprints across the antimeridian near the Mercator limit', async () => {

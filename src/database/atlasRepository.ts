@@ -26,19 +26,24 @@ export async function listTripRoute(id: number, scope: ExplorationScope) {
     SELECT timestamp, latitude, longitude, segment FROM route_points WHERE trip_id = ? ORDER BY timestamp`, id);
 }
 
-// Comptem per la clau del viatge. Així SQLite pot numerar els punts sense reordenar tota la ruta.
-// La mostra conserva els segments i sempre inclou l'últim punt.
+// Conservem els extrems de cada tram, fins i tot si és massa curt per al mostreig global.
+// La mida és orientativa: els talls de senyal poden requerir més punts.
 export async function listTripPreview(id: number, scope: ExplorationScope, sampleSize = 48) {
+  if (!Number.isSafeInteger(sampleSize) || sampleSize < 1) throw new Error('Invalid route sample size.');
   return (await database(scope)).getAllAsync<RoutePoint>(`
     WITH numbered AS (
       SELECT timestamp, latitude, longitude, segment,
-        ROW_NUMBER() OVER (ORDER BY timestamp) AS position
+        ROW_NUMBER() OVER (ORDER BY timestamp) AS position,
+        LAG(segment) OVER (ORDER BY timestamp) AS previous_segment,
+        LEAD(segment) OVER (ORDER BY timestamp) AS next_segment
       FROM route_points WHERE trip_id = ?
     ), total AS (
       SELECT COUNT(*) AS length FROM route_points WHERE trip_id = ?
     )
     SELECT timestamp, latitude, longitude, segment FROM numbered CROSS JOIN total
-    WHERE position = length OR (position - 1) % MAX(1, (length + ? - 1) / ?) = 0
+    WHERE previous_segment IS NULL OR next_segment IS NULL
+      OR previous_segment <> segment OR next_segment <> segment
+      OR (position - 1) % MAX(1, (length + ? - 1) / ?) = 0
     ORDER BY timestamp`, id, id, sampleSize, sampleSize);
 }
 

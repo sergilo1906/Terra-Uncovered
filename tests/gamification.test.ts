@@ -138,3 +138,12 @@ test('keeps half-open periods across the year and does not plot invalid measurem
   const points = chartAreas(bins, [{ day: '2026-12-01', area: 13 }, { day: '2026-12-08', area: -1 }, { day: '2027-01-01', area: 900 }]);
   expect(points.map(chartValue)).toEqual([13, undefined, 0, 0, 0]);
 });
+
+test('rejects invalid route points instead of exporting malformed GPX or GeoJSON', () => {
+  const point = { latitude: 51.9, longitude: -8.5, timestamp: 1000, segment: 0 };
+  for (const invalid of [{ latitude: NaN }, { latitude: 91 }, { longitude: 181 },
+    { timestamp: Infinity }, { timestamp: 9e15 }, { segment: -1 }, { segment: 0.5 }]) {
+    expect(() => formatRoute([{ ...point, ...invalid }], 'Atlas', 'gpx')).toThrow('Invalid route point.');
+    expect(() => formatRoute([{ ...point, ...invalid }], 'Atlas', 'geojson')).toThrow('Invalid route point.');
+  }
+});
