@@ -91,10 +91,10 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 083 | 31 | Preferencias — idiomas, unidades, movimiento reducido, háptica y mapa | Pendiente |
 | 084 | 31 | Notificaciones — descubrimientos, desbloqueos, avisos GPS, permisos y frecuencia | Pendiente |
 | 085 | 31 | Mapas offline — descarga, selección, estimación, pausa, reanudación y eliminación | Pendiente |
-| 086 | 31 | Catálogos geográficos offline — instalación, descarga, validación y actualización | Pendiente |
-| 087 | 31 | Catálogos de lugares offline — capitales, lugares, paquetes y reprocesamiento | Pendiente |
+| 086 | 31 | Catálogos geográficos offline — instalación, descarga, validación y actualización | Parcial: corrección remota; validación local pendiente |
+| 087 | 31 | Catálogos de lugares offline — capitales, lugares, paquetes y reprocesamiento | Parcial: corrección remota; validación local pendiente |
 | 088 | 31 | Almacenamiento y caché — espacio, temporales, fotos y limpieza | Pendiente |
-| 089 | 31 | Copias — exportar, importar, programación y restauración; auditoría criptográfica aplazada | Pendiente |
+| 089 | 31 | Copias — exportar, importar, programación y restauración; auditoría criptográfica aplazada | Parcial: corrección remota; validación local pendiente |
 | 090 | 31 | Privacidad y control — eliminación, reinicio, permisos e información; auditoría específica de seguridad aplazada | Pendiente |
 | 091 | 22 | Arquitectura — estructura, tecnologías, dependencias, módulos, estado y mantenibilidad | Parcial: revisión remota |
 | 092 | 22 | Base de datos — SQLite, tablas, índices, transacciones, migraciones, relaciones e integridad | Parcial: cambios remotos |
@@ -130,3 +130,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - Fase 29: los objetivos personales respetan las unidades métricas/imperiales al editar y mostrar sus cantidades; se conserva el almacenamiento en metros, m² y número de expediciones, así como las metas predefinidas. El cálculo de XP rechaza áreas no finitas con un valor defensivo de cero (no modifica estadísticas persistidas). Se mantienen los diez rangos, los 52 logros y todos sus umbrales. Dos pruebas Jest añadidas; ejecución, edición de objetivos y comprobación visual pendientes.
 
 - Fase 30: el muestreo del diario y resumen conserva los extremos de todos los tramos, incluidos los cortos; el presupuesto de puntos pasa a ser orientativo y se valida el tamaño de muestra. GPX y GeoJSON rechazan puntos inválidos en vez de escribir archivos incorrectos. La consulta SQL se comprobó externamente con SQLite 3.46.1: tres tramos y una ruta continua de 1.000 puntos. Pruebas Jest añadidas; suite completa y exportación nativa pendientes. No se modifican datos históricos, GPS, reglas ni dependencias.
+
+- Fase 31: la clave de las copias programadas permanece consultable cuando se desactiva la programación sin borrar la clave. El reconciliador de catálogos comprueba cancelación antes de abrir nuevas tareas y después de las comprobaciones asíncronas de permisos; una política de descarga desconocida no autoriza transferencias. Se añaden pruebas de cancelación y política. Pruebas Jest y verificación nativa pendientes. No se modifican el cifrado, el formato de copias, los catálogos ni los datos históricos.
