@@ -1,7 +1,7 @@
 // Orquestra la càmera, el GPS visible, la boira i els marcadors del mapa principal.
 import { Camera, type CameraRef, GeoJSONSource, type GeoJSONSourceRef, Images, Layer, Map, type ViewState, type ViewStateChangeEvent } from '@maplibre/maplibre-react-native';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
-import type { Feature, FeatureCollection, Point } from 'geojson';
+import type { Feature, FeatureCollection, MultiPolygon as PolygonGeometry, Point } from 'geojson';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -50,7 +50,7 @@ import { useReducedMotion } from '../components/useReducedMotion';
 import { recordBeta } from '../services/betaMetrics';
 import { accuracyCircle, courseFromFixes, positionMaxAge, validMapPosition } from './positionOverlay';
 import { TerritorySheet } from './TerritorySheet';
-import { atlasFrontiers, atlasTerritoryAt, loadRewardGeometry } from './unlockGeometry';
+import { atlasFrontiers, atlasTerritoryAt, loadRewardGeometry, outlineBounds, territoryOutline } from './unlockGeometry';
 import { type AtlasArea, type AtlasViewport, atlasViewportPreference, canReuseAtlasArea, degreesFromNorth, discoveryBounds, flatMapBounds,
   maxZoom, minZoom, restoreViewport, saveableViewport, zoomStep } from './viewport';
 import { worldLabelBand } from './atlasWorld';
@@ -314,21 +314,40 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
     else camera.current.flyTo({ ...next, duration: 620 });
   }, [reduced]);
 
+  const fitTerritory = useCallback((bounds: [number, number, number, number]) => {
+    const side = Math.min(60, (mapSize?.width ?? 375) * 0.18);
+    const vertical = Math.min(144, (mapSize?.height ?? 650) * 0.22);
+    cameraTouched.current = true;
+    saveOnSettle.current = true;
+    camera.current?.fitBounds(bounds, { padding: { top: vertical, right: side, bottom: vertical, left: side },
+      duration: reduced ? 0 : 520, easing: 'ease' });
+  }, [mapSize?.height, mapSize?.width, reduced]);
+
+  const outlineId = place?.territory;
+  const loadOutline = useCallback(async () => outlineId ? await territoryOutline(outlineId) ?? null : null, [outlineId]);
+  const { data: outline, failed: outlineFailed } = useAtlasQuery(outlineId ?? '', loadOutline, undefined, focused && !!outlineId);
+  const linkedOutline = useMemo<Feature<PolygonGeometry> | undefined>(() => selectedTerritory === outlineId && outline?.length ? ({
+    type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: outline }, properties: {},
+  }) : undefined, [outline, outlineId, selectedTerritory]);
+
   useEffect(() => {
     if (!place || !focused || readyKey !== mapKey || shownPlace.current === place.key) return;
+    if (place.territory && outline === undefined && !outlineFailed) return;
     let active = true;
     const frame = requestAnimationFrame(() => {
       shownPlace.current = place.key;
       setSelectedTerritory(place.territory);
       tap.current++;
       setCameraMode('free');
-      flyToFix(place, place.zoom);
+      const bounds = outlineBounds(outline ?? undefined, place.longitude);
+      if (bounds) fitTerritory(bounds);
+      else flyToFix(place, place.zoom);
       if (place.markerId) void getMarker(scope, place.markerId).then((marker) => {
         if (active && marker) setMarkerBook({ center: marker, initial: marker });
       }).catch(() => undefined);
     });
     return () => { active = false; cancelAnimationFrame(frame); };
-  }, [place, focused, readyKey, mapKey, flyToFix, scope]);
+  }, [place, focused, readyKey, mapKey, outline, outlineFailed, fitTerritory, flyToFix, scope]);
   useEffect(() => {
     if (cameraTouched.current || historical || restored || place || !trackingView || !nativeFix || readyKey !== mapKey) return;
     if (Date.now() - nativeFix.timestamp > 30_000 || viewport.current.zoom > 1.5) return;
@@ -623,6 +642,10 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
               'icon-allow-overlap': true, 'icon-ignore-placement': true }} />
           </GeoJSONSource>
         )}
+        {linkedOutline && <GeoJSONSource id="atlas-linked-territory" data={linkedOutline}>
+          <Layer type="line" id="atlas-linked-territory-outline" paint={{ 'line-color': atlas.ink,
+            'line-width': 2.2, 'line-opacity': 0.9, 'line-dasharray': [3, 1.5] }} />
+        </GeoJSONSource>}
         {linkedPlace && <GeoJSONSource id="atlas-linked-place" data={linkedPlace}>
           <Layer type="circle" id="atlas-linked-place-ring" paint={{
             'circle-color': atlas.paper, 'circle-opacity': 0.21, 'circle-radius': 14,
@@ -741,10 +764,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
       {territory && !historical && <TerritorySheet key={territory.id} {...territory} close={() => showTerritory(undefined)}
         fit={(bounds) => {
           setCameraMode('free');
-          cameraTouched.current = true;
-          saveOnSettle.current = true;
-          camera.current?.fitBounds(bounds, { padding: { top: 144, right: 60, bottom: 145, left: 52 },
-            duration: reduced ? 0 : 520, easing: 'ease' });
+          fitTerritory(bounds);
         }} />}
     </View>
   );

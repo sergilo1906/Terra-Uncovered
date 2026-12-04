@@ -43,6 +43,7 @@ export interface TerritoryRow {
 export interface Territory extends Omit<TerritoryRow, 'detail'> {
   detail: {
     continent?: string;
+    sovereignty?: string;
     legacyId?: string;
     parent?: string | null;
     group?: string;

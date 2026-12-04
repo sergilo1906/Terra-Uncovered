@@ -154,6 +154,14 @@ export async function landmarkVisits(ids: string[], scope: ExplorationScope) {
   return new Map(rows.map((visit) => [currentCatalogId(visit.place, landmarkManifest.equivalences), visit]));
 }
 
+export async function countryVisitKeys(country: string, scope: ExplorationScope) {
+  if (scope !== 'real') return [];
+  const rows = await (await database()).getAllAsync<{ place: string }>(`SELECT place FROM poi_visits
+    WHERE place LIKE ? OR EXISTS (SELECT 1 FROM json_each(territories) WHERE value=? OR value LIKE ?)`,
+  `place:${country}:%`, `country:${country}`, `%:${country}:%`);
+  return [...new Set(rows.flatMap(({ place }) => equivalents(place, landmarkManifest.equivalences)))];
+}
+
 export async function recentLandmarkEvents(scope: ExplorationScope) {
   if (scope !== 'real') return [];
   return (await database()).getAllAsync<LandmarkVisit & { discovered_at: number; shown: number }>(`SELECT v.*,e.discovered_at,e.shown

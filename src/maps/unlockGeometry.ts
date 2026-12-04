@@ -221,12 +221,17 @@ export async function atlasCoverage(id: string, scope: ExplorationScope, current
 
 export async function atlasTerritoryBounds(id: string, longitude: number): Promise<[number, number, number, number] | undefined> {
   const shape = await territoryOutline(id);
+  return outlineBounds(shape, longitude);
+}
+
+export function outlineBounds(shape: MultiPolygon | undefined, longitude: number): [number, number, number, number] | undefined {
   if (!shape?.length) return;
   let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
   for (const [outer] of shape) for (const [x, y] of outer) {
     const dx = longitude + wrapLongitude(x - longitude);
     west = Math.min(west, dx); east = Math.max(east, dx);
-    south = Math.min(south, Math.max(-MERCATOR_LIMIT, y)); north = Math.max(north, Math.min(MERCATOR_LIMIT, y));
+    const latitude = Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, y));
+    south = Math.min(south, latitude); north = Math.max(north, latitude);
   }
-  return [west, south, east, north];
+  if (west < east && south < north) return [west, south, east, north];
 }

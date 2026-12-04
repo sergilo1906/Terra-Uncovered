@@ -7,16 +7,11 @@ import { palette, space, typography } from '../components/theme';
 import { Action, Panel } from '../components/ui';
 import { useReducedMotion } from '../components/useReducedMotion';
 import { listMarkers, removeMarker, saveMarker } from '../database/atlasRepository';
-import type { StringKey } from '../i18n/strings';
+import { markerLabels } from '../i18n/discovery';
 import { fieldTrips } from '../i18n/passport';
 import { useExploration } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import { markerCategories, type Coordinate, type MarkerCategory, type SavedMarker } from '../types/exploration';
-
-const markerLabels: Record<MarkerCategory, StringKey> = {
-  home: 'markerHome', favorite: 'markerFavorite', viewpoint: 'markerViewpoint', nature: 'markerNature',
-  restaurant: 'markerRestaurant', historic: 'markerHistoric', other: 'markerOther',
-};
 
 export const markerColors: Record<MarkerCategory, string> = {
   home: palette.rust, favorite: '#8C4668', viewpoint: '#3A6673', nature: '#4A6440',

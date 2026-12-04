@@ -10,6 +10,8 @@ La fase 21 deja un APK para la prueba personal, las instrucciones de iOS y el pl
 
 La fase 22 revisa la arquitectura, la coherencia del producto y el rendimiento de SQLite. [Informe de arquitectura y optimización](docs/FASE_22_ARQUITECTURA_Y_OPTIMIZACION.md) · [Plan maestro](docs/PLAN_MAESTRO_100_BLOQUES.md)
 
+La fase 28 amplía el directorio mundial, la búsqueda local y las recomendaciones de exploración. El informe enlaza los resultados, la compilación Android y las limitaciones de cada bloque. [Descubrir, territorios y lugares](docs/FASE_28_DESCUBRIR_TERRITORIOS_Y_LUGARES.md)
+
 El registro GPS funciona sin conexión. El atlas incluye una vista mundial local de Natural Earth. OpenFreeMap y Mapzen suministran las teselas de detalle y relieve cuando hay conexión. La app funciona sin cuenta, claves de API ni backend propio. Las coordenadas del viaje y el historial se guardan en el dispositivo. Los proveedores reciben las solicitudes de las teselas que se visualizan.
 
 La exploración automática se activa voluntariamente desde la bienvenida o Ajustes. Android e iOS deciden cuándo pueden entregar ubicaciones, incluso con la pantalla bloqueada. Finalizar una expedición la archiva y mantiene la autorización para detectar el próximo desplazamiento. El terreno recorrido, la superficie revelada por premios y las visitas acreditadas se consultan por separado.

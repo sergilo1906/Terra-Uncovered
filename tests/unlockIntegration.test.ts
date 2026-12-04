@@ -188,7 +188,7 @@ test('global search finds geometry, public references and personal markers witho
 test('abandons a catalog search before opening national packages if the query is superseded', async () => {
   const current = jest.fn().mockReturnValueOnce(true).mockReturnValue(false);
   expect(await searchAtlas('Cork', 'simulation', current)).toEqual({
-    territories: [], places: [], markers: [], needsDetail: false,
+    territories: [], places: [], markers: [], needsDetail: false, countryNames: new Map(), detailCountry: undefined,
   });
   expect(current).toHaveBeenCalledTimes(2);
 });

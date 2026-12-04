@@ -9,7 +9,9 @@ param(
     [switch]$ScreensOnly,
     [switch]$DesignEvidence,
     [switch]$ExpectRadioChecked,
-    [switch]$NavigationEvidence
+    [switch]$NavigationEvidence,
+    [switch]$DiscoveryEvidence,
+    [switch]$ReferenceDiscovery
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'android-ui.ps1') -AuditSerial $Serial -Standalone
@@ -127,6 +129,39 @@ function Check([string]$case, [scriptblock]$action) {
         Write-Host "FAIL  $case $($_.Exception.Message)"
         try { Save-AuditScreen (Join-Path $Output ('failed-' + ($case -replace '\W+', '-') + '.png')) } catch { }
     }
+}
+
+function Search-Discovery([string]$term) {
+    Open-Route 'discover' | Out-Null
+    Wait-AuditLabel 'Search the atlas' | Out-Null
+    $input = (Get-AuditUi).SelectSingleNode('//*[@class="android.widget.EditText"]')
+    Invoke-AuditNode $input
+    Invoke-AuditAdb shell input keyevent 123
+    for ($i=0; $i -lt $input.GetAttribute('text').Length; $i++) {
+        if ($input.GetAttribute('text') -eq 'Search the atlas') { break }
+        Invoke-AuditAdb shell input keyevent 67
+    }
+    Invoke-AuditAdb shell input text ($term -replace ' ', '%s')
+    Invoke-AuditAdb shell input keyevent 4
+}
+
+function Tap-DiscoveryResult([string]$label) {
+    for ($i=0; $i -lt 6; $i++) {
+        $node = (Get-AuditUi).SelectNodes('//*[@clickable="true" and @class!="android.widget.EditText"]') | Where-Object {
+            $_.GetAttribute('content-desc') -match $label -or $_.GetAttribute('text') -match $label -or
+                @($_.SelectNodes('.//*[@text!=""]') | Where-Object { $_.GetAttribute('text') -match $label }).Count -gt 0
+        } | Select-Object -First 1
+        if ($node) { Invoke-AuditNode $node; return }
+        Audit-Swipe 530 1730 530 900 280
+    }
+    throw "No s'ha trobat un resultat per $label"
+}
+
+function Set-DiscoveryPosition([double]$latitude, [double]$longitude) {
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $lat = $latitude.ToString([Globalization.CultureInfo]::InvariantCulture)
+    $lon = $longitude.ToString([Globalization.CultureInfo]::InvariantCulture)
+    Sql "UPDATE trips SET last_lat=$lat,last_lng=$lon,last_time=$now,last_accuracy=8 WHERE id=(SELECT id FROM trips ORDER BY last_time DESC LIMIT 1);"
 }
 
 try {
@@ -333,15 +368,15 @@ try {
             Tap '^Search the atlas$'
             Invoke-AuditAdb shell input text 'Cork'
             Invoke-AuditAdb shell input keyevent 4
-            Wait-AuditLabel '^\s*County Cork(?:\.|\s*$)' | Out-Null
-            Tap '^County Cork(?:\.|$)'
-            Capture 'Frame territory' '84-territorio-desde-busqueda'
-            Tap '^Frame territory$'
+            Wait-AuditLabel 'County Cork' | Out-Null
+            Tap-DiscoveryResult '^County Cork'
+            Capture 'County Cork' '84-territorio-desde-busqueda'
+            Tap '^Frame territory$' -Scroll
             Wait-AuditLabel 'Back to record' | Out-Null
             Start-Sleep -Seconds 2
             Capture 'Back to record' '85-territorio-encuadrado'
             Tap '^Back to record$'
-            Wait-AuditLabel 'Frame territory' | Out-Null
+            Wait-AuditLabel 'County Cork' | Out-Null
             Assert-Audit ((Counts) -eq $before) 'Enquadrar un territori no canvia el progrés.'
         }
         Check 'Navigation landmark to map and back' {
@@ -734,6 +769,158 @@ try {
     Set-Fixture '07-ireland.db'
     Check 'Unlocked country plate' { Visit 'territories?id=country%3AIRL' 'Unlocked through objectives' '30-pais-desbloqueado' }
     Check 'Unlocked region plate' { Visit 'territories?id=zone%3AIRL%3AMUNSTER' 'Unlocked through objectives' '31-region-desbloqueada' }
+    if ($DiscoveryEvidence) {
+        Check 'Discovery empty and existing progress' {
+            Set-Fixture '00-world-unknown.db'
+            Visit 'discover' 'Check your location' '01-descubrir-sin-ubicacion'
+            Assert-Audit ((Counts) -eq '0,0,0,0,0') 'Entrar a Descobrir no crea activitat.'
+        }
+        Check 'Discovery performance reference and current' {
+            Set-Fixture '05-cork-local.db'
+            $measurements = @()
+            for ($run=1; $run -le 3; $run++) {
+                foreach ($target in @(
+                    @{ route='discover'; label='Search the atlas'; name='discover' },
+                    @{ route='territories'; label='Find a territory'; name='directory' },
+                    @{ route='territories?id=group%3AIRL%3ACORK'; label='New distance'; name='territory' },
+                    @{ route='places?placeId=poi%3AQ3054294&country=IRL'; label='How to confirm a visit'; name='place' }
+                )) {
+                    $watch = [Diagnostics.Stopwatch]::StartNew()
+                    Open-Route $target.route | Out-Null
+                    Wait-AuditLabel $target.label | Out-Null
+                    $watch.Stop()
+                    $measurements += [pscustomobject]@{ view=$target.name; run=$run; elapsedMs=$watch.ElapsedMilliseconds }
+                }
+                Open-Route 'discover' | Out-Null
+                $watch = [Diagnostics.Stopwatch]::StartNew()
+                Search-Discovery $(if ($run % 2) { 'Barcelona' } else { 'Tarragona' })
+                Wait-AuditLabel 'Capitals and cities|Landmarks|Province' | Out-Null
+                $watch.Stop()
+                $measurements += [pscustomobject]@{ view='search-plus-keyboard'; run=$run; elapsedMs=$watch.ElapsedMilliseconds }
+                $measurements | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $Output 'discovery-performance.json')
+            }
+        }
+        Check 'Discovery Cork and linked records' {
+            Set-Fixture '05-cork-local.db'
+            Set-DiscoveryPosition 51.8985 -8.4756
+            $snapshot = Counts
+            Visit 'discover' 'Near you' '02-descubrir-con-ubicacion'
+            Save-AuditScreen (Join-Path $Output '03-objetivo-y-cercania.png')
+            Search-Discovery 'Blarney Castle'
+            Capture 'Blarney Castle' '04-busqueda-blarney'
+            Tap-DiscoveryResult '^Blarney Castle'
+            Capture 'How to confirm a visit' '05-blarney-informativo'
+            Visit 'places?placeId=poi%3AQ3054294&country=IRL' 'How to confirm a visit' '06-mercado-cork'
+            Wait-AuditLabel 'First discovery|Latest discovery' | Out-Null
+            Tap '^Locate on map$' -Scroll
+            Capture 'Back to record' '07-lugar-mapa'
+            Visit 'territories?id=county%3AIRL%3ACO' 'County Cork' '08-condado-cork'
+            Tap '^Frame territory$' -Scroll
+            Wait-AuditLabel 'Back to record' | Out-Null
+            Start-Sleep -Seconds 2
+            Capture 'Back to record' '09-condado-encuadrado'
+            Visit 'places?placeId=poi%3AQ2339141&country=IRL' 'To visit' '25-lugar-pendiente'
+            Assert-Audit ((Counts) -eq $snapshot) 'Les cerques i les fitxes mantenen la petjada, les visites i els premis.'
+        }
+        Check 'Discovery Spain and Catalan administrative records' {
+            Set-Fixture '05-cork-local.db'
+            Set-DiscoveryPosition 41.1498 1.1087
+            $snapshot = Counts
+            Visit 'territories' 'Find a territory' '10-directorio-mundial'
+            if (!$ReferenceDiscovery) {
+                Tap '^Europe$'
+                Capture 'Countries and territories' '11-directorio-europa'
+                Visit 'territories?divisions=country%3AESP' 'Divisions and zones' '12-divisiones-espana'
+                Visit 'territories?divisions=region%3AESP%3ACT' 'Divisions and zones' '13-divisiones-cataluna'
+            }
+            Visit 'territories?id=country%3AESP' 'Spain' '14-ficha-espana'
+            Visit 'territories?id=region%3AESP%3ACT' 'Catalonia' '15-ficha-cataluna'
+            Audit-Swipe 530 1880 530 1040
+            Capture 'Adventurer|Explorer|Traveler' '16-metodos-cataluna'
+            Visit 'territories?id=municipality%3AESP%3A43123' 'Reus' '17-ficha-reus'
+            Visit 'territories?id=comarca%3AESP%3A08' 'Baix Camp' '18-ficha-baix-camp'
+            Search-Discovery 'Barcelona'
+            Capture 'Barcelona' '19-resultados-ambiguos'
+            Search-Discovery 'Japan'
+            Capture 'View catalogs' '20-catalogo-japon'
+            Search-Discovery 'zzzz atlas'
+            Capture 'No matches in the available catalogs' '21-busqueda-vacia'
+            Assert-Audit ((Counts) -eq $snapshot) 'Les fitxes catalanes es poden consultar sense concedir cap progrés.'
+        }
+        if (!$ReferenceDiscovery) {
+            Check 'Discovery city can be credited from the atlas' {
+                Set-Fixture '00-world-unknown.db'
+                Visit 'places?placeId=place%3AESP%3AQ1492&country=ESP' '10 min of valid GPS presence' '34-ciudad-acreditable'
+                Assert-Audit ((Counts) -eq '0,0,0,0,0') 'Llegir els requisits urbans no confirma cap visita.'
+            }
+            Check 'Discovery personal marker' {
+                Set-Fixture '05-cork-local.db'
+                $snapshot = Counts
+                $statement = "INSERT INTO markers(name,created_at,latitude,longitude,category) VALUES('Field note',1790000200000,51.8985,-8.4756,'favorite');"
+                $statement | & adb.exe -s $Serial shell "sqlite3 $db"
+                if ($LASTEXITCODE) { throw 'No es pot preparar el marcador sintètic.' }
+                Search-Discovery 'Field note'
+                Capture 'Favorite|Personal markers' '30-marcador-personal'
+                Tap-DiscoveryResult '^Field note'
+                Capture 'Field note' '31-marcador-en-mapa'
+                Assert-Audit ((Counts) -eq $snapshot) 'Obrir un marcador en una cerca no crea visites.'
+            }
+            Check 'Discovery enlarged text' {
+                Set-Fixture '05-cork-local.db'
+                $changedFont = $true
+                try {
+                    Invoke-AuditAdb shell settings --user $user put system font_scale 2.0
+                    Start-Sleep -Seconds 2
+                    Visit 'discover' 'Search the atlas' '35-descubrir-texto-ampliado'
+                    Visit 'territories' 'Find a territory' '32-directorio-texto-ampliado'
+                    Wait-AuditLabel 'Europe' | Out-Null
+                    Audit-Swipe 530 1650 530 760 340
+                    Capture 'Afghanistan|Albania|Andorra' '36-lista-texto-ampliado'
+                    Visit 'territories?id=county%3AIRL%3ACO' 'Frame territory' '33-ficha-texto-ampliado'
+                } finally {
+                    if ($font -eq 'null') { Invoke-AuditAdb shell settings --user $user delete system font_scale | Out-Null }
+                    else { Invoke-AuditAdb shell settings --user $user put system font_scale $font | Out-Null }
+                    $changedFont = $false
+                }
+            }
+            Check 'Discovery unlocked territory and antimeridian' {
+                Set-Fixture '07-ireland.db'
+                $snapshot = Counts
+                Visit 'territories?id=zone%3AIRL%3AMUNSTER' 'Unlocked through objectives' '26-zona-desbloqueada'
+                Tap '^Browse divisions and zones$' -Scroll
+                Capture 'Divisions and zones' '27-divisiones-munster'
+                Visit 'territories?id=country%3AFJI' 'Fiji' '28-fiji'
+                Tap '^Frame territory$' -Scroll
+                Wait-AuditLabel 'Back to record' | Out-Null
+                Start-Sleep -Seconds 2
+                Capture 'Back to record' '29-fiji-encuadrada'
+                Assert-Audit ((Counts) -eq $snapshot) 'Una zona desbloquejada conserva els premis i les visites en consultar-la.'
+            }
+            Check 'Discovery country places and offline filters' {
+                $changedNetwork = $true
+                Invoke-AuditAdb shell cmd connectivity airplane-mode enable | Out-Null
+                Invoke-AuditAdb shell svc wifi disable
+                Invoke-AuditAdb shell svc data disable
+                try {
+                    Set-Fixture '05-cork-local.db'
+                    $snapshot = Counts
+                    Visit 'places?country=IRL' 'Ireland' '22-lugares-irlanda-offline'
+                    Tap '^Reference only$' -Scroll
+                    Wait-AuditLabel 'Reference only' | Out-Null
+                    Search-Discovery 'English Market'
+                    Capture 'English Market' '23-busqueda-offline'
+                    Tap-DiscoveryResult '^English Market'
+                    Capture 'How to confirm a visit' '24-ficha-offline'
+                    Assert-Audit ((Counts) -eq $snapshot) 'El cercador i les fitxes fora de línia no escriuen progrés.'
+                } finally {
+                    if ($airplane -ne '1') { Invoke-AuditAdb shell cmd connectivity airplane-mode disable | Out-Null }
+                    Invoke-AuditAdb shell svc wifi $(if ($wifi -eq '1') { 'enable' } else { 'disable' })
+                    Invoke-AuditAdb shell svc data $(if ($data -eq '1') { 'enable' } else { 'disable' })
+                    $changedNetwork = $false
+                }
+            }
+        }
+    }
     Invoke-AuditAdb shell dumpsys meminfo $AuditPackage | Set-Content -Encoding utf8 (Join-Path $Output 'meminfo.txt')
 } finally {
     if ($changedSize) { Invoke-AuditAdb shell wm size reset }

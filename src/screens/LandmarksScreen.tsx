@@ -1,23 +1,29 @@
 // Llista llocs, segells i referències del territori sense iniciar el GPS.
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Switch, Text, View } from 'react-native';
 import { AtlasStamp, EntryRow, Ledger, ReadState } from '../components/Editorial';
-import { foundation, palette, typography } from '../components/theme';
-import { Action, EmptyState, Page, Panel } from '../components/ui';
-import { landmarkVisits, markLandmarkEventSeen, recentLandmarkEvents, type LandmarkVisit } from '../database/landmarkVisits';
-import { activeTrip, latestRecordedFix } from '../database/explorationRepository';
+import { AtlasChoices, AtlasInput } from '../components/AtlasFields';
+import { foundation, palette, space, typography } from '../components/theme';
+import { Action, EmptyState, openLocationSettings, Page, Panel } from '../components/ui';
+import { countryVisitKeys, landmarkVisits, markLandmarkEventSeen, recentLandmarkEvents } from '../database/landmarkVisits';
+import { activeTrip } from '../database/explorationRepository';
 import { getPreference, savePreference } from '../database/preferences';
-import { packageStatus, territoryEntry } from '../geography/catalog';
+import { landmarkManifest, packageStatus, territoryEntry, worldCountries } from '../geography/catalog';
+import { currentCatalogId } from '../geography/model';
 import { locateTerritories } from '../geography/locate';
 import { landmarkWords } from '../i18n/landmarks';
 import { experience } from '../i18n/experience';
-import { getLandmark, landmarkInfo, landmarkObjectives, type LandmarkRow, type PlaceCategory, territoryLandmarks, visibleLandmarks } from '../landmarks/catalog';
+import { discoveryWords } from '../i18n/discovery';
+import { countryLandmarks, getLandmark, isVisitableLandmark, landmarkInfo, landmarkObjectives, type PlaceCategory, type PlaceStatus,
+  nearbyLandmarks, placesPageSize } from '../landmarks/catalog';
 import { landmarkIcons } from '../landmarks/icons';
 import { useLandmarkRevision } from '../landmarks/useLandmarkRevision';
 import { atlasCoordinates, landmarkPosition } from '../services/discoverAtlas';
 import { useAtlasSession } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
+import { useDiscoveryLocation } from '../services/useDiscoveryLocation';
+import { catalogName } from '../utils/catalogNames';
 import { formatDate, formatDistance, formatNumber } from '../utils/format';
 import { distanceMeters } from '../utils/geo';
 import { routeCountry, routeText } from '../utils/routeParams';
@@ -26,51 +32,59 @@ const preferenceKey = 'landmarkNotices';
 const ranges = [5, 25, 100];
 
 export function LandmarksScreen() {
-  const { placeId, country } = useLocalSearchParams<{ placeId?: string; country?: string }>();
+  const { placeId, country, territory } = useLocalSearchParams<{ placeId?: string; country?: string; territory?: string }>();
   const id = routeText(placeId);
-  return placeId !== undefined ? <LandmarkDetail key={id} id={id} country={routeCountry(country)} /> : <LandmarkCatalogue />;
+  const code = routeCountry(country);
+  const parent = routeText(territory);
+  return placeId !== undefined ? <LandmarkDetail key={id} id={id} country={code} />
+    : <LandmarkCatalogue key={[code, parent].join(':')} initialCountry={code} territory={parent} />;
 }
 
 function LandmarkDetail({ id, country }: { id?: string; country?: string }) {
-  const { lang, t, scope, units, fogEpoch, appActive } = useAtlasSession();
+  const { lang, t, scope, units, fogEpoch } = useAtlasSession();
+  const { position, visible } = useDiscoveryLocation();
   const words = experience[lang];
   const labels = landmarkWords[lang];
+  const copy = discoveryWords[lang];
   const router = useRouter();
   const revision = useLandmarkRevision();
   const load = useCallback(async () => {
     if (!id) return null;
-    const [place, visits, fix] = await Promise.all([getLandmark(id, country), landmarkVisits([id], scope), latestRecordedFix(scope)]);
-    const nation = country ?? place?.country;
-    const parent = nation ? await territoryEntry(`country:${nation}`) : null;
-    const visit = visits.get(id);
-    const targets = place ? await landmarkObjectives(place) : [];
-    const linked = await Promise.all(targets.slice(0, 7).map(({ territory }) => territoryEntry(territory)));
-    return { place, visit, parent, linked, fix: fix && (scope === 'simulation' || Date.now() - fix.timestamp < 120_000) ? fix : null };
+    const key = currentCatalogId(id, landmarkManifest.equivalences);
+    const [place, visits] = await Promise.all([getLandmark(key, country), landmarkVisits([key], scope)]);
+    const visit = visits.get(key);
+    const savedTerritories = visit ? JSON.parse(visit.territories) as string[] : [];
+    const nation = place?.country ?? country ?? savedTerritories.map((id) => routeCountry(id.split(':')[1])).find(Boolean);
+    const fullPlace = place ?? (nation && nation !== country ? await getLandmark(key, nation) : null);
+    const targets = fullPlace ? (await landmarkObjectives(fullPlace)).map(({ territory }) => territory) : [];
+    const [parent, ...linked] = await Promise.all([nation ? territoryEntry(`country:${nation}`) : null,
+      ...[...new Set([...targets, ...savedTerritories])].slice(0, 8).map(territoryEntry)]);
+    return { place: fullPlace, visit, parent, linked, nation };
   }, [id, country, scope]);
-  const query = useAtlasQuery(`${scope}:${fogEpoch}:${id}:${appActive}`, load, revision);
+  const query = useAtlasQuery(`${scope}:${fogEpoch}:${id}:${country}`, load, revision, visible);
   const place = query.data?.place;
   const visit = query.data?.visit;
   const parent = query.data?.parent;
-  const fix = query.data?.fix;
   const local = place ? landmarkInfo(place) : undefined;
   const roles = local ? [...new Set(Object.values(local.roles).map(({ type }) => type === 'national' ? labels.capital
     : type === 'exploration-reference' ? labels.referenceCity : type === 'regional-seat' ? labels.seat
       : labels.roles[type as keyof typeof labels.roles]).filter(Boolean))] : [];
-  const distance = place && fix ? formatDistance(distanceMeters(fix, landmarkPosition(place)), lang, units) : undefined;
+  const distance = place && position ? formatDistance(distanceMeters(position, landmarkPosition(place)), lang, units) : undefined;
+  const download = (code?: string) => router.push({ pathname: '/settings', params: { section: 'catalogs', country: code } });
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/discover'); };
   return <Page standalone profile={false} back={back}>
     {query.data === null ? <EmptyState icon="pin" title={words.places} message={t.routeUnavailable} />
       : !query.data ? <ReadState loading={t.loadingRecords} failed={query.failed ? t.databaseError : undefined}
-      retry={{ label: t.retry, onPress: query.refresh }} /> : !place ? <EmptyState icon="pin"
-      title={visit ? lang === 'es' ? visit.name_es : visit.name_en : words.places} message={words.landmarkUnavailable}
-      action={{ label: words.download, onPress: () => router.push({ pathname: '/settings', params: { section: 'catalogs', country } }) }} /> :
+      retry={{ label: t.retry, onPress: query.refresh }} /> : !place && !visit ? <EmptyState icon="pin"
+      title={words.places} message={words.landmarkUnavailable} action={query.data.nation && packageStatus(query.data.nation, 'landmarks') === 'available'
+        ? { label: words.download, onPress: () => download(query.data?.nation) } : undefined} /> :
       <Panel>
         <View style={styles.plate}>
-          {visit ? <AtlasStamp tone={place.icon === 'capital' ? 'capital' : 'landmark'} size={65} /> :
+          {visit ? <AtlasStamp tone={place?.icon === 'capital' ? 'capital' : 'landmark'} size={65} /> : place &&
             <Image source={landmarkIcons[place.icon]} style={styles.inkMark} accessible={false} />}
-          <Text style={typography.eyebrow}>{labels.categories[place.category]}{parent ? ` · ${parent[lang]}` : ''}</Text>
-          <Text accessibilityRole="header" style={styles.name}>{place[lang]}</Text>
-          <Text style={typography.label}>{visit ? labels.visited : place.dwell ? labels.pending : words.reference}</Text>
+          <Text style={typography.eyebrow}>{[place ? labels.categories[place.category] : copy.historicalVisit, parent?.[lang]].filter(Boolean).join(' · ')}</Text>
+          <Text accessibilityRole="header" style={styles.name}>{place?.[lang] ?? (lang === 'es' ? visit?.name_es : visit?.name_en)}</Text>
+          <Text style={typography.label}>{visit ? labels.visited : place && isVisitableLandmark(place) ? labels.pending : labels.info}</Text>
         </View>
         <Ledger items={[
           ...(visit ? [{ label: words.discoveredAt, value: formatDate(visit.first_at, lang) },
@@ -78,12 +92,17 @@ function LandmarkDetail({ id, country }: { id?: string; country?: string }) {
           ...(distance ? [{ label: labels.filterDistance, value: distance }] : []),
         ]} />
         {roles.length > 0 && <Text style={typography.body}>{roles.join(' · ')}</Text>}
-        <Text accessibilityRole="header" style={typography.subheading}>{words.visitConditions}</Text>
-        <Text style={typography.body}>{place.dwell ? `${formatNumber(place.dwell / 60_000, lang, 1)} ${labels.requirements}` : labels.review}</Text>
-        {place.access === 'exterior' && <Text style={typography.body}>{words.usableExterior}</Text>}
-        <Text style={typography.small}>{labels.exterior}</Text>
-        <Action label={labels.openMap} icon="map" onPress={() => router.dismissTo({ pathname: '/explore',
-          params: { ...atlasCoordinates(place.lat, place.lon), recordKind: 'place', recordId: place.id, recordCountry: place.country } })} />
+        {place ? <>
+          <Text accessibilityRole="header" style={typography.subheading}>{words.visitConditions}</Text>
+          <Text style={typography.body}>{isVisitableLandmark(place)
+            ? `${formatNumber(place.dwell / 60_000, lang, 1)} ${labels.requirements}. ${copy.landmarkEvidence}` : labels.review}</Text>
+          {place.access === 'exterior' && <Text style={typography.body}>{words.usableExterior}</Text>}
+          <Text style={typography.small}>{labels.exterior}</Text>
+          <Action label={labels.openMap} icon="map" onPress={() => router.dismissTo({ pathname: '/explore',
+            params: { ...atlasCoordinates(place.lat, place.lon), recordKind: 'place', recordId: place.id, recordCountry: place.country } })} />
+        </> : <Text style={typography.body}>{words.landmarkUnavailable}</Text>}
+        {!place && query.data.nation && packageStatus(query.data.nation, 'landmarks') === 'available' &&
+          <Action label={words.download} compact secondary onPress={() => download(query.data?.nation)} />}
         {!!query.data.linked.filter(Boolean).length && <Text accessibilityRole="header" style={typography.subheading}>{words.landmarkUse}</Text>}
         {query.data.linked.map((entry) => entry && <EntryRow key={entry.id} title={entry[lang]} detail={words.objective}
           onPress={() => router.push({ pathname: '/territories', params: { id: entry.id } })} />)}
@@ -91,116 +110,163 @@ function LandmarkDetail({ id, country }: { id?: string; country?: string }) {
   </Page>;
 }
 
-function LandmarkCatalogue() {
-  const { lang, t, units, scope, fogEpoch, appActive } = useAtlasSession();
+function LandmarkCatalogue({ initialCountry, territory }: { initialCountry?: string; territory?: string }) {
+  const { lang, t, units, scope, fogEpoch } = useAtlasSession();
+  const { position, visible, locate, finding, issue } = useDiscoveryLocation();
   const revision = useLandmarkRevision();
   const words = landmarkWords[lang];
+  const copy = discoveryWords[lang];
   const router = useRouter();
-  const [distance, setDistance] = useState(25);
+  const [radius, setRadius] = useState(25);
   const [category, setCategory] = useState<PlaceCategory | 'all'>('all');
-  const [status, setStatus] = useState<'all' | 'visited' | 'pending'>('all');
-  const [territory, chooseTerritory] = useState('');
+  const [status, setStatus] = useState<PlaceStatus>('all');
+  const [country, setCountry] = useState(initialCountry);
+  const [choosing, chooseCountry] = useState(false);
+  const [countryName, searchCountry] = useState('');
+  const [name, setName] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
+  const actionPending = useRef(false);
   const [actionFailed, setActionFailed] = useState(false);
+  const term = catalogName(name);
+  const selectedTerritory = country === initialCountry ? territory : undefined;
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(term), 250);
+    return () => clearTimeout(timer);
+  }, [term]);
 
+  const loadInfo = useCallback(async () => {
+    const [trip, events, notices, countries] = await Promise.all([activeTrip(scope), recentLandmarkEvents(scope),
+      scope === 'real' ? getPreference(preferenceKey) : undefined, worldCountries()]);
+    return { trip, events, notices: notices === 'true', countries };
+  }, [scope]);
+  const history = useAtlasQuery([scope, fogEpoch].join(':'), loadInfo, revision, visible);
   const load = useCallback(async () => {
-    const [at, trip, events, notices] = await Promise.all([
-      latestRecordedFix(scope), activeTrip(scope),
-      recentLandmarkEvents(scope), getPreference(preferenceKey),
-    ]);
-    const location = at ? await locateTerritories(at) : null;
-    const country = location?.country?.country;
-    const divisions = [...location?.territories ?? [], ...location?.country ? [location.country] : []];
-    const active = divisions.find(({ id }) => id === territory) ?? divisions.find(({ kind }) => kind === 'zone') ?? divisions[0];
-    const targets = country && active ? await territoryLandmarks(country, active.id) : null;
-    const nearby = at ? await visibleLandmarks({
-      west: at.longitude - distance / (111 * Math.max(.06, Math.cos(at.latitude * Math.PI / 180))),
-      east: at.longitude + distance / (111 * Math.max(.06, Math.cos(at.latitude * Math.PI / 180))),
-      south: Math.max(-90, at.latitude - distance / 110), north: Math.min(90, at.latitude + distance / 110),
-    }, 13, country) : [];
-    const places = [...new Map([...nearby, ...(targets?.places ?? [])].map((place) => [place.id, place])).values()];
-    const ids = [...places.map(({ id }) => id), ...(targets?.references.map(({ id }) => id) ?? [])];
-    const visits = await landmarkVisits(ids, scope);
-    return { at, trip, events, notices: notices === 'true', country, divisions, active, targets, places, visits };
-  }, [distance, scope, territory]);
-  const { data, failed, refresh } = useAtlasQuery(`${scope}:${fogEpoch}:${revision}:${appActive}`, load);
+    const location = !country && position ? await locateTerritories(position) : null;
+    const code = country ?? location?.country?.country;
+    const requested = selectedTerritory ? await territoryEntry(selectedTerritory) : null;
+    const active = requested?.country === country ? requested : null;
+    const filter = category === 'all' ? undefined : category;
+    const visited = country && status !== 'all' ? await countryVisitKeys(country, scope) : [];
+    const places = country ? await countryLandmarks(country, filter, active?.id, search.length >= 2 ? search : '', page * placesPageSize, status, visited)
+      : position ? (await nearbyLandmarks(position, radius * 1_000, code)).map(({ place }) => place) : [];
+    const visits = await landmarkVisits(places.map(({ id }) => id), scope);
+    return { code, active, places, visits, more: !!country && places.length > placesPageSize };
+  }, [country, position, selectedTerritory, category, search, page, radius, scope, status]);
+  const activeFilters = visible && !choosing && (!!country || !!position) && (!country || search === term);
+  const query = useAtlasQuery([scope, fogEpoch, country, selectedTerritory, category, search, page, radius, status, position?.timestamp].join(':'),
+    load, revision, activeFilters);
+  const data = !country || search === term ? query.data : undefined;
 
   async function localAction(action: () => Promise<unknown>) {
+    if (actionPending.current) return;
+    actionPending.current = true;
     setBusy(true);
     setActionFailed(false);
-    try { await action(); refresh(); }
+    try { await action(); history.refresh(); }
     catch { setActionFailed(true); }
-    finally { setBusy(false); }
+    finally { actionPending.current = false; setBusy(false); }
   }
 
-  const rows = data?.places.map((place) => ({ place, visit: data.visits.get(place.id), km: data.at
-    ? distanceMeters(data.at, { latitude: place.lat, longitude: place.lon }) / 1000 : 0 }))
-    .filter(({ place, visit, km }) => km <= distance && (category === 'all' || category === place.category) &&
-      (!territory || landmarkInfo(place).territories.includes(territory)) &&
-      (status === 'all' || (status === 'visited' ? !!visit : !visit && place.dwell > 0)))
-    .sort((a, b) => a.km - b.km || b.place.score - a.place.score).slice(0, 55);
-  const unread = !data?.trip && data?.notices ? data.events.find(({ shown }) => !shown) : undefined;
+  const rows = data?.places.slice(0, country ? placesPageSize : undefined).flatMap((place) => {
+    const visit = data.visits.get(currentCatalogId(place.id, landmarkManifest.equivalences));
+    const state: 'visited' | 'pending' | 'info' = visit ? 'visited' : isVisitableLandmark(place) ? 'pending' : 'info';
+    return (status === 'all' || status === state) && (category === 'all' || category === place.category) ? [{ place, state }] : [];
+  }).slice(0, 55);
+  const unread = !history.data?.trip && history.data?.notices ? history.data.events.find(({ shown }) => !shown) : undefined;
+  const nameQuery = catalogName(countryName);
+  const options = choosing ? history.data?.countries.filter((entry) => nameQuery.length >= 2 &&
+    [entry.name, entry.en, entry.es, entry.country].some((value) => catalogName(value).includes(nameQuery))).slice(0, 16) : undefined;
+  const countryTitle = history.data?.countries.find((entry) => entry.country === (country ?? data?.code))?.[lang];
+  const openPlace = (placeId: string, code?: string) => router.push({ pathname: '/places', params: { placeId, country: code } });
 
-  function statusLabel(place: LandmarkRow, visit?: LandmarkVisit) {
-    return visit ? words.visited : place.dwell ? words.pending : words.info;
+  function selectCountry(code?: string) {
+    setCountry(code);
+    chooseCountry(false);
+    searchCountry('');
+    setName('');
+    setSearch('');
+    setPage(0);
   }
 
   return <Page title={words.title} standalone profile={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/discover'); }}>
-    {failed && <Panel><Text accessibilityRole="alert" style={typography.body}>{t.databaseError}</Text>
-      <Action label={t.retry} secondary onPress={refresh} /></Panel>}
-    {!data && !failed && <ReadState loading={t.loadingRecords} />}
+    <Panel>
+      <Text style={typography.eyebrow}>{copy.selectedCountry}</Text>
+      <Text accessibilityRole="header" style={typography.subheading}>{data?.active?.[lang] ?? countryTitle ?? words.title}</Text>
+      <View style={foundation.actions}>
+        <Action label={copy.chooseCountry} compact secondary onPress={() => chooseCountry((value) => !value)} />
+        {country && <Action label={words.near} compact secondary onPress={() => selectCountry()} />}
+      </View>
+      {choosing && <>
+        <AtlasInput label={copy.selectedCountry} value={countryName} maxLength={70} onChangeText={searchCountry} />
+        {options?.map((entry) => <EntryRow key={entry.id} title={entry[lang]} onPress={() => selectCountry(entry.country)} />)}
+        {nameQuery.length >= 2 && options?.length === 0 && <Text style={typography.body}>{copy.catalogCoverage}</Text>}
+      </>}
+      {!country && !position && !choosing && <>
+        <Text style={typography.body}>{experience[lang].nearWithoutPosition}</Text>
+        {scope === 'real' && <Action label={finding ? t.locating : experience[lang].yourLocation} icon="gps" compact secondary
+          disabled={finding} onPress={() => { void locate(); }} />}
+        {issue && <Text accessibilityRole="alert" style={typography.body}>{t[issue]}</Text>}
+        {(issue === 'foregroundDenied' || issue === 'gpsDisabled') && <Action label={t.systemSettings} secondary compact
+          onPress={() => openLocationSettings(issue === 'gpsDisabled')} />}
+      </>}
+    </Panel>
     {!!unread && <Panel>
       <Text style={typography.eyebrow}>{words.unread}</Text>
       <Text style={typography.title}>{lang === 'es' ? unread.name_es : unread.name_en}</Text>
       <Action label={words.acknowledge} disabled={busy} compact secondary
         onPress={() => { void localAction(() => markLandmarkEventSeen(unread.place)); }} />
     </Panel>}
-    {data && <Panel>
-      <Text style={typography.eyebrow}>{words.territory}</Text>
-      <Text style={typography.title}>{data.active?.[lang] ?? (data.at ? words.location : words.title)}</Text>
-      {!data.at && <Text style={typography.body}>{words.noPosition}</Text>}
-      {!!data.country && packageStatus(data.country, 'landmarks') === 'available' && <Text style={typography.body}>{words.missing}</Text>}
-      {!!data.targets?.references.length && <Text style={typography.body}>
-        {words.reference} · {data.targets.references.map((place) => place[lang]).join(', ')}</Text>}
-      {!!data.targets?.rule?.available && <Text style={typography.body}>
-        {words.progress} · {data.targets.places.filter((place) => place.eligible && data.visits.has(place.id)).length}/{data.targets.rule.minimum}</Text>}
-      {!!data.divisions.length && <View style={foundation.actions}>
-        <Action label={words.all} secondary={!!territory} compact onPress={() => chooseTerritory('')} />
-        {data.divisions.map((entry) => <Action key={entry.id} label={entry[lang]} compact
-          secondary={territory !== entry.id} onPress={() => chooseTerritory(entry.id)} />)}
+    {!choosing && (country || position) && <>
+      {country && <AtlasInput accessibilityLabel={copy.placeSearch} placeholder={copy.placeSearch} value={name}
+        onChangeText={(value) => { setName(value); setPage(0); }} maxLength={80} />}
+      {data?.code && packageStatus(data.code, 'landmarks') === 'available' && <Panel>
+        <Text style={typography.body}>{words.missing}</Text>
+        <Action label={experience[lang].download} compact secondary onPress={() => router.push({ pathname: '/settings',
+          params: { section: 'catalogs', country: data.code } })} />
+      </Panel>}
+      <Panel>
+        {!country && position && <>
+          <Text style={typography.label}>{words.filterDistance}</Text>
+          <AtlasChoices label={words.filterDistance} selected={String(radius)}
+            options={ranges.map((km) => ({ value: String(km), label: formatDistance(km * 1_000, lang, units) }))}
+            onChange={(value) => setRadius(Number(value))} />
+        </>}
+        <Text style={typography.label}>{words.filterCategory}</Text>
+        <AtlasChoices<PlaceCategory | 'all'> label={words.filterCategory} selected={category}
+          options={[{ value: 'all', label: words.all }, ...(Object.keys(words.categories) as PlaceCategory[])
+            .map((value) => ({ value, label: words.categories[value] }))]}
+          onChange={(value) => { setCategory(value); setPage(0); }} />
+        <Text style={typography.label}>{words.filterStatus}</Text>
+        <AtlasChoices label={words.filterStatus} selected={status}
+          options={(['all', 'visited', 'pending', 'info'] as const).map((value) => ({ value, label: words[value] }))}
+          onChange={(value) => { setStatus(value); setPage(0); }} />
+      </Panel>
+      {!data && <ReadState loading={t.loadingRecords} failed={activeFilters && query.failed ? t.databaseError : undefined}
+        retry={{ label: t.retry, onPress: query.refresh }} />}
+      {data && !rows?.length && <EmptyState icon="pin" message={words.noPlaces} />}
+      {!!rows?.length && <Panel style={{ gap: space.xs }}>{rows.map(({ place, state }) => <EntryRow key={place.id} title={place[lang]}
+        detail={[place.icon === 'capital' ? words.capital : words.categories[place.category], words[state],
+          position && formatDistance(distanceMeters(position, landmarkPosition(place)), lang, units) + ' ' + experience[lang].straightLine]
+          .filter(Boolean).join(' · ')} onPress={() => openPlace(place.id, place.country)} />)}</Panel>}
+      {country && data && (page > 0 || data.more) && <View style={foundation.actions}>
+        {page > 0 && <Action label={copy.previous} compact secondary onPress={() => setPage((value) => value - 1)} />}
+        {data.more && <Action label={copy.more} compact secondary onPress={() => setPage((value) => value + 1)} />}
       </View>}
-    </Panel>}
-    {data?.at && <Panel>
-      <Text style={typography.eyebrow}>{words.near}</Text>
-      <Text style={typography.small}>{words.filterDistance} · {words.location}</Text>
-      <View style={foundation.actions}>{ranges.map((km) => <Action key={km} label={formatDistance(km * 1_000, lang, units)} compact secondary={distance !== km}
-        onPress={() => setDistance(km)} />)}</View>
-      <Text style={typography.small}>{words.filterCategory}</Text>
-      <View style={foundation.actions}>
-        <Action label={words.all} secondary={category !== 'all'} compact onPress={() => setCategory('all')} />
-        {(Object.keys(words.categories) as PlaceCategory[]).map((key) => <Action key={key} label={words.categories[key]}
-          secondary={category !== key} compact onPress={() => setCategory(key)} />)}
-      </View>
-      <Text style={typography.small}>{words.filterStatus}</Text>
-      <View style={foundation.actions}>{(['all', 'visited', 'pending'] as const).map((key) =>
-        <Action key={key} label={words[key]} compact secondary={status !== key} onPress={() => setStatus(key)} />)}</View>
-      {!rows?.length && <Text style={typography.body}>{words.noPlaces}</Text>}
-    </Panel>}
-    {!!rows?.length && <Panel>{rows.map(({ place, visit, km }) => <EntryRow key={place.id} title={place[lang]}
-      detail={`${formatDistance(km * 1_000, lang, units)} · ${statusLabel(place, visit)}`} onPress={() => {
-        router.push({ pathname: '/places', params: { placeId: place.id, country: place.country } });
-      }} />)}</Panel>}
+    </>}
     {scope === 'real' && <Panel>
       <Text style={typography.eyebrow}>{words.history}</Text>
       <View style={foundation.actions}>
         <Text style={typography.body}>{words.notifications}</Text>
-        <Switch accessibilityLabel={words.notifications} value={data?.notices ?? false} disabled={busy || !data}
+        <Switch accessibilityLabel={words.notifications} value={history.data?.notices ?? false} disabled={busy || !history.data}
           trackColor={{ false: palette.border, true: palette.moss }}
           onValueChange={(enabled) => { void localAction(() => savePreference(preferenceKey, String(enabled))); }} />
       </View>
       {actionFailed && <Text accessibilityRole="alert" style={typography.body}>{t.databaseError}</Text>}
-      {data?.events.map((event) => <Text key={event.place} style={typography.body}>
-        {lang === 'es' ? event.name_es : event.name_en} · {new Date(event.discovered_at).toLocaleDateString(lang)}</Text>)}
+      {history.failed && <Action label={t.retry} compact secondary onPress={history.refresh} />}
+      {history.data?.events.map((event) => <EntryRow key={event.place} title={lang === 'es' ? event.name_es : event.name_en}
+        detail={formatDate(event.discovered_at, lang)} onPress={() => openPlace(event.place)} />)}
     </Panel>}
   </Page>;
 }

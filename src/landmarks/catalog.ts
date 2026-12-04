@@ -3,10 +3,12 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { readPublicCatalog } from '../geography/catalog';
 import { checkBoundary } from '../geography/contains';
 import type { Bounds, Coordinate, Fix } from '../types/exploration';
-import { distanceMeters, wrapLongitude } from '../utils/geo';
+import { catalogNameQuery } from '../utils/catalogNames';
+import { distanceMeters, radiusBounds, wrapLongitude } from '../utils/geo';
 
 export type PlaceIcon = 'capital' | 'reference' | 'castle' | 'monument' | 'cathedral' | 'museum' | 'mountain' | 'viewpoint' | 'park' | 'town' | 'heritage';
 export type PlaceCategory = 'city' | 'history' | 'architecture' | 'culture' | 'nature' | 'landscape' | 'heritage';
+export type PlaceStatus = 'all' | 'visited' | 'pending' | 'info';
 export interface LandmarkRow {
   id: string;
   country: string;
@@ -34,6 +36,14 @@ interface LandmarkInfo {
 }
 
 export function landmarkInfo(row: LandmarkRow): LandmarkInfo { return JSON.parse(row.detail) as LandmarkInfo; }
+
+// Els paquets revisats només assignen una àrea de visita als llocs acreditables.
+const visitableAreas = ['exterior', 'urban-footprint', 'approximate-city'];
+const visitableAccess = ['public', 'exterior', 'city'];
+export function isVisitableLandmark(place: LandmarkRow) {
+  return Number.isFinite(place.dwell) && place.dwell > 0 && visitableAccess.includes(place.access) &&
+    visitableAreas.includes(place.area_type);
+}
 
 interface AreaCandidate extends LandmarkRow { part: number; rings: Uint8Array; west: number; east: number }
 export type Approach = 'inside' | 'uncertain' | 'outside';
@@ -90,6 +100,18 @@ function queryVisible(db: SQLiteDatabase, bounds: Bounds, cap: number, onlyCapit
     ${onlyCapitals ? "AND icon='capital'" : ''} ORDER BY score DESC,id LIMIT ?`, bounds.south, bounds.north, ...values, cap);
 }
 
+export async function nearbyLandmarks(point: Coordinate, meters: number, country?: string) {
+  const bounds = radiusBounds(point, meters);
+  // El límit de la capa cartogràfica és per dibuixar. Aquí filtrem per radi abans de retallar resultats.
+  const query = (db: SQLiteDatabase) => queryVisible(db, bounds, -1, false);
+  const [global, local] = await Promise.all([readPublicCatalog('world', query, 'landmarks'),
+    country ? readPublicCatalog(country, query, 'landmarks') : null]);
+  return [...new Map([...(global ?? []), ...(local ?? [])].map((row) => [row.id, row])).values()]
+    .map((place) => ({ place, meters: distanceMeters(point, { latitude: place.lat, longitude: place.lon }) }))
+    .filter((entry) => entry.meters <= meters)
+    .sort((a, b) => a.meters - b.meters || b.place.score - a.place.score || a.place.id.localeCompare(b.place.id));
+}
+
 export async function visibleLandmarks(bounds: Bounds, zoom: number, country?: string) {
   const onlyCapitals = zoom < 7;
   const cap = onlyCapitals ? 24 : zoom < 12 ? 42 : 90;
@@ -105,10 +127,29 @@ export async function getLandmark(id: string, country?: string) {
 }
 
 export function searchLandmarks(term: string, code = 'world') {
-  const word = `%${term.trim().replace(/[\\%_]/g, '')}%`;
+  const names = catalogNameQuery(term, ['en', 'es', 'name']);
   return readPublicCatalog(code, (db) => db.getAllAsync<LandmarkRow>(`SELECT * FROM places
-    WHERE en LIKE ? OR es LIKE ? OR name LIKE ?
-    ORDER BY CASE WHEN dwell>0 THEN 0 ELSE 1 END,score DESC,id LIMIT 16`, word, word, word), 'landmarks');
+    WHERE ${names.where} ORDER BY ${names.rank},score DESC,id LIMIT 24`, ...names.values), 'landmarks');
+}
+
+export const placesPageSize = 48;
+
+export async function countryLandmarks(country: string, category: PlaceCategory | undefined, territory: string | undefined, term: string,
+  offset: number, status: PlaceStatus, visited: string[]) {
+  const names = term && catalogNameQuery(term, ['en', 'es', 'name']);
+  const selected = category ? ' AND category=?' : '';
+  const linked = territory ? " AND (EXISTS (SELECT 1 FROM json_each(detail,'$.territories') WHERE value=?) OR EXISTS (SELECT 1 FROM targets WHERE territory=? AND place=p.id))" : '';
+  // El filtre entra abans de paginar. Si el paquet local falta, la mateixa consulta llegeix la selecció mundial.
+  const recorded = 'p.id IN (SELECT value FROM json_each(?))';
+  const eligible = `dwell>0 AND access IN (${visitableAccess.map(() => '?').join(',')}) AND area_type IN (${visitableAreas.map(() => '?').join(',')})`;
+  const state = status === 'all' ? '' : status === 'visited' ? `AND ${recorded}`
+    : `AND NOT (${recorded}) AND ${status === 'info' ? 'NOT ' : ''}(${eligible})`;
+  const condition = status === 'all' ? [] : [JSON.stringify(visited), ...(status === 'visited' ? [] : [...visitableAccess, ...visitableAreas])];
+  const query = (db: SQLiteDatabase) => db.getAllAsync<LandmarkRow>(`SELECT p.* FROM places p WHERE country=?${selected}${linked}
+    ${state} ${names ? `AND ${names.where}` : ''} ORDER BY ${names ? `${names.rank},` : ''} score DESC,id LIMIT ? OFFSET ?`,
+  country, ...(category ? [category] : []), ...(territory ? [territory, territory] : []), ...condition, ...(names ? names.values : []),
+  placesPageSize + 1, offset);
+  return await readPublicCatalog(country, query, 'landmarks') ?? await readPublicCatalog('world', query, 'landmarks') ?? [];
 }
 
 export function nationalCapitals() {

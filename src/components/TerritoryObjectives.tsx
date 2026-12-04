@@ -1,5 +1,6 @@
 // El progrés d'objectius surt del mateix motor que concedeix els desbloquejos.
 import { StyleSheet, Text, View } from 'react-native';
+import { discoveryWords } from '../i18n/discovery';
 import { experience } from '../i18n/experience';
 import type { Language } from '../i18n/strings';
 import { unlockWords } from '../i18n/unlocks';
@@ -14,23 +15,25 @@ export function nextObjective(data: TerritoryProgress, lang: Language, units: Un
   if (!data.nearest || !data.remaining && !data.totalZones) return;
   const words = experience[lang];
   const info = unlockWords[lang];
+  const copy = discoveryWords[lang];
   const remaining = data.remaining;
   const distance = (mm: number) => formatKilometers(mm / 1_000, lang, units);
   const count = (n: number) => formatNumber(n, lang);
   if (data.nearest === 'adventurer' && remaining) {
     const missing = [
-      remaining.landmarks ? `${info.landmarks} · ${count(remaining.landmarks)}` : '',
-      remaining.subdivisions ? `${info.spread} · ${count(remaining.subdivisions)}` : '',
+      remaining.landmarks ? copy.missingLandmark(count(remaining.landmarks)) : '',
+      remaining.subdivisions ? copy.missingSubdivision(count(remaining.subdivisions)) : '',
     ];
     return missing.filter(Boolean).join(' · ');
   }
+  const references = data.references.map((place) => place[lang]).join(', ');
   if (data.nearest === 'explorer' && remaining) return [remaining.explorerMm ? `${info.newKm} · ${distance(remaining.explorerMm)}` : '',
-    remaining.reference ? `${words.namedReference} · ${data.references.map((place) => place[lang]).join(', ')}` : ''].filter(Boolean).join(' · ');
+    references && `${remaining.reference ? words.namedReference : words.visitedReference} · ${references}`].filter(Boolean).join(' · ');
   if (data.nearest === 'traveler' && remaining) return `${info.newKm} · ${distance(remaining.travelerMm)}`;
   const zones = data.nearest === 'zone-capital' ? data.requiredZones ?? data.totalZones : data.totalZones;
   return [`${words.zones} · ${count(data.ownZones)} / ${count(zones)}`,
-    data.nearest === 'zone-capital' && !data.capitals.length
-      ? `${words.namedReference} · ${data.references.map((place) => place[lang]).join(', ')}` : ''].filter(Boolean).join(' · ');
+    data.nearest === 'zone-capital' && !data.capitals.length && references
+      ? `${words.namedReference} · ${references}` : ''].filter(Boolean).join(' · ');
 }
 
 const icons: Record<UnlockMethod, FieldIconName> = {
@@ -40,12 +43,14 @@ const icons: Record<UnlockMethod, FieldIconName> = {
 export function TerritoryObjectives({ data, lang, units, brief = false }: { data: TerritoryProgress; lang: Language; units: Units; brief?: boolean }) {
   const words = experience[lang];
   const copy = unlockWords[lang];
+  const guidance = discoveryWords[lang];
   const distance = (mm: number) => formatKilometers(mm / 1_000, lang, units);
   const number = (value: number) => formatNumber(value, lang);
   const methods = brief && data.saved
     ? data.methods.filter(({ method }) => method !== data.saved?.method)
     : data.methods;
   return <View style={styles.methods}>
+    {!data.saved && methods.filter((entry) => entry.available).length > 1 && <Text style={typography.small}>{guidance.differentMethods}</Text>}
     {!data.saved && data.nearest && <View style={styles.next}>
       <Text style={typography.eyebrow}>{words.nearestMethod}</Text>
       <Text style={typography.subheading}>{copy[data.nearest]}</Text>
@@ -58,11 +63,13 @@ export function TerritoryObjectives({ data, lang, units, brief = false }: { data
       if (method === 'adventurer' && rules) details = available
         ? [`${number(data.landmarks.length)} / ${number(rules.landmarkCount)} · ${copy.landmarks}`,
           ...(rules.subdivisions > 1 ? [`${copy.spread} · ${number(data.subdivisions)} / ${number(rules.subdivisions)}`] : [])]
-        : [words.noSites];
+        : [data.catalogReady ? guidance.missingLandmarks : words.noSites];
       if (method === 'explorer' && rules) details = available
         ? [`${data.capitals.length ? words.visitedReference : words.namedReference} · ${data.references.map((place) => place[lang]).join(', ')}`,
-          `${distance(data.mm)} / ${distance(rules.explorerMm)}`] : [words.noReference];
-      if (method === 'traveler' && rules) details = [`${distance(data.mm)} / ${distance(rules.travelerMm)}`];
+          `${distance(data.mm)} / ${distance(rules.explorerMm)}`, ...(!complete && data.remaining?.explorerMm
+            ? [`${copy.newKm} · ${distance(data.remaining.explorerMm)}`] : [])] : [words.noReference];
+      if (method === 'traveler' && rules) details = [`${distance(data.mm)} / ${distance(rules.travelerMm)}`,
+        ...(!complete && data.remaining?.travelerMm ? [`${copy.newKm} · ${distance(data.remaining.travelerMm)}`] : [])];
       if (method === 'zone-capital') details = available
         ? [`${words.zones} · ${number(data.ownZones)} / ${number(data.requiredZones ?? 0)}`,
           `${data.capitals.length ? words.visitedReference : words.namedReference} · ${data.references.map((place) => place[lang]).join(', ')}`]

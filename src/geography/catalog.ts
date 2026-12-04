@@ -4,7 +4,8 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { importDatabaseFromAssetAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import type { FeatureCollection, MultiPolygon, Point, Polygon } from 'geojson';
 import type { Coordinate } from '../types/exploration';
-import { type CatalogFile, type CatalogManifest, type TerritoryRow, territory } from './model';
+import { catalogNameQuery } from '../utils/catalogNames';
+import { type CatalogFile, type CatalogManifest, type Territory, type TerritoryRow, territory } from './model';
 import { readNearbyPolygons } from './spatial';
 
 export const geographyManifest = require('../../assets/geography/manifest.json') as CatalogManifest;
@@ -215,12 +216,26 @@ export async function worldCountries() {
 }
 
 export async function searchTerritories(term: string, country?: string) {
-  const words = `%${term.trim().replace(/[\\%_]/g, '')}%`;
-  const query = (db: SQLiteDatabase) => db.getAllAsync<TerritoryRow>(`SELECT * FROM entities
-    WHERE kind NOT IN ('reference','dispute') AND (en LIKE ? OR es LIKE ? OR id LIKE ?)
-    ORDER BY CASE kind WHEN 'country' THEN 0 WHEN 'zone' THEN 1 ELSE 2 END,en,id LIMIT 24`, words, words, words);
-  const rows = (country ? await readPublicCatalog(country, query) : null) ?? await readPublicCatalog('world', query);
+  const names = catalogNameQuery(term, ['en', 'es', 'name', 'id']);
+  const rows = await readPublicCatalog(country ?? 'world', (db) => db.getAllAsync<TerritoryRow>(`SELECT * FROM entities
+    WHERE kind NOT IN ('reference','dispute') AND ${names.where}
+    ORDER BY ${names.rank},en,id LIMIT 24`, ...names.values));
   return (rows ?? []).map(territory);
+}
+
+export const directoryPageSize = 64;
+
+export async function territoryChildren(parent: Territory, language: 'es' | 'en', offset = 0) {
+  // Les zones de joc solapen divisions oficials. La relació es llegeix del catàleg i es presenta com a tal.
+  const match = parent.kind === 'country' ? "json_extract(detail,'$.parent') IS NULL"
+    : parent.kind === 'zone' ? "EXISTS (SELECT 1 FROM json_each(detail,'$.zones') z WHERE z.value=?) AND json_extract(detail,'$.parent') IS NULL"
+    : "(json_extract(detail,'$.parent')=? OR json_extract(detail,'$.group')=?)";
+  const keys = parent.kind === 'country' ? [] : parent.kind === 'zone' ? [parent.id] : [parent.id, parent.id];
+  const rows = await readPublicCatalog(parent.country, (db) => db.getAllAsync<TerritoryRow>(`SELECT * FROM entities
+    WHERE country=? AND kind NOT IN ('country','zone','reference','dispute') AND ${match}
+    ORDER BY ${language === 'es' ? 'es' : 'en'} COLLATE NOCASE,id LIMIT ? OFFSET ?`,
+  parent.country, ...keys, directoryPageSize + 1, offset));
+  return rows?.map(territory) ?? [];
 }
 
 export function countryPreview(code: string) {

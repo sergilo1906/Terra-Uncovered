@@ -133,6 +133,11 @@ export async function territoryCandidates(scope: ExplorationScope) {
     ORDER BY v.last_seen_at DESC, v.territory_id LIMIT 12`);
 }
 
+export async function recentVisitedTerritories(scope: ExplorationScope) {
+  return (await database(scope)).getAllAsync<{ id: string; last: number }>(`SELECT territory_id AS id,last_seen_at AS last
+    FROM geography_visits ORDER BY last_seen_at DESC,territory_id LIMIT 24`);
+}
+
 export async function expeditionDiscoveries(scope: ExplorationScope, trip: Trip & { endedAt: number }) {
   const db = await database(scope);
   const [distance, awards, places] = await Promise.all([

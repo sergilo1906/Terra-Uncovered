@@ -20,11 +20,13 @@ export default function FieldLayout() {
   const { width, fontScale } = useWindowDimensions();
   const reduced = useReducedMotion();
   const available = width / Math.max(fontScale, 1);
+  // Reservem amplada per als quatre noms. Si no hi caben, cada icona conserva la seva etiqueta accessible.
+  const showLabels = available >= 240;
   return (
     <Tabs backBehavior="history" screenOptions={{ headerShown: false, animation: reduced ? 'none' : 'fade',
         freezeOnBlur: true,
         tabBarActiveTintColor: palette.cream, tabBarInactiveTintColor: palette.onDarkMuted,
-        tabBarHideOnKeyboard: true, tabBarShowLabel: available >= 188, tabBarStyle: atlasTabBar,
+        tabBarHideOnKeyboard: true, tabBarShowLabel: showLabels, tabBarStyle: atlasTabBar,
         tabBarItemStyle: styles.item, tabBarLabelStyle: styles.label,
       }}>
         {tabs.map(({ route, title, icon }) => <Tabs.Screen key={route} name={route} options={{ title: words[title],

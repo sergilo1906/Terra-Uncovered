@@ -61,13 +61,13 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 053 | 24 | Viajero — distancia, superficie y dificultad | VERIFICADO MEDIANTE PRUEBAS |
 | 054 | 24 | Desbloqueo nacional — dos tercios más capital o todas las zonas y excepciones | VERIFICADO MEDIANTE PRUEBAS |
 | 055 | 24 | Distancias únicas y recompensas — duplicados, evidencia y registro | VERIFICADO MEDIANTE PRUEBAS |
-| 056 | 28 | Directorio territorial — búsqueda, listado, clasificación, filtros e historial | Pendiente |
-| 057 | 28 | Ficha territorial — información, objetivos, requisitos, recompensas y mapa | Pendiente |
+| 056 | 28 | Directorio territorial — búsqueda, listado, clasificación, filtros e historial | Directorio mundial y jerarquía probados con SQLite, validación parcial |
+| 057 | 28 | Ficha territorial — información, objetivos, requisitos, recompensas y mapa | Objetivos y contornos comprobados en pruebas, validación parcial |
 | 058 | 24 | Catálogo de lugares — capitales, monumentos, categorías, iconos y calidad | PARCIAL · catálogo validado y cobertura desigual |
 | 059 | 24 | Motor de visitas — evidencia, proximidad, confirmación, persistencia y errores | VERIFICADO EN EMULADOR |
-| 060 | 28 | Pantalla de lugares — filtros, distancias, categorías, estados y ficha | Pendiente |
-| 061 | 28 | Buscador general — territorios, lugares, marcadores y resultados | Pendiente |
-| 062 | 28 | Recomendaciones — cercanía, próximos territorios, región y utilidad | Pendiente |
+| 060 | 28 | Pantalla de lugares — filtros, distancias, categorías, estados y ficha | Filtros de visita y cobertura de catálogo probados con SQLite, validación parcial |
+| 061 | 28 | Buscador general — territorios, lugares, marcadores y resultados | Relevancia, nombres y cancelación probados, validación parcial |
+| 062 | 28 | Recomendaciones — cercanía, próximos territorios, región y utilidad | Radio, vigencia de ubicación y selección comprobados en pruebas, validación parcial |
 | 063 | 29 | Pasaporte — portada, identidad, estadísticas, fechas y estructura | Pendiente |
 | 064 | 29 | Sellos — obtención, diseño, categorías, ordenación, detalles e historial | Pendiente |
 | 065 | 29 | Colecciones — tipologías, elementos, progreso, navegación y coleccionismo | Pendiente |
@@ -230,3 +230,15 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 [Informe de fase 27, inventario, capturas y rendimiento](FASE_27_NAVEGACION_Y_EXPERIENCIA.md)
 
 Fase 28, cambio remoto `7954be7`. Descubrir elige la posición reciente y separa simulación de ubicación real. La búsqueda comprueba si el término sigue vigente antes de abrir otro lote de catálogos y el directorio retira los resultados de términos anteriores durante el debounce.
+
+## Evidencia local de los cinco bloques de fase 28
+
+| Bloque | Archivos y subapartados | Hallazgo, acción y comprobación | Límite |
+| --- | --- | --- | --- |
+| 056 | `TerritoriesScreen`, `geography/catalog`, `discoveryLedger` | El límite inicial de 24 se sustituye por el índice virtualizado de 258 países y entidades. Se comprueba paginación, continente de la fuente y relaciones administrativas de Cork y Cataluña. Los bancos llegan a 10.000 divisiones. | Cobertura y subniveles según cada catálogo. |
+| 057 | `TerritoryRecord`, `TerritoryObjectives`, `ExplorationMap`, `unlockGeometry` | Se distinguen superficie total, huella y recompensa. Las fichas conservan los objetivos de fase 24, añaden referencias y se encuadran por límites. La prueba de geometría incluye cruce del antimeridiano. | La medición física conserva la aproximación por celdas y las fronteras de las fuentes. |
+| 060 | `LandmarksScreen`, `landmarks/catalog`, `landmarkVisits` | País, territorio, categorías y estados se conectan a los paquetes y las visitas. Los filtros de estado se aplican antes del límite de cada página. Visita guardada consultable cuando falta la ficha. | El detalle informativo depende del paquete y la visita requiere validación GPS. |
+| 061 | `discoverAtlas`, `catalogNames`, `DiscoverScreen`, `tests/discovery.test.ts` | Debounce, base personal aislada, prioridad de coincidencias y catálogo Unicode. Una cancelación al primer lote evitó abrir otros 27 paquetes en el banco. Comparación de hasta 100.000 lugares. | Alias y nombres alternativos sujetos a las fuentes. |
+| 062 | `useDiscoveryLocation`, `discoveryPosition`, `discoverAtlas`, `utils/geo` | Solo posiciones recientes válidas para cercanía. Viajes anteriores y objetivos locales tienen encabezados propios. Se comprueban distancia, exclusión de visitas previas y conservación de objetivos propios en territorios heredados. | Utilidad percibida y comportamiento de ubicación en trayectos físicos pendientes. |
+
+[Informe de fase 28, capturas, rendimiento y resultados](FASE_28_DESCUBRIR_TERRITORIOS_Y_LUGARES.md)

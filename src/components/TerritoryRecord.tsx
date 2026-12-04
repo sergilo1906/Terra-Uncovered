@@ -3,8 +3,10 @@ import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { experience } from '../i18n/experience';
+import { discoveryWords } from '../i18n/discovery';
 import { mapViewWords } from '../i18n/mapView';
 import { unlockWords } from '../i18n/unlocks';
+import { packageStatus } from '../geography/catalog';
 import { CountryPlate } from '../maps/CountryPlate';
 import { atlasCoverage } from '../maps/unlockGeometry';
 import { type TerritoryProgress } from '../services/discoverAtlas';
@@ -16,11 +18,12 @@ import { TerritoryObjectives } from './TerritoryObjectives';
 import { palette, space, typography } from './theme';
 import { Action } from './ui';
 
-export function TerritoryRecord({ record: data, parentName, full = false, selectZone }: {
-  record: TerritoryProgress; parentName?: string; full?: boolean; selectZone?: (id: string) => void;
+export function TerritoryRecord({ record: data, parentName, full = false, selectZone, frame }: {
+  record: TerritoryProgress; parentName?: string; full?: boolean; selectZone?: (id: string) => void; frame?: () => void;
 }) {
   const { t, lang, units, scope, fogEpoch } = useAtlasSession();
   const words = experience[lang];
+  const copy = discoveryWords[lang];
   const rules = unlockWords[lang];
   const mapWords = mapViewWords[lang];
   const router = useRouter();
@@ -32,9 +35,11 @@ export function TerritoryRecord({ record: data, parentName, full = false, select
   const area = useAtlasQuery(`${entry.id}:${scope}:${fogEpoch}`, loadArea);
   const method = saved && rules[saved.method];
   const title = entry[lang];
-  const kind = rules.type[entry.kind as keyof typeof rules.type] ?? rules.title;
+  const kind = entry.kind === 'group' ? copy.group : nation ? entry.detail.type === 'Sovereign country' ? copy.roleNation : copy.roleEntity
+    : rules.type[entry.kind as keyof typeof rules.type] ?? rules.title;
   const status = saved ? words.unlocked : inherited ? `${words.inherited} ${lang === 'es' ? inherited.name_es : inherited.name_en}`
-    : data.state === 'exploring' ? rules.explore : rules.unknown;
+    : data.state === 'exploring' ? data.mm > 0 || data.percent > 0 ? rules.explore : rules.visited : rules.unknown;
+  const available = packageStatus(entry.country, 'landmarks') === 'available' || packageStatus(entry.country) === 'available';
   return <View style={styles.record}>
     <View style={styles.heading}>
       {saved && <AtlasStamp tone={nation ? 'country' : 'region'} size={54} />}
@@ -45,7 +50,9 @@ export function TerritoryRecord({ record: data, parentName, full = false, select
       </View>
     </View>
     {saved && <Text style={typography.body}>{method} · {formatDate(saved.unlocked_at, lang)}</Text>}
+    {frame && <Action label={mapWords.fit} icon="map" secondary compact onPress={frame} />}
     <Ledger items={[
+      ...(full && entry.area > 0 ? [{ label: copy.totalArea, value: formatArea(entry.area * 1_000_000, lang, units) }] : []),
       { label: words.newDistance, value: formatKilometers(data.mm / 1_000, lang, units) },
       ...(nation && data.totalZones ? [{ label: words.zones, value: `${formatNumber(data.ownZones, lang)} / ${formatNumber(data.totalZones, lang)}` }] : []),
       ...((saved || inherited) && entry.area > 0 ? [{ label: words.revealed, value: formatArea(entry.area * 1_000_000, lang, units) }] : []),
@@ -64,9 +71,15 @@ export function TerritoryRecord({ record: data, parentName, full = false, select
     </View>}
     <TerritoryObjectives data={data} lang={lang} units={units} brief={!!saved && !full} />
     {!data.catalogReady && <View style={styles.record}>
-      <Text style={typography.body}>{words.detailMissing}</Text>
-      {full && <Action compact secondary label={words.download} onPress={() =>
+      <Text style={typography.body}>{available ? words.detailMissing : copy.catalogUnavailable}</Text>
+      {full && available && <Action compact secondary label={words.download} onPress={() =>
         router.push({ pathname: '/settings', params: { section: 'catalogs', country: entry.country } })} />}
+    </View>}
+    {full && !!data.references.length && <View style={styles.record}>
+      <Text accessibilityRole="header" style={typography.subheading}>{copy.references}</Text>
+      {data.references.map((place) => <EntryRow key={place.id} title={place[lang]}
+        detail={data.capitals.some(({ id }) => id === place.id) ? words.visitedReference : words.namedReference}
+        onPress={() => router.push({ pathname: '/places', params: { placeId: place.id, country: place.country } })} />)}
     </View>}
     {data.landmarks.length > 0 && <View style={styles.record}>
       <Text accessibilityRole="header" style={typography.subheading}>{words.confirmedPlaces}</Text>
