@@ -20,10 +20,10 @@ En PowerShell desde la carpeta de Terra Uncovered, con las dependencias instalad
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
-.\scripts\prepare-ios.ps1 -Beta -Output dist/ios-1.1.0-beta
+.\scripts\prepare-ios.ps1 -Beta -Output dist/ios-1.1.1-beta
 ```
 
-Produce el bundle Hermes de la beta en `dist/ios-1.1.0-beta`, con identificador `app.terrauncovered.mobile`, versión 1.1.0 y número de compilación 4. La instalación requiere un IPA firmado con Xcode en macOS o con un equipo EAS autorizado. [Informe de fase 32](FASE_32_COMPILACION_Y_PREPARACION_COMERCIAL.md)
+Produce el bundle Hermes de la beta en `dist/ios-1.1.1-beta`, con identificador `app.terrauncovered.mobile`, versión 1.1.1 y número de compilación 5. La instalación requiere un IPA firmado. Expo SDK 58 admite iOS 16.4 o posterior y requiere Xcode 26.4 o posterior. [Informe de fase 33](FASE_33_AUDITORIA_INTEGRAL.md) · [Compatibilidad Expo](https://docs.expo.dev/versions/v58.0.0/)
 
 ## 2. Autorizar las cuentas y registrar el iPhone
 

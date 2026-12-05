@@ -2,17 +2,17 @@
 
 ## Antes de invitar
 
-La primera ronda es personal, de **7 a 14 días**, con el APK independiente en un Android físico. Usa el teléfono como de costumbre. La beta externa de 15 a 30 participantes queda supeditada a que pasen los controles físicos de pérdida de progreso, captura y batería. iPhone se incorpora después de instalar una compilación firmada y repetir la ronda física en ese sistema. [Plan y umbrales](PLAN_VALIDACION_30_DIAS.md) · [Matriz de dispositivos](PRUEBAS_GPS_DISPOSITIVOS.md)
+La primera ronda es personal, de **7 a 14 días**, en el iPhone del propietario una vez instalada la compilación firmada. Usa el teléfono como de costumbre. El APK permite aplicar el mismo protocolo en Android. La beta externa de 15 a 30 participantes depende del resultado de los controles físicos de conservación de progreso, captura y batería. [Plan y umbrales](PLAN_VALIDACION_30_DIAS.md) · [Matriz de dispositivos](PRUEBAS_GPS_DISPOSITIVOS.md)
 
-El APK **1.1.0 beta**, código Android **4**, utiliza la misma firma local de pruebas que la fase 31. Incorpora las mejoras del diario, la exportación de recorridos, los mapas sin conexión y las copias con clave recuperable tras pasar a modo manual. La distribución externa requiere una clave autorizada. Un cambio de firma se prepara con una copia cifrada verificada. [APK local](../dist/Terra-Uncovered-Android-1.1.0-beta.apk) · [Instalación y continuidad Android](INSTALAR_ANDROID.md)
+El APK **1.1.1 beta**, código Android **5**, utiliza la misma firma local de pruebas que la 1.1.0. Incluye la recuperación de las máscaras de niebla y las mejoras previas del diario, la exportación, los mapas offline y las copias. Un cambio de firma se prepara con una copia cifrada verificada. [APK local](../dist/Terra-Uncovered-Android-1.1.1-beta.apk) · [Instalación y continuidad Android](INSTALAR_ANDROID.md)
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 . .\scripts\windows-env.ps1
-.\scripts\build-android.ps1 -Target Apk -Beta -PreviousApk .\dist\Terra-Uncovered-Android-Fase31.apk
+.\scripts\build-android.ps1 -Target Apk -Beta -PreviousApk .\dist\Terra-Uncovered-Android-1.1.0-beta.apk
 ```
 
-El destino del script es `dist/Terra-Uncovered-Android-1.1.0-beta.apk`. El icono del teléfono abre la app instalada. Para instalarla desde **Archivos**, puedes autorizar temporalmente la instalación desde esa aplicación. iOS tiene un perfil `ios-device` para distribución Ad Hoc en dispositivos registrados. La firma y la prueba en iPhone están pendientes. [iPhone desde Windows](INSTALAR_IPHONE_WINDOWS.md)
+El icono del teléfono abre la app instalada. Para instalar el APK desde **Archivos**, puedes autorizar temporalmente la instalación desde esa aplicación. El perfil `ios-device` prepara la distribución Ad Hoc al iPhone registrado. La firma y la prueba en iPhone están pendientes. [iPhone desde Windows](INSTALAR_IPHONE_WINDOWS.md)
 
 ## Ronda personal
 
@@ -29,7 +29,7 @@ Registra un día por fila durante la ronda personal. Usa zonas aproximadas y dej
 | --- | --- | --- | --- | --- | --- | --- |
 | | | | | | | |
 
-Ronda personal y beta externa pendientes de inicio. Reutiliza el plan de 30 días cuando se autorice incorporar participantes. [Estado técnico actual](FASE_32_COMPILACION_Y_PREPARACION_COMERCIAL.md)
+Ronda personal y beta externa pendientes de inicio. Reutiliza el plan de 30 días cuando se autorice incorporar participantes. [Estado técnico actual](FASE_33_AUDITORIA_INTEGRAL.md)
 
 ## Incorporación de 15 a 30 personas
 

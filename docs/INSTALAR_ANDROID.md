@@ -1,6 +1,6 @@
 # Instalar Terra Uncovered en Android
 
-La beta 1.1.0 usa `app.terrauncovered.mobile` y el código de versión 4. El APK contiene Hermes, MapLibre, SQLite, el atlas mundial y los catálogos incluidos. Una vez instalado, puedes abrirlo directamente desde el icono. [APK local para la prueba personal](../dist/Terra-Uncovered-Android-1.1.0-beta.apk)
+La beta 1.1.1 usa `app.terrauncovered.mobile` y el código de versión 5. El APK contiene Hermes, MapLibre, SQLite, el atlas mundial y los catálogos incluidos. Una vez instalado, puedes abrirlo directamente desde el icono. [APK local para la prueba personal](../dist/Terra-Uncovered-Android-1.1.1-beta.apk)
 
 ## Preparar y compilar desde Windows
 
@@ -17,18 +17,18 @@ La beta 1.1.0 usa `app.terrauncovered.mobile` y el código de versión 4. El APK
 3. Compila el APK y comprueba que su certificado coincida con el APK de la fase anterior.
 
    ```powershell
-   .\scripts\build-android.ps1 -Target Apk -Beta -PreviousApk .\dist\Terra-Uncovered-Android-Fase31.apk
+   .\scripts\build-android.ps1 -Target Apk -Beta -PreviousApk .\dist\Terra-Uncovered-Android-1.1.0-beta.apk
    ```
 
-   El script compila con la clave local de pruebas y genera `dist/Terra-Uncovered-Android-1.1.0-beta.apk`. Si vas a actualizar desde otra versión, indica la ruta de ese APK en `-PreviousApk`. Para una primera instalación sin APK previo puedes omitir ese parámetro. Usa `-Offline` cuando Gradle ya tenga sus dependencias en caché.
+   El script compila con la clave local de pruebas y genera `dist/Terra-Uncovered-Android-1.1.1-beta.apk`. Si vas a actualizar desde otra versión, indica la ruta de ese APK en `-PreviousApk`. Para una primera instalación sin APK previo puedes omitir ese parámetro. Usa `-Offline` cuando Gradle ya tenga sus dependencias en caché.
 
 4. Si necesitas validar el empaquetado de tienda, usa `-Target Aab` o pide ambos con `-Target Both`. El AAB local de validación carece de firma de distribución. Play exige las credenciales y la configuración de Play App Signing correspondientes a una futura subida. [Formato AAB y bundletool](https://developer.android.com/studio/command-line/bundletool) · [Firma Android](https://developer.android.com/studio/publish/app-signing)
 
 ## Instalar en el teléfono
 
-1. Transfiere `Terra-Uncovered-Android-1.1.0-beta.apk` al móvil por USB o mediante tu proveedor de archivos. Puedes comprobar el SHA-256 con `Get-FileHash -Algorithm SHA256 -LiteralPath .\dist\Terra-Uncovered-Android-1.1.0-beta.apk`. El informe de la fase 32 contiene el hash del archivo probado. [Informe](FASE_32_COMPILACION_Y_PREPARACION_COMERCIAL.md)
+1. Transfiere `Terra-Uncovered-Android-1.1.1-beta.apk` al móvil por USB o mediante tu proveedor de archivos. Puedes comprobar el SHA-256 con `Get-FileHash -Algorithm SHA256 -LiteralPath .\dist\Terra-Uncovered-Android-1.1.1-beta.apk`. [Informe de auditoría](FASE_33_AUDITORIA_INTEGRAL.md) · [Hashes](../dist/QA-Fase33/SHA256SUMS.txt)
 2. Ábrelo con Archivos. Si Android lo pide, autoriza temporalmente la instalación desde esa aplicación. Confirma **Instalar**. Puedes retirar ese permiso del sistema después.
-3. Si utilizas ADB y ya autorizaste la depuración USB en tu propio teléfono, puedes instalarlo desde Windows con `adb install -r .\dist\Terra-Uncovered-Android-1.1.0-beta.apk`. Cuando haya varios dispositivos, especifica el serial del que quieres usar con `adb -s`. La depuración USB es opcional para el uso diario.
+3. Si utilizas ADB y ya autorizaste la depuración USB en tu propio teléfono, puedes instalarlo desde Windows con `adb install -r .\dist\Terra-Uncovered-Android-1.1.1-beta.apk`. Cuando haya varios dispositivos, especifica el serial del que quieres usar con `adb -s`. La depuración USB es opcional para el uso diario.
 4. Abre Terra Uncovered desde su icono. Completa o salta la introducción. Abre el atlas en modo avión para comprobar el arranque y la vista mundial. Las calles sin conexión estarán disponibles donde hayas guardado una región.
 
 ## Permisos y primera expedición
@@ -47,4 +47,4 @@ Si Android avisa de certificados distintos, conserva la instalación que contien
 
 ## Resultados de esta fase
 
-[Prueba personal de la beta](BETA_PRIVADA.md) · [Firma, pruebas y limitaciones](FASE_32_COMPILACION_Y_PREPARACION_COMERCIAL.md) · [Instalación en iPhone desde Windows](INSTALAR_IPHONE_WINDOWS.md)
+[Prueba personal de la beta](BETA_PRIVADA.md) · [Firma, pruebas y limitaciones](FASE_33_AUDITORIA_INTEGRAL.md) · [Instalación en iPhone desde Windows](INSTALAR_IPHONE_WINDOWS.md)

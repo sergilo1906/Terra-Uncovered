@@ -1,6 +1,6 @@
 # Terra Uncovered en iPhone
 
-Consulta la guía de la fase 19 para usar los perfiles y las versiones de compilación actuales. [Instalar en iPhone desde Windows](INSTALAR_IPHONE_WINDOWS.md)
+Consulta la guía de Windows y la auditoría de la beta 1.1.1 para el perfil, los requisitos de firma y las pruebas físicas pendientes. [Instalar en iPhone desde Windows](INSTALAR_IPHONE_WINDOWS.md) · [Auditoría de fase 33](FASE_33_AUDITORIA_INTEGRAL.md)
 
 Terra Uncovered es una app nativa de React Native con Expo SDK 58 y Hermes. Android e iOS comparten el mapa MapLibre, el motor H3, la niebla, la base SQLite y las pantallas. La compilación iOS de distribución interna incluye el código y los recursos de la app. Se abre de forma independiente tras instalarla.
 
@@ -8,9 +8,9 @@ Terra Uncovered es una app nativa de React Native con Expo SDK 58 y Hermes. Andr
 
 1. Instala Node.js conforme a `package.json`, abre la carpeta del proyecto en Visual Studio Code y ejecuta `npm ci`.
 2. Inicia sesión en tu cuenta de Expo en la terminal con `npx eas-cli@latest login`. La primera vez, vincula el proyecto a tu cuenta con `npx eas-cli@latest init`. EAS añade el identificador real del proyecto a la configuración. [Configuración de EAS Build](https://docs.expo.dev/build/setup/)
-3. Entra en una cuenta de Apple que pertenezca a un equipo con Apple Developer Program activo. Acepta los acuerdos de Apple y completa la verificación en dos pasos desde tu dispositivo de confianza. El equipo debe poder registrar el identificador `app.terrauncovered.mobile`. Si ya está registrado por otra organización, el titular debe autorizar su uso o habrá que asignar un identificador iOS que controle tu equipo. [Apple Developer Program](https://developer.apple.com/programs/enroll/)
+3. Entra en una cuenta de Apple que pertenezca a un equipo con Apple Developer Program activo. Acepta los acuerdos de Apple y completa la verificación en dos pasos desde tu dispositivo de confianza. El equipo debe controlar o tener autorización para firmar el identificador `app.terrauncovered.mobile`. [Apple Developer Program](https://developer.apple.com/programs/enroll/)
 4. Registra el iPhone con `npx eas-cli@latest device:create`. Abre en Safari el enlace de registro que te da EAS y completa el registro del dispositivo. El perfil ad hoc incluirá su UDID. Añadir un iPhone después requiere una compilación o una nueva firma que incluya ese UDID. [Distribución interna de EAS](https://docs.expo.dev/build/internal-distribution/)
-5. Ejecuta `npx eas-cli@latest build --platform ios --profile preview`. Cuando EAS pida el equipo, el certificado de distribución y el perfil ad hoc, selecciona el equipo correcto y decide si EAS gestionará las credenciales. Los perfiles de firma se vinculan a tu equipo. Introduce la contraseña y los códigos solo en los diálogos oficiales. La compilación se hace en un equipo macOS de EAS.
+5. Ejecuta `npx eas-cli@latest build --platform ios --profile ios-device`. Cuando EAS pida el equipo, el certificado de distribución y el perfil ad hoc, selecciona el equipo correcto y decide si EAS gestionará las credenciales. Los perfiles de firma se vinculan a tu equipo. Introduce la contraseña y los códigos solo en los diálogos oficiales. La compilación se hace en un equipo macOS de EAS.
 6. Abre el enlace privado de la compilación en el iPhone registrado e instala la app. Conserva el enlace para tus dispositivos de prueba y revisa la visibilidad de las compilaciones en Expo. Este perfil incorpora el bundle de producción. Si iOS muestra un requisito de Modo de desarrollador para esa instalación, sigue el aviso del sistema. [Instalar una compilación interna](https://docs.expo.dev/build/internal-distribution/)
 
 Los comandos se ejecutan desde Windows. Para compilar o ejecutar el simulador localmente hace falta macOS con Xcode. [EAS Build para iOS](https://docs.expo.dev/build/setup/)

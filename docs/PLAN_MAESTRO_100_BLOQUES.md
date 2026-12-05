@@ -1,111 +1,113 @@
 # Plan maestro de 100 bloques
 
-Base de esta ronda: `ef07ba3c9fc3bbccf43ce797add36d4f7e84dc82` (versión 1.0.2).
-Los estados se refieren a esta ronda de revisión, no al porcentaje de implementación existente.
-El bloque 96 se aplaza por petición del usuario. Mantener las protecciones existentes y comprobar la integridad y restauración de los datos. No publicar aplicaciones, monetizar ni contratar servicios sin autorización.
+Base local de la fase 33 `765fd44`. Se integró `b2b7ce6a11f00c3456881e3f7728049e73fd0f28` y se conservó la evidencia local de las fases 22–32. [Informe de auditoría](FASE_33_AUDITORIA_INTEGRAL.md)
+
+Cada fila indica el alcance comprobado. **VERIFICADO** requiere pruebas, inspección o ejecución en el entorno citado. **IMPLEMENTADO, PENDIENTE DE PRUEBA** identifica un criterio de aceptación aún sin ensayo. **PARCIAL** recoge evidencia disponible y un aspecto abierto. **BLOQUEADO** depende de una condición externa. **APLAZADO** se reserva al alcance pospuesto por el propietario. Las pruebas nativas en iPhone, la batería física y la cohorte comercial constan como pendientes.
+
+El bloque 096 se mantiene aplazado. Las pruebas de migración, integridad y restauración forman parte de los bloques 089 y 092.
 
 | Bloque | Fase | Alcance | Estado de revisión |
 | --- | --- | --- | --- |
-| 001 | 22 | Concepto de Terra Uncovered — filosofía, finalidad, propuesta de valor e identidad | EN REVISIÓN |
-| 002 | 22 | Público objetivo — perfiles, viajeros, exploradores, usuarios cotidianos | EN REVISIÓN |
-| 003 | 22 | Experiencia global — utilidad, entretenimiento, motivación y diferenciación | VERIFICADO MEDIANTE PRUEBAS |
-| 004 | 26 | Identidad de marca — nombre, logotipo, símbolos e iconos | Revisado, validación nativa parcial |
-| 005 | 26 | Paleta de colores — fondos, contrastes y estados | Pares de contraste comprobados, validación nativa parcial |
-| 006 | 26 | Tipografía — fuentes, tamaños, jerarquía, legibilidad y escalado | Revisado, validación nativa parcial |
-| 007 | 26 | Iconografía — navegación, exploración, lugares y acciones | Revisado, validación nativa parcial |
-| 008 | 26 | Sistema de diseño — espaciados, bordes, proporciones y alineaciones | Documentado, validación nativa parcial |
-| 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | Revisado, validación nativa parcial |
-| 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | Carrera y observador comprobados, validación nativa parcial |
-| 011 | 27 | Arranque — splash, inicialización, carga y errores | Compilación y arranque Android comprobados, validación parcial |
-| 012 | 27 | Onboarding — introducción, ilustraciones y pasos | Recorrido y omisión comprobados en Android, validación parcial |
-| 013 | 27 | Primera exploración — permisos, primer descubrimiento y comprensión | Primera huella y revocación verificadas con el proveedor GPS del emulador |
-| 014 | 27 | Navegación inferior — Mapa, Descubrir, Pasaporte y Progreso | Conservación de búsqueda comprobada en Android, validación parcial |
-| 015 | 27 | Navegación secundaria — rutas, redirecciones y retorno | Ficha, retorno y parámetros inválidos comprobados en Android |
-| 016 | 27 | Estructura de pantallas — encabezados, contenidos y jerarquía | Inventario y recorridos registrados, validación parcial |
-| 017 | 27 | Interacciones — pulsaciones, gestos y respuesta | Bloqueos y controles principales revisados, validación parcial |
-| 018 | 27 | Estados — carga, errores, ausencia, confirmaciones y reintentos | Reintento y descarte obsoleto comprobados, validación parcial |
-| 019 | 27 | Diseño adaptable — móviles, tabletas y orientación | Diseño adaptable y texto ampliado comprobados en emulador |
-| 020 | 27 | Accesibilidad — TalkBack, VoiceOver, contraste, áreas táctiles y texto | Servicio TalkBack, árbol Android y contrastes comprobados, validación parcial |
-| 021 | 25 | Motor cartográfico — MapLibre, configuración, renderizado y arquitectura | PRUEBAS Y EMULADOR · transición MBTiles e iOS pendientes |
-| 022 | 25 | Diseño visual — atlas, colores, texturas, estilos y acabados | VERIFICADO EN EMULADOR · relieve real |
-| 023 | 25 | Representación mundial — continentes, países, océanos, islas y entidades especiales | VERIFICADO EN EMULADOR · atlas básico y en línea |
-| 024 | 25 | Fronteras — oficiales, administrativas y zonas de exploración | PRUEBAS Y EMULADOR · estilo, geometría y filtro |
-| 025 | 25 | Etiquetas — nombres geográficos | PRUEBAS Y EMULADOR · escalas y recursos locales |
-| 026 | 25 | Cámara — posición, movimiento, orientación, recuperación y encuadre | PRUEBAS Y EMULADOR · cámara durante filtros, gestos y recuperación |
-| 027 | 25 | Zoom y niveles de detalle — límites, transiciones e información | PRUEBAS Y EMULADOR · rango y carga por escala |
-| 028 | 25 | Controles — brújula, escala, zoom, localización y botones | PARCIAL · falta validar la ubicación en teléfonos |
-| 029 | 25 | Modos de cámara — libre, seguimiento y orientación | PARCIAL · rumbo mediante datos de prueba |
-| 030 | 25 | Modos visuales — exploración, superficie física y territorios | VERIFICADO EN EMULADOR · tres modos |
-| 031 | 25 | Capas y filtros — capitales, fronteras, lugares, marcadores y superficie | PARCIAL · filtros y geometría comprobados con muestras seleccionadas |
-| 032 | 25 | Opciones — configuración, leyenda y preferencias | PRUEBAS Y EMULADOR · leyenda, opciones y preferencias |
-| 033 | 25 | Pantalla completa — entrada, salida, adaptación y controles | VERIFICADO EN EMULADOR · entrada, controles y salida |
-| 034 | 25 | Panel inferior — estado, superficie, acciones, expansión y resumen | PARCIAL · panel y ficha auditados, GPS físico pendiente |
-| 035 | 25 | Marcadores — creación, edición, categorías, búsqueda, eliminación y persistencia | VERIFICADO EN EMULADOR Y SQLITE · creación, edición, consulta y borrado |
-| 036 | 23 | Sistema de niebla — generación, apariencia, opacidad y zonas desconocidas | VERIFICADO MEDIANTE PRUEBAS |
-| 037 | 23 | Revelación — física, premios, bordes y actualización | VERIFICADO MEDIANTE PRUEBAS |
-| 038 | 23 | H3 — celdas, resoluciones, geometrías, superficies y agrupaciones | VERIFICADO MEDIANTE PRUEBAS |
-| 039 | 23 | Radio de exploración — 40 m, cobertura, precisión y contabilización | VERIFICADO MEDIANTE PRUEBAS |
-| 040 | 23 | Motor matemático — distancias, coordenadas, interpolación, rumbo, polos y antimeridiano | VERIFICADO MEDIANTE PRUEBAS |
-| 041 | 23 | Validación GPS — precisión, velocidad, altitud, ruido y posiciones inválidas | VERIFICADO MEDIANTE PRUEBAS |
-| 042 | 23 | Reconstrucción — continuidad, interpolación, puntos intermedios y pérdida de señal | VERIFICADO MEDIANTE PRUEBAS |
-| 043 | 23 | Exploración automática — inicio, perfiles, inactividad y recuperación | VERIFICADO MEDIANTE PRUEBAS |
-| 044 | 23 | Segundo plano — permisos, pantalla bloqueada, batería y restricciones | VERIFICADO MEDIANTE PRUEBAS |
-| 045 | 23 | Procesamiento persistente — cola, transacciones, errores, recuperación y pendientes | VERIFICADO MEDIANTE PRUEBAS |
-| 046 | 24 | Jerarquía geográfica — continentes, países, regiones, provincias, municipios y localidades | VERIFICADO MEDIANTE PRUEBAS |
-| 047 | 24 | División escalable — superficie, número de zonas y equilibrio | VERIFICADO MEDIANTE PRUEBAS |
-| 048 | 24 | Modelo territorial — IDs, nombres, áreas, coordenadas, fuentes y relaciones | VERIFICADO MEDIANTE PRUEBAS |
-| 049 | 24 | Identificación — consultas espaciales, polígonos, pertenencia, ambigüedades y disputas | VERIFICADO MEDIANTE PRUEBAS |
-| 050 | 24 | Estados y progreso — desconocido, explorando, desbloqueado, presencia y porcentajes | VERIFICADO EN EMULADOR |
-| 051 | 24 | Aventurero — lugares, diversidad, requisitos y validación | VERIFICADO MEDIANTE PRUEBAS |
-| 052 | 24 | Explorador — distancia nueva, referencias y requisitos | VERIFICADO MEDIANTE PRUEBAS |
-| 053 | 24 | Viajero — distancia, superficie y dificultad | VERIFICADO MEDIANTE PRUEBAS |
-| 054 | 24 | Desbloqueo nacional — dos tercios más capital o todas las zonas y excepciones | VERIFICADO MEDIANTE PRUEBAS |
-| 055 | 24 | Distancias únicas y recompensas — duplicados, evidencia y registro | VERIFICADO MEDIANTE PRUEBAS |
-| 056 | 28 | Directorio territorial — búsqueda, listado, clasificación, filtros e historial | Directorio mundial y jerarquía probados con SQLite, validación parcial |
-| 057 | 28 | Ficha territorial — información, objetivos, requisitos, recompensas y mapa | Objetivos y contornos comprobados en pruebas, validación parcial |
-| 058 | 24 | Catálogo de lugares — capitales, monumentos, categorías, iconos y calidad | PARCIAL · catálogo validado y cobertura desigual |
-| 059 | 24 | Motor de visitas — evidencia, proximidad, confirmación, persistencia y errores | VERIFICADO EN EMULADOR |
-| 060 | 28 | Pantalla de lugares — filtros, distancias, categorías, estados y ficha | Filtros de visita y cobertura de catálogo probados con SQLite, validación parcial |
-| 061 | 28 | Buscador general — territorios, lugares, marcadores y resultados | Relevancia, nombres y cancelación probados, validación parcial |
-| 062 | 28 | Recomendaciones — cercanía, próximos territorios, región y utilidad | Radio, vigencia de ubicación y selección comprobados en pruebas, validación parcial |
-| 063 | 29 | Pasaporte — portada, identidad, estadísticas, fechas y estructura | Portada y fechas verificadas en pruebas, validación parcial |
-| 064 | 29 | Sellos — obtención, diseño, categorías, ordenación, detalles e historial | Identidad, fechas y filtros comprobados, validación parcial |
-| 065 | 29 | Colecciones — tipologías, elementos, progreso, navegación y coleccionismo | Conjuntos y cobertura comprobados con los catálogos reales, validación parcial |
-| 066 | 29 | Progreso — distribución, información, indicadores y accesos | Vista de progreso y calendario comprobados en Android, validación parcial |
-| 067 | 29 | Estadísticas — superficies, distancias, actividad, gráficos y periodos | Consultas medidas y periodos probados, validación parcial |
-| 068 | 29 | XP — fórmulas, acumulación, equilibrio y esfuerzo | Fórmula, valores inválidos y escala comprobados mediante pruebas y análisis |
-| 069 | 29 | Rangos — 10 rangos, requisitos, progresión, dificultad y máximo | Diez umbrales y continuación comprobados mediante pruebas |
-| 070 | 29 | Logros — 52 logros, categorías, requisitos, obtención y persistencia | Auditoría individual y persistencia comprobadas, validación parcial |
-| 071 | 29 | Pantalla de logros — diseño, destacados, filtros, animaciones y claridad | Vista instalada comprobada, pendientes pruebas hápticas y físicas |
-| 072 | 29 | Objetivos personales — diarios, semanales, mensuales, edición y seguimiento | Conversión, validación SQLite y periodos comprobados, validación parcial |
-| 073 | 30 | Motor de expediciones — creación, inicio, pausa, reanudación, finalización y recuperación | Implementado, pendiente de verificación física |
-| 074 | 30 | Datos de expedición — distancias, duración, puntos, superficie y descubrimientos | Completado y verificado en SQLite y Jest |
-| 075 | 30 | Resumen — recorrido, estadísticas, recompensas, hallazgos y acciones | Completado y verificado en Android y Jest |
-| 076 | 30 | Diario — listado, tarjetas, filtros, países y paginación | Completado y verificado en Android y Jest |
-| 077 | 30 | Ficha de expedición — información, recorrido, nombre, notas y eliminación | Completado y verificado en Android y Jest |
-| 078 | 30 | Fotografías — selección, almacenamiento, límites, visualización y eliminación | Parcial. Selección de la galería y HEIC pendientes en dispositivos |
-| 079 | 30 | Historial cartográfico — fechas, periodos, comparación y acumulación | Completado y verificado en Android y SQLite |
-| 080 | 30 | Exportación y compartición — postales, imágenes, GPX, GeoJSON, privacidad y compatibilidad | Implementado, pendiente de verificación nativa en iOS |
-| 081 | 31 | Configuración general — menú, categorías, navegación, organización y claridad | Verificado en Android, pendiente en iPhone |
-| 082 | 31 | Configuración de exploración — perfiles, precisión, permisos, seguimiento y diagnóstico | Implementado, pendiente de verificación física |
-| 083 | 31 | Preferencias — idiomas, unidades, movimiento reducido, háptica y mapa | Verificado en automatización, háptica física pendiente |
-| 084 | 31 | Notificaciones — descubrimientos, desbloqueos, avisos GPS, permisos y frecuencia | Verificado en automatización, entrega física pendiente |
-| 085 | 31 | Mapas offline — descarga, selección, estimación, pausa, reanudación y eliminación | Verificado en Android, pendiente en iPhone |
-| 086 | 31 | Catálogos geográficos offline — instalación, descarga, validación y actualización | Verificados manifiestos, cancelación y descarga nativa |
-| 087 | 31 | Catálogos de lugares offline — capitales, lugares, paquetes y reprocesamiento | Verificado en SQLite, pendiente ruta física con catálogo nuevo |
-| 088 | 31 | Almacenamiento y caché — espacio, temporales, fotos y limpieza | Verificado en SQLite y Android según el informe |
-| 089 | 31 | Copias — exportar, importar, programación y restauración; auditoría criptográfica aplazada | Transferencia Android→Android verificada, iPhone pendiente |
-| 090 | 31 | Privacidad y control — eliminación, reinicio, permisos e información; auditoría específica de seguridad aplazada | Verificado con datos sintéticos, controles de iOS pendientes |
-| 091 | 22 | Arquitectura — estructura, tecnologías, dependencias, módulos, estado y mantenibilidad | VERIFICADO MEDIANTE PRUEBAS |
-| 092 | 22 | Base de datos — SQLite, tablas, índices, transacciones, migraciones, relaciones e integridad | VERIFICADO EN EMULADOR |
-| 093 | 24 | Generadores y fuentes geográficas — Python, división, lugares, licencias y calidad | VERIFICADO MEDIANTE PRUEBAS |
-| 094 | 22 | Calidad de código — duplicidades, obsolescencia, funciones sin uso, documentación y deuda | VERIFICADO MEDIANTE PRUEBAS |
-| 095 | 22 | Rendimiento — RAM, CPU, batería, carga, geometrías, caché y grandes volúmenes | VERIFICADO MEDIANTE PRUEBAS |
-| 096 | Aplazado | Seguridad — auditoría de vulnerabilidades, cifrado, manipulación del progreso, dependencias y protección | Aplazado |
-| 097 | 22 | Pruebas y simulaciones — Jest, TypeScript, ESLint, herramientas, Android y casos límite | VERIFICADO EN EMULADOR |
-| 098 | 32 | Compilación y distribución — Android, iOS, Expo, EAS, versionado, instalaciones y publicación | APK y AAB verificados en laboratorio, actualización Android validada y bundle iOS listo. IPA y pruebas físicas pendientes |
-| 099 | 32 | Producto comercial — beta, encuestas, retención, monetización y evaluación social | Plan de beta y materiales preparados. Pruebas personales y cohorte externa pendientes |
-| 100 | 33 | Auditoría integral — todos los bloques, UI/UX, lógica, estabilidad y preparación | Pendiente |
+| 001 | 22 | Concepto de Terra Uncovered — filosofía, finalidad, propuesta de valor e identidad | VERIFICADO · La propuesta de atlas personal coincide con el mapa, el pasaporte y el diario. Fases 21 y 27. |
+| 002 | 22 | Público objetivo — perfiles, viajeros, exploradores, usuarios cotidianos | PARCIAL · Perfiles e hipótesis definidos en fase 21. Falta observar a viajeros, personas que caminan y usuarios ocasionales. |
+| 003 | 22 | Experiencia global — utilidad, entretenimiento, motivación y diferenciación | PARCIAL · Recorridos de pantalla comprobados en Android y matriz de validación preparada. Utilidad y retención pendientes de uso real. |
+| 004 | 26 | Identidad de marca — nombre, logotipo, símbolos e iconos | VERIFICADO · Marca, iconos adaptativos y recursos comprobados en Android. Activo iOS opaco inspeccionado en fase 26. |
+| 005 | 26 | Paleta de colores — fondos, contrastes y estados | VERIFICADO · Contrastes del sistema comprobados en Jest y legibilidad inspeccionada en capturas de fase 26. |
+| 006 | 26 | Tipografía — fuentes, tamaños, jerarquía, legibilidad y escalado | PARCIAL · Jerarquía y texto ampliado comprobados en Android. Georgia y escalado del sistema pendientes en iPhone. |
+| 007 | 26 | Iconografía — navegación, exploración, lugares y acciones | VERIFICADO · Catálogo de símbolos, etiquetas accesibles y controles comprobados en Android y en las pruebas de interfaz. |
+| 008 | 26 | Sistema de diseño — espaciados, bordes, proporciones y alineaciones | VERIFICADO · Tema, tamaños táctiles y componentes compartidos revisados en código y en las pantallas de fase 26. |
+| 009 | 26 | Componentes reutilizables — botones, paneles, tarjetas, selectores, formularios y ventanas | VERIFICADO · Formularios, selectores, paneles, acciones y estados compartidos comprobados en las fases 26 y 27. |
+| 010 | 26 | Animaciones y retroalimentación — transiciones, efectos, háptica y movimiento reducido | PARCIAL · Movimiento reducido y temporizadores comprobados. Respuesta háptica y reducción de movimiento de iOS pendientes. |
+| 011 | 27 | Arranque — splash, inicialización, carga y errores | VERIFICADO · Arranque independiente en modo avión y migración verificados en Android. Export iOS disponible en 098. |
+| 012 | 27 | Onboarding — introducción, ilustraciones y pasos | VERIFICADO · Bienvenida, omisión y atlas con cero celdas comprobados en un perfil Android limpio. |
+| 013 | 27 | Primera exploración — permisos, primer descubrimiento y comprensión | VERIFICADO · Primera huella, solicitud contextual y revocación comprobadas con proveedor de ubicación del emulador. |
+| 014 | 27 | Navegación inferior — Mapa, Descubrir, Pasaporte y Progreso | VERIFICADO · Cuatro pestañas, retorno de búsqueda y barra inferior comprobados en Android. |
+| 015 | 27 | Navegación secundaria — rutas, redirecciones y retorno | VERIFICADO · Enlaces, parámetros inválidos, retorno desde fichas y recuperación comprobados en Android y Jest. |
+| 016 | 27 | Estructura de pantallas — encabezados, contenidos y jerarquía | VERIFICADO · Inventario de rutas y pantallas con contenido, vacío y accesos registrados en fase 27. |
+| 017 | 27 | Interacciones — pulsaciones, gestos y respuesta | PARCIAL · Controles, bloqueo de pulsaciones y gestos principales comprobados. Interacción física y lector iOS pendientes. |
+| 018 | 27 | Estados — carga, errores, ausencia, confirmaciones y reintentos | VERIFICADO · Estados de espera, error, reintento y descarte obsoleto comprobados, incluida la composición de niebla. |
+| 019 | 27 | Diseño adaptable — móviles, tabletas y orientación | PARCIAL · Pantalla estrecha y texto ampliado comprobados en Android. La 1.1.1 abrió en horizontal al 125 %. iPhone, iPad y tamaños físicos pendientes. |
+| 020 | 27 | Accesibilidad — TalkBack, VoiceOver, contraste, áreas táctiles y texto | PARCIAL · Áreas táctiles, contraste y árbol Android comprobados. Lectura completa con VoiceOver y TalkBack pendiente. |
+| 021 | 25 | Motor cartográfico — MapLibre, configuración, renderizado y arquitectura | PARCIAL · MapLibre y atlas online/offline comprobados en Android. Renderizado nativo y MBTiles pendientes en iOS. |
+| 022 | 25 | Diseño visual — atlas, colores, texturas, estilos y acabados | VERIFICADO · Atlas, papel, modos en línea y relieve real inspeccionados en Android en fase 25. |
+| 023 | 25 | Representación mundial — continentes, países, océanos, islas y entidades especiales | VERIFICADO · Continentes, fronteras, islas y océanos del atlas básico comprobados con capturas y pruebas. |
+| 024 | 25 | Fronteras — oficiales, administrativas y zonas de exploración | VERIFICADO · Geometrías y filtros de fronteras comprobados con catálogos reales y vistas Android. |
+| 025 | 25 | Etiquetas — nombres geográficos | VERIFICADO · Jerarquía por escala y etiquetas locales comprobadas en Jest y en el atlas Android. |
+| 026 | 25 | Cámara — posición, movimiento, orientación, recuperación y encuadre | VERIFICADO · Cámara, retorno, zoom, rotación y encuadre del antimeridiano comprobados en pruebas y emulador. |
+| 027 | 25 | Zoom y niveles de detalle — límites, transiciones e información | VERIFICADO · Límites 0–20, selección de detalle y lectura acotada a la vista comprobados. |
+| 028 | 25 | Controles — brújula, escala, zoom, localización y botones | PARCIAL · Brújula, escala, zoom y botón de ubicación comprobados en Android. Precisión de la ubicación física pendiente. |
+| 029 | 25 | Modos de cámara — libre, seguimiento y orientación | PARCIAL · Cámara libre y rumbo comprobados con posiciones sintéticas. Orientación y seguimiento físicos pendientes. |
+| 030 | 25 | Modos visuales — exploración, superficie física y territorios | VERIFICADO · Modos exploración, huella física y territorios recorridos en Android. |
+| 031 | 25 | Capas y filtros — capitales, fronteras, lugares, marcadores y superficie | VERIFICADO · Capas y filtros probados con capitales, fronteras, lugares, pines y muestras de superficie. |
+| 032 | 25 | Opciones — configuración, leyenda y preferencias | VERIFICADO · Opciones, leyenda y restauración de preferencias de vista comprobadas en Android. |
+| 033 | 25 | Pantalla completa — entrada, salida, adaptación y controles | VERIFICADO · Entrada en pantalla completa, controles y salida comprobados en Android. |
+| 034 | 25 | Panel inferior — estado, superficie, acciones, expansión y resumen | PARCIAL · Panel, estado de sesión y ficha comprobados en Android. Uso con GPS físico pendiente. |
+| 035 | 25 | Marcadores — creación, edición, categorías, búsqueda, eliminación y persistencia | VERIFICADO · Creación, edición, categorías, búsqueda y borrado de marcadores comprobados en SQLite y Android. |
+| 036 | 23 | Sistema de niebla — generación, apariencia, opacidad y zonas desconocidas | VERIFICADO · Geometría, caché y publicación de máscara probadas, también con composición cancelada o fallida. |
+| 037 | 23 | Revelación — física, premios, bordes y actualización | VERIFICADO · Huella, premios e historial separados y probados. La geometría territorial obsoleta no se publica. |
+| 038 | 23 | H3 — celdas, resoluciones, geometrías, superficies y agrupaciones | VERIFICADO · H3 en el bundle Hermes, superficies y mallas antigua y actual comprobadas con SQLite. |
+| 039 | 23 | Radio de exploración — 40 m, cobertura, precisión y contabilización | VERIFICADO · Radio de 40 m en la esfera y contorno visual comprobados a distintas latitudes. |
+| 040 | 23 | Motor matemático — distancias, coordenadas, interpolación, rumbo, polos y antimeridiano | VERIFICADO · Distancias, interpolación y antimeridiano comprobados con rutas reproducibles. |
+| 041 | 23 | Validación GPS — precisión, velocidad, altitud, ruido y posiciones inválidas | VERIFICADO · Filtros de fecha, precisión, velocidad, vuelo y duplicados probados, incluidas fechas nativas fraccionarias en iOS. |
+| 042 | 23 | Reconstrucción — continuidad, interpolación, puntos intermedios y pérdida de señal | VERIFICADO · Túneles, interrupciones y recuperación con tramos independientes comprobados. |
+| 043 | 23 | Exploración automática — inicio, perfiles, inactividad y recuperación | VERIFICADO · Arranque automático por movimiento, reposo y recuperación comprobados en SQLite y con GPS sintético Android. |
+| 044 | 23 | Segundo plano — permisos, pantalla bloqueada, batería y restricciones | PARCIAL · Permisos, segundo plano y pantalla bloqueada comprobados con GPS sintético. Batería, suspensión y iPhone pendientes. |
+| 045 | 23 | Procesamiento persistente — cola, transacciones, errores, recuperación y pendientes | VERIFICADO · Cola WAL, lotes limitados y recuperación tras escritura fallida verificados en SQLite. |
+| 046 | 24 | Jerarquía geográfica — continentes, países, regiones, provincias, municipios y localidades | VERIFICADO · Jerarquía, referencias y catalogación comprobadas con datos locales de Cork y Cataluña. |
+| 047 | 24 | División escalable — superficie, número de zonas y equilibrio | VERIFICADO · Divisiones y límites de zonas comprobados con generador, catálogos publicados y reglas. |
+| 048 | 24 | Modelo territorial — IDs, nombres, áreas, coordenadas, fuentes y relaciones | VERIFICADO · Identidad, equivalencias, nombres y reglas versionadas contrastados con catálogos y pruebas. |
+| 049 | 24 | Identificación — consultas espaciales, polígonos, pertenencia, ambigüedades y disputas | VERIFICADO · Pertenencia, fronteras, ambigüedad y antimeridiano comprobados con polígonos publicados. |
+| 050 | 24 | Estados y progreso — desconocido, explorando, desbloqueado, presencia y porcentajes | VERIFICADO · Presencia, avance y recompensa heredada diferenciados en pruebas y en las fichas Android. |
+| 051 | 24 | Aventurero — lugares, diversidad, requisitos y validación | VERIFICADO · Permanencia, lugares distintos y umbrales de Aventurero comprobados con datos de catálogo. |
+| 052 | 24 | Explorador — distancia nueva, referencias y requisitos | VERIFICADO · Distancia única y objetivos de Explorador comprobados en Cork. |
+| 053 | 24 | Viajero — distancia, superficie y dificultad | VERIFICADO · Umbrales de Viajero, distancia y superficie comprobados, incluidos valores límite. |
+| 054 | 24 | Desbloqueo nacional — dos tercios más capital o todas las zonas y excepciones | VERIFICADO · Dos tercios y capital, todas las zonas y casos de Vaticano comprobados en integración. |
+| 055 | 24 | Distancias únicas y recompensas — duplicados, evidencia y registro | VERIFICADO · Distancia única bidireccional, premio idempotente y lectura de una sola instantánea comprobados. |
+| 056 | 28 | Directorio territorial — búsqueda, listado, clasificación, filtros e historial | VERIFICADO · Directorio de 258 entidades, búsqueda, paginación y jerarquía comprobados con SQLite y pantallas Android. |
+| 057 | 28 | Ficha territorial — información, objetivos, requisitos, recompensas y mapa | VERIFICADO · Ficha, contorno, superficie física, requisitos y recompensa comprobados en fase 28. |
+| 058 | 24 | Catálogo de lugares — capitales, monumentos, categorías, iconos y calidad | PARCIAL · Catálogo y sus iconos verificados con cobertura desigual por país. El producto indica cobertura parcial. |
+| 059 | 24 | Motor de visitas — evidencia, proximidad, confirmación, persistencia y errores | VERIFICADO · Permanencia, duplicados y reprocesamiento comprobados. La 1.1.1 confirmó una visita pendiente de Cork con la expedición cerrada. |
+| 060 | 28 | Pantalla de lugares — filtros, distancias, categorías, estados y ficha | PARCIAL · Filtros, detalle y distancias comprobados con catálogos reales. Cobertura y experiencia de iPhone pendientes. |
+| 061 | 28 | Buscador general — territorios, lugares, marcadores y resultados | VERIFICADO · Coincidencias, nombres Unicode, búsqueda privada y cancelación temprana comprobadas. |
+| 062 | 28 | Recomendaciones — cercanía, próximos territorios, región y utilidad | IMPLEMENTADO, PENDIENTE DE PRUEBA · Selección por posición reciente y separación de simulación cubiertas. Falta comprobar utilidad de las sugerencias en viajes reales. |
+| 063 | 29 | Pasaporte — portada, identidad, estadísticas, fechas y estructura | VERIFICADO · Portada vacía y con huellas en Android. Totales y fechas contrastados con SQLite. |
+| 064 | 29 | Sellos — obtención, diseño, categorías, ordenación, detalles e historial | VERIFICADO · Sellos, fechas e identidad comprobados en integración y en fichas del pasaporte Android. |
+| 065 | 29 | Colecciones — tipologías, elementos, progreso, navegación y coleccionismo | VERIFICADO · Colecciones de Cataluña y capitales comprobadas. La UI informa cuándo la cobertura es parcial. |
+| 066 | 29 | Progreso — distribución, información, indicadores y accesos | VERIFICADO · Vista de progreso, calendario y navegación secundaria comprobados en Android. |
+| 067 | 29 | Estadísticas — superficies, distancias, actividad, gráficos y periodos | VERIFICADO · Distancias, áreas, agregados e intervalos probados, con medición SQLite para historiales densos. |
+| 068 | 29 | XP — fórmulas, acumulación, equilibrio y esfuerzo | VERIFICADO · XP por 1.000 m² físicos nuevos y exclusión de premios territoriales comprobados. |
+| 069 | 29 | Rangos — 10 rangos, requisitos, progresión, dificultad y máximo | VERIFICADO · Diez rangos, sus umbrales y el tratamiento de valores inválidos comprobados. |
+| 070 | 29 | Logros — 52 logros, categorías, requisitos, obtención y persistencia | VERIFICADO · 52 identificadores, condiciones, persistencia y deduplicación de premios comprobados. |
+| 071 | 29 | Pantalla de logros — diseño, destacados, filtros, animaciones y claridad | PARCIAL · Vista y filtros de insignias comprobados en Android. Háptica y avisos en teléfono pendientes. |
+| 072 | 29 | Objetivos personales — diarios, semanales, mensuales, edición y seguimiento | VERIFICADO · Conversión imperial, persistencia SI, editor sin cambios y objetivos por periodo revisados con pruebas de conversión y SQLite. |
+| 073 | 30 | Motor de expediciones — creación, inicio, pausa, reanudación, finalización y recuperación | PARCIAL · Expediciones manuales, automáticas y pausadas, con recuperación sintética comprobada. Continuidad física pendiente. |
+| 074 | 30 | Datos de expedición — distancias, duración, puntos, superficie y descubrimientos | VERIFICADO · Totales, tiempos, puntos, superficie nueva y métricas de expedición contrastados en SQLite. |
+| 075 | 30 | Resumen — recorrido, estadísticas, recompensas, hallazgos y acciones | VERIFICADO · Resumen, hallazgos, premios y recorrido comprobados en Android y Jest. |
+| 076 | 30 | Diario — listado, tarjetas, filtros, países y paginación | VERIFICADO · Filtros, tarjetas, países y paginación del diario comprobados en Android y Jest. |
+| 077 | 30 | Ficha de expedición — información, recorrido, nombre, notas y eliminación | VERIFICADO · Ficha, notas, recorrido y borrado con conservación de huellas comprobados. |
+| 078 | 30 | Fotografías — selección, almacenamiento, límites, visualización y eliminación | PARCIAL · Fotos, límites y persistencia en copia comprobados en Android. Selector y HEIC pendientes en iPhone. |
+| 079 | 30 | Historial cartográfico — fechas, periodos, comparación y acumulación | VERIFICADO · Periodos y acumulación comprobados en Android y SQLite, incluidos tramos separados. |
+| 080 | 30 | Exportación y compartición — postales, imágenes, GPX, GeoJSON, privacidad y compatibilidad | PARCIAL · GPX y GeoJSON completos, saltos y diálogo Android comprobados. Compartición y archivos de iOS pendientes. |
+| 081 | 31 | Configuración general — menú, categorías, navegación, organización y claridad | VERIFICADO · Secciones y accesos de configuración comprobados en Android. |
+| 082 | 31 | Configuración de exploración — perfiles, precisión, permisos, seguimiento y diagnóstico | PARCIAL · Perfiles, permisos y recuperación probados con laboratorio. Cadencia y consumo físicos pendientes. |
+| 083 | 31 | Preferencias — idiomas, unidades, movimiento reducido, háptica y mapa | PARCIAL · Idioma, unidades y mapa comprobados en Android. Háptica y ajustes del sistema iOS pendientes. |
+| 084 | 31 | Notificaciones — descubrimientos, desbloqueos, avisos GPS, permisos y frecuencia | PARCIAL · Avisos locales, agrupación, permiso y reintento probados. Entrega prolongada en teléfonos pendiente. |
+| 085 | 31 | Mapas offline — descarga, selección, estimación, pausa, reanudación y eliminación | PARCIAL · Descarga, reanudación, MBTiles sin conexión y borrado comprobados en Android. Verificación iOS pendiente. |
+| 086 | 31 | Catálogos geográficos offline — instalación, descarga, validación y actualización | VERIFICADO · Manifiestos, cancelación, política de red, espacio y SHA-256 cubiertos en pruebas y descarga Android. |
+| 087 | 31 | Catálogos de lugares offline — capitales, lugares, paquetes y reprocesamiento | PARCIAL · Catálogos y reprocesamiento comprobados con SQLite. Ruta física con paquete recién instalado pendiente. |
+| 088 | 31 | Almacenamiento y caché — espacio, temporales, fotos y limpieza | VERIFICADO · Espacio SQLite medido, caché ambiental eliminada y mapas instalados preservados en Android. |
+| 089 | 31 | Copias — exportar, importar, programación y restauración; auditoría criptográfica aplazada | PARCIAL · Copia cifrada, acceso a clave y restauración en 1.1.1 verificadas en Android. Transferencia con iPhone pendiente. |
+| 090 | 31 | Privacidad y control — eliminación, reinicio, permisos e información; auditoría específica de seguridad aplazada | PARCIAL · Borrado explícito, separación de caché y protección de datos comprobados con datos sintéticos. Bloque 096 aplazado. |
+| 091 | 22 | Arquitectura — estructura, tecnologías, dependencias, módulos, estado y mantenibilidad | VERIFICADO · Arquitectura, límites entre módulos y estado compartido contrastados con el código y la suite. |
+| 092 | 22 | Base de datos — SQLite, tablas, índices, transacciones, migraciones, relaciones e integridad | VERIFICADO · WAL, esquemas, transacciones, migración, disco lleno, corrupción y restauración comprobados en SQLite y Android. |
+| 093 | 24 | Generadores y fuentes geográficas — Python, división, lugares, licencias y calidad | VERIFICADO · Generador, contratos geográficos y licencias comprobados con las pruebas Python y la auditoría de fase 24. |
+| 094 | 22 | Calidad de código — duplicidades, obsolescencia, funciones sin uso, documentación y deuda | VERIFICADO · Tipos, lint, dependencias, rutas de error y regresiones comprobados en la revisión final. |
+| 095 | 22 | Rendimiento — RAM, CPU, batería, carga, geometrías, caché y grandes volúmenes | PARCIAL · Bancos de hasta un millón y tiempos de apertura documentados. CPU, batería y fluidez físicas pendientes. |
+| 096 | Aplazado | Seguridad — auditoría de vulnerabilidades, cifrado, manipulación del progreso, dependencias y protección | APLAZADO · Auditoría específica de seguridad aplazada por el propietario. Las protecciones existentes se conservan. |
+| 097 | 22 | Pruebas y simulaciones — Jest, TypeScript, ESLint, herramientas, Android y casos límite | VERIFICADO · Suite de Jest, casos sintéticos, controles de Expo, APK y evidencia de Android registrados en la auditoría. |
+| 098 | 32 | Compilación y distribución — Android, iOS, Expo, EAS, versionado, instalaciones y publicación | PARCIAL · APK 1.1.1 instalado y actualizado en Android, bundle Hermes build 5. AAB 1.1.0 de fase 32 validado. IPA y pruebas físicas pendientes. |
+| 099 | 32 | Producto comercial — beta, encuestas, retención, monetización y evaluación social | BLOQUEADO · Materiales y medición preparados. Falta realizar la prueba personal y disponer de una cohorte externa. |
+| 100 | 33 | Auditoría integral — todos los bloques, UI/UX, lógica, estabilidad y preparación | VERIFICADO · Auditoría local completada, APK y bundle trazables y controles de conservación superados. Verificaciones físicas y firma documentadas. |
 
 ## Registro de cambios y evidencia
 
@@ -278,6 +280,12 @@ El merge `60e29b9` incorpora `ed513f1` y conserva la fase 30 local. Se comprobó
 
 El merge `711ee76` incorpora `b037cd1e21240f0016e830aa46ab71981d8a1fc7` y conserva las fases 22–31 locales. El APK independiente 1.1.0, código 4, conserva el certificado anterior. Android actualizó una instalación con datos sintéticos sin desinstalar. Coincidieron 19 tablas verificadas y la integridad SQLite. El AAB de producción superó la validación técnica sin firma. En Windows se generó el bundle Hermes de iOS con build 4. La firma de iOS y las pruebas físicas siguen pendientes.
 
-El plan comercial incluye la prueba personal de 7–14 días y la ronda externa condicionada a sus resultados. Se comprobó el diagnóstico voluntario en un emulador. La evaluación comercial sigue pendiente de observaciones reales. Se mantienen los aplazamientos de los bloques 096 y 100 y de la importación histórica.
+El plan comercial incluye la prueba personal de 7–14 días y la ronda externa condicionada a sus resultados. Se comprobó el diagnóstico voluntario en un emulador. La evaluación comercial sigue pendiente de observaciones reales. En la fase 32 quedaron pendientes los bloques 096 y 100 y la importación histórica.
 
 [Informe, artefactos, diagnósticos y preparación comercial](FASE_32_COMPILACION_Y_PREPARACION_COMERCIAL.md)
+
+## Evidencia local de la fase 33
+
+El merge `eb13bf6` incorporó `b2b7ce6`. La revisión de los 100 bloques conserva las pruebas locales de fases anteriores y deja 70 verificados, 27 parciales, 1 implementado pendiente de prueba, 1 bloqueado y 1 aplazado. La 1.1.1, compilación 5, pasó 301 pruebas Jest, 18 pruebas de generadores y Expo Doctor 20/20. Android conservó 19 tablas de progreso en la actualización y en una restauración cifrada.
+
+La auditoría local habilita preparar la instalación personal en iPhone. El bundle Hermes está disponible. Quedan pendientes la firma, las comprobaciones físicas, la evaluación con usuarios y el bloque 096. [Informe final y pruebas](FASE_33_AUDITORIA_INTEGRAL.md)
