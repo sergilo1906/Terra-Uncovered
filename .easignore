@@ -1,4 +1,5 @@
 # Conservem les exclusions de Git; només enviem els recursos que necessita la compilació.
+/.git
 node_modules/
 .expo/
 dist/
