@@ -66,3 +66,14 @@ En Android, exporta un `.terra` en **Ajustes → Copias de seguridad** y conserv
 | Instalación real verificada | Confirmar arranque, ubicación, mapa, SQLite, transferencia y permisos en un iPhone concreto. |
 
 El IPA firmado y las pruebas en iPhone requieren la cuenta y el dispositivo autorizados. El perfil `preview` habilita el diagnóstico voluntario de la beta. El perfil `production` lo desactiva y queda reservado para cuando se autorice el trabajo con TestFlight o App Store Connect. [Perfiles de EAS](https://docs.expo.dev/eas/json/)
+
+
+## Fase 34 — primera instalación personal (5 de diciembre de 2026)
+
+El perfil `ios-device` hereda `preview` y genera una beta independiente, con el diagnóstico voluntario. No utilizar `development` ni `ios-simulator` para la prueba diaria. La configuración actual desactiva actualizaciones OTA: las nuevas versiones necesitan otra compilación firmada. No cambiar el equipo ni el identificador `app.terrauncovered.mobile`; incrementar el buildNumber y conservar una copia `.terra` fuera del teléfono con su clave aparte antes de actualizar.
+
+Se añade `.easignore` a partir de `.gitignore`, excluyendo las copias de distribución de `catalogs/geography/*.db` y `catalogs/landmarks/*.db`, pero conservando `assets/geography/*.db`, `assets/landmarks/*.db` y sus manifiestos. Los paquetes remotos siguen en GitHub. Antes de consumir una compilación, inspeccionar el archivo de subida con `eas build:inspect --platform ios --stage archive --profile ios-device --output dist/eas-ios-inspect`. Confirmar la presencia de los seis paquetes incorporados, los manifiestos, plugins y recursos Metro; las pruebas locales siguen teniendo acceso a `catalogs/`. Si algún cambio local introduce una dependencia de compilación de esos paquetes, corregir las exclusiones antes de subir. No borrar archivos originales.
+
+Secuencia: integrar las fases locales 22–33, ejecutar `node scripts/check-release.cjs` y `scripts/check-project.ps1` si no existe evidencia del mismo código, preparar el bundle con `scripts/prepare-ios.ps1 -Beta`, revisar las cuentas y cuota, vincular el proyecto EAS existente o crear uno bajo la cuenta autorizada, registrar el dispositivo y ejecutar `eas build --platform ios --profile ios-device` de forma interactiva. No introducir credenciales en el chat ni subir secretos. No aceptar costes ni enviar a TestFlight sin autorización.
+
+Una vez instalado, comprobar arranque con PC apagado, GPS preciso y permiso en segundo plano, mapa offline dentro de la cobertura, una ruta real con pantalla bloqueada, persistencia al reabrir y una copia externa recuperable. La restauración destructiva se prueba con datos sintéticos, no con el único historial personal. Documentar incidencias durante el uso real. No se ha compilado ni firmado un IPA en esta revisión; faltan cuenta, registro del iPhone y pruebas locales.
