@@ -4,7 +4,7 @@
     "development": { "developmentClient": true, "distribution": "internal" },
     "preview": {
       "distribution": "internal",
-      "env": { "TERRA_STANDALONE": "1", "TERRA_BETA": "1" },
+      "env": { "TERRA_STANDALONE": "1", "TERRA_BETA": "1", "TERRA_ANDROID_TEST_SIGNING": "0" },
       "android": { "buildType": "apk" }
     },
     "production": {

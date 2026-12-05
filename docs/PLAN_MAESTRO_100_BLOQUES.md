@@ -103,8 +103,8 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 095 | 22 | Rendimiento — RAM, CPU, batería, carga, geometrías, caché y grandes volúmenes | VERIFICADO MEDIANTE PRUEBAS |
 | 096 | Aplazado | Seguridad — auditoría de vulnerabilidades, cifrado, manipulación del progreso, dependencias y protección | Aplazado |
 | 097 | 22 | Pruebas y simulaciones — Jest, TypeScript, ESLint, herramientas, Android y casos límite | VERIFICADO EN EMULADOR |
-| 098 | 32 | Compilación y distribución — Android, iOS, Expo, EAS, versionado, instalaciones y publicación | Pendiente |
-| 099 | 32 | Producto comercial — beta, encuestas, retención, monetización y evaluación social | Pendiente |
+| 098 | 32 | Compilación y distribución — Android, iOS, Expo, EAS, versionado, instalaciones y publicación | APK y AAB verificados en laboratorio, actualización Android validada y bundle iOS listo. IPA y pruebas físicas pendientes |
+| 099 | 32 | Producto comercial — beta, encuestas, retención, monetización y evaluación social | Plan de beta y materiales preparados. Pruebas personales y cohorte externa pendientes |
 | 100 | 33 | Auditoría integral — todos los bloques, UI/UX, lógica, estabilidad y preparación | Pendiente |
 
 ## Registro de cambios y evidencia
@@ -273,3 +273,11 @@ El merge `49ba8a0` conserva la base local de fase 29 e incorpora `055bbeb8`. Las
 El merge `60e29b9` incorpora `ed513f1` y conserva la fase 30 local. Se comprobó el contenido publicado de 524 catálogos y se midieron las consultas de almacenamiento y el ciclo de copias con datos sintéticos.
 
 [Informe y estado de los bloques 081–090](FASE_31_CONFIGURACION_OFFLINE_Y_COPIAS.md)
+
+## Evidencia local de la fase 32
+
+El merge `711ee76` incorpora `b037cd1e21240f0016e830aa46ab71981d8a1fc7` y conserva las fases 22–31 locales. El APK independiente 1.1.0, código 4, conserva el certificado anterior. Android actualizó una instalación con datos sintéticos sin desinstalar. Coincidieron 19 tablas verificadas y la integridad SQLite. El AAB de producción superó la validación técnica sin firma. En Windows se generó el bundle Hermes de iOS con build 4. La firma de iOS y las pruebas físicas siguen pendientes.
+
+El plan comercial incluye la prueba personal de 7–14 días y la ronda externa condicionada a sus resultados. Se comprobó el diagnóstico voluntario en un emulador. La evaluación comercial sigue pendiente de observaciones reales. Se mantienen los aplazamientos de los bloques 096 y 100 y de la importación histórica.
+
+[Informe, artefactos, diagnósticos y preparación comercial](FASE_32_COMPILACION_Y_PREPARACION_COMERCIAL.md)

@@ -4,15 +4,15 @@
 
 La primera ronda es personal, de **7 a 14 días**, con el APK independiente en un Android físico. Usa el teléfono como de costumbre. La beta externa de 15 a 30 participantes queda supeditada a que pasen los controles físicos de pérdida de progreso, captura y batería. iPhone se incorpora después de instalar una compilación firmada y repetir la ronda física en ese sistema. [Plan y umbrales](PLAN_VALIDACION_30_DIAS.md) · [Matriz de dispositivos](PRUEBAS_GPS_DISPOSITIVOS.md)
 
-Ya está disponible el APK **1.0.2**, código Android **3**, para esta ronda personal. Utiliza la misma firma local de pruebas que el APK 1.0.1. Para entregar una beta externa, decide y conserva una clave privada de distribución autorizada o la firma del canal oficial. Android exige la misma firma para actualizar en el mismo contenedor, por lo que un cambio de firma se prepara con una copia cifrada verificada. El siguiente comando permite reconstruir el APK y comprobar la firma desde Windows. [APK local](../dist/Terra-Uncovered-Android-1.0.2-beta.apk) · [Instalación y continuidad Android](INSTALAR_ANDROID.md)
+El APK **1.1.0 beta**, código Android **4**, utiliza la misma firma local de pruebas que la fase 31. Incorpora las mejoras del diario, la exportación de recorridos, los mapas sin conexión y las copias con clave recuperable tras pasar a modo manual. La distribución externa requiere una clave autorizada. Un cambio de firma se prepara con una copia cifrada verificada. [APK local](../dist/Terra-Uncovered-Android-1.1.0-beta.apk) · [Instalación y continuidad Android](INSTALAR_ANDROID.md)
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 . .\scripts\windows-env.ps1
-.\scripts\build-android.ps1 -Target Apk -Beta -PreviousApk .\dist\Terra-Uncovered-Android-1.0.1.apk
+.\scripts\build-android.ps1 -Target Apk -Beta -PreviousApk .\dist\Terra-Uncovered-Android-Fase31.apk
 ```
 
-El destino del script es `dist/Terra-Uncovered-Android-1.0.2-beta.apk`. Se abre desde el icono del teléfono. Para instalarlo desde **Archivos**, la persona puede autorizar temporalmente la instalación desde esa aplicación. iOS usa el perfil `preview` de EAS y distribución Ad Hoc para dispositivos registrados. El equipo autorizado debe firmarlo antes de entregar el enlace de instalación. Se mantiene la misma identidad de app. Los participantes usan la instalación nativa. [iPhone desde Windows](INSTALAR_IPHONE_WINDOWS.md)
+El destino del script es `dist/Terra-Uncovered-Android-1.1.0-beta.apk`. El icono del teléfono abre la app instalada. Para instalarla desde **Archivos**, puedes autorizar temporalmente la instalación desde esa aplicación. iOS tiene un perfil `ios-device` para distribución Ad Hoc en dispositivos registrados. La firma y la prueba en iPhone están pendientes. [iPhone desde Windows](INSTALAR_IPHONE_WINDOWS.md)
 
 ## Ronda personal
 
@@ -22,6 +22,14 @@ El destino del script es `dist/Terra-Uncovered-Android-1.0.2-beta.apk`. Se abre 
 4. Incluye paseos repetidos y nuevos, reposo, un trayecto como pasajero, interiores, cortes de señal o red, regreso a la app, pausa y reinicio. Completa al menos una estancia en un lugar público elegible y revisa si la ficha acredita la visita. Comprueba que terreno y expediciones se mantienen al día siguiente. Un desbloqueo se prueba cuando haya una oportunidad razonable.
 5. Si falta un recorrido, anota la duración aproximada, la actividad, el estado del teléfono y qué esperaba la persona. Evita adjuntar el trayecto. Repítelo en condiciones comparables para distinguir señal, restricción del fabricante y defecto de la app. Usa diagnósticos compartidos desde **Ver informe antes de compartir**. [Batería y GPS](PLAN_VALIDACION_30_DIAS.md#fiabilidad-y-consumo)
 6. Al terminar, revisa integridad, incidencias y consumo. Si hay pérdidas reproducibles, consumo que impide usarla o un problema de privacidad, pospón la entrega externa y reproduce la corrección en el teléfono. [Clasificación y encuesta](ENCUESTAS_USUARIOS.md)
+
+Registra un día por fila durante la ronda personal. Usa zonas aproximadas y deja coordenadas, rutas y claves fuera del registro compartido. Anota el porcentaje de batería antes y después y el tiempo aproximado de uso. La lectura del sistema depende también de las demás aplicaciones y de la señal.
+
+| Día | Modelo y SO | Actividad y minutos | Bloqueo, red y perfil GPS | Batería antes/después | Esperado y observado | Incidencia reproducible |
+| --- | --- | --- | --- | --- | --- | --- |
+| | | | | | | |
+
+Ronda personal y beta externa pendientes de inicio. Reutiliza el plan de 30 días cuando se autorice incorporar participantes. [Estado técnico actual](FASE_32_COMPILACION_Y_PREPARACION_COMERCIAL.md)
 
 ## Incorporación de 15 a 30 personas
 

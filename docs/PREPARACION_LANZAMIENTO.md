@@ -1,5 +1,12 @@
 # Preparación de lanzamiento y materiales
 
+## Revisión de la beta 1.1.0 · 5 de diciembre de 2026
+
+La compilación de pruebas Android usa el código 4 y mantiene `app.terrauncovered.mobile`. El material gráfico histórico sigue disponible como borrador. La ficha final requiere capturas de la compilación autorizada, firma de distribución, enlaces de soporte y privacidad facilitados por el titular y revisión del bloque 096. [Estado de compilaciones](FASE_32_COMPILACION_Y_PREPARACION_COMERCIAL.md)
+
+- **Play.** Las nuevas cargas móviles exigen API 36 o superior y soporte de páginas de 16 KiB en el supuesto aplicable al proyecto. Prepara Play App Signing, Seguridad de los datos y las declaraciones de ubicación en segundo plano y servicio de primer plano. La prueba cerrada de 12 participantes durante 14 días se aplica a cuentas personales creadas después del 13 de noviembre de 2023. [API objetivo](https://support.google.com/googleplay/android-developer/answer/11926878) · [Páginas de 16 KiB](https://developer.android.com/guide/practices/page-sizes) · [Ubicación](https://support.google.com/googleplay/android-developer/answer/9799150) · [Prueba cerrada](https://support.google.com/googleplay/android-developer/answer/14151465)
+- **App Store.** Para cargar compilaciones el requisito vigente es Xcode 26 o posterior con SDK iOS 26 o posterior. Apple ha anunciado el SDK iOS 27 para abril de 2027. Comprueba el requisito efectivo, el equipo y las credenciales en el momento de autorizar la distribución. [Requisitos vigentes](https://developer.apple.com/support/upcoming-requirements/) · [Anuncio del SDK iOS 27](https://developer.apple.com/news/?id=k1mtkt1k)
+
 Materiales locales para validar mensaje y preparar una futura ficha. El avance depende de la prueba personal, una beta autorizada y una decisión basada en la cohorte. La página puede abrirse en el navegador desde el archivo local. Usa CSS y capturas propias de Android con datos sintéticos. El enlace de beta lleva a la guía. Una lista de espera requeriría decidir finalidad, consentimiento, canal y conservación de los contactos. [Página estática](../beta/site/index.html) · [Plan de la beta](BETA_PRIVADA.md)
 
 ## Posicionamiento y ASO

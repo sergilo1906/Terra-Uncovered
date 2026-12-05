@@ -6,7 +6,9 @@ param(
     [string]$Benchmarks,
     [Parameter(Mandatory)][string]$Output,
     [string]$Serial = 'emulator-5564',
-    [ValidateSet('TerraPhase19QA', 'TerraPhase19UpdateQA')][string]$Avd = 'TerraPhase19QA',
+    [ValidateSet('TerraPhase19QA', 'TerraPhase19UpdateQA', 'TerraPhase32QA')][string]$Avd = 'TerraPhase19QA',
+    [int]$PreviousVersionCode = 1,
+    [switch]$UpgradeOnly,
     [switch]$Resume
 )
 $ErrorActionPreference = 'Stop'
@@ -24,6 +26,10 @@ $database = "/data/user/0/$AuditPackage/files/SQLite/terra-uncovered.db"
 $sample = '/data/local/tmp/terra-phase19-fixture.sqlite'
 $tables = @('cells','territory_strokes','route_points','trips','trip_photos','expedition_archive','statistics',
     'unlock_distance','unlock_awards','geography_visits','poi_visits','achievements','markers','geography_pending','poi_evidence')
+if ($UpgradeOnly) {
+    # La còpia de fase 32 també conté les taules afegides després de la fase 19.
+    $tables += 'visited_places','place_visits','daily_exploration','personal_goals'
+}
 $report = [ordered]@{}
 New-Item -ItemType Directory -Path $Output -Force | Out-Null
 $resultFile = Join-Path $Output 'android-release.json'
@@ -106,7 +112,7 @@ try {
         Open-Route 'explore' | Out-Null
         Wait-AuditLabel 'Exploration map' 14 | Out-Null
     } else {
-        if ((Version-Code) -gt 1) { throw 'El emulador ya contiene una versión posterior. La prueba de actualización no instala una versión anterior.' }
+        if ((Version-Code) -gt $PreviousVersionCode) { throw 'El emulador ya contiene una versión posterior. La prueba de actualización no instala una versión anterior.' }
         Invoke-AuditAdb install -r (Resolve-Path -LiteralPath $PreviousApk).Path | Out-Null
         Start-AuditApp
         Wait-AuditLabel 'Skip introduction|Open the map|Exploration map' 14 | Out-Null
@@ -114,6 +120,18 @@ try {
         Open-Route 'explore' | Out-Null
         Wait-AuditLabel 'Exploration map' 10 | Out-Null
         $report.oldVersion = Version-Code
+        Assert-Audit ($report.oldVersion -eq $PreviousVersionCode) 'El codi de la versió de partida coincideix.'
+        if ($UpgradeOnly) {
+            # Esperem que acabi el processament local per comparar el mateix progrés.
+            $deadline = (Get-Date).AddSeconds(65)
+            do {
+                $pending = Select-Data 'SELECT (SELECT count(*) FROM geography_pending WHERE country IS NULL)+(SELECT count(*) FROM poi_evidence WHERE country IS NULL);'
+                if ($pending -eq '0') { break }
+                Start-Sleep -Seconds 2
+            } while ((Get-Date) -lt $deadline)
+            Assert-Audit ($pending -eq '0') 'Les cues locals han acabat abans de comparar les dues compilacions.'
+            Start-Sleep -Seconds 3
+        }
         $report.before = Progress-Signature
         $report.preferencesBefore = @(Read-Preferences)
         $report.schemaBefore = Select-Data 'PRAGMA user_version;'
@@ -145,6 +163,8 @@ try {
     $report.installedCodeKiB = [long](((Invoke-AuditAdb shell "du -sk $installDir") -join '') -split '\s+')[0]
     $report.privateFilesKiB = [long](((Invoke-AuditAdb shell "du -sk /data/user/0/$AuditPackage") -join '') -split '\s+')[0]
     Save-Result
+
+    if ($UpgradeOnly) { return }
 
     $cellsBeforeGesture = Select-Data 'SELECT COUNT(*) FROM cells;'
     $beforeScale = Get-AuditLabels | Where-Object { $_ -match 'Map scale' } | Select-Object -First 1

@@ -3,11 +3,14 @@ param(
     [Parameter(Mandatory)][string]$Apk,
     [Parameter(Mandatory)][string]$Output,
     [string]$Serial = 'emulator-5566',
+    [ValidateSet('TerraPhase19UpdateQA','TerraPhase32QA')][string]$Avd = 'TerraPhase19UpdateQA',
+    [int]$PreviousVersionCode = 2,
+    [int]$ExpectedVersionCode = 3,
     [switch]$Resume
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'android-ui.ps1') -AuditSerial $Serial -Standalone
-$AuditAvd = 'TerraPhase19UpdateQA'
+$AuditAvd = $Avd
 $AuditUiPath = '/data/local/tmp/terra-phase21-ui.xml'
 Confirm-AuditDevice
 if ((Invoke-AuditAdb shell am get-current-user) -ne '0') { throw 'Cal el perfil de laboratori.' }
@@ -29,7 +32,7 @@ if ($Resume) {
     $report.before = [ordered]@{}
     foreach ($property in $saved.before.PSObject.Properties) { $report.before[$property.Name] = $property.Value }
     $tables = @($report.before.Keys)
-    if (!$tables.Count -or $report.oldVersion -ne 2) { throw 'Falta la comparació inicial de la versió 2.' }
+    if (!$tables.Count -or $report.oldVersion -ne $PreviousVersionCode) { throw 'Falta la comparació inicial amb la versió anterior.' }
 }
 
 function Save-Result {
@@ -71,7 +74,7 @@ function Read-Preview {
     $path = "$appDir/cache/terra-share/Terra-Uncovered-beta.json"
     $contents = (Invoke-AuditAdb shell "cat '$path'") -join ''
     $preview = $contents | ConvertFrom-Json
-    Assert-Audit ($preview.schema -eq 1 -and $preview.platform -eq 'android' -and $preview.build -eq '3') 'El JSON identifica la compilació.'
+    Assert-Audit ($preview.schema -eq 1 -and $preview.platform -eq 'android' -and $preview.build -eq "$ExpectedVersionCode") 'El JSON identifica la compilació.'
     Assert-Audit ($contents -notmatch 'latitude|longitude|timestamp|trackId|photo|marker|started_at|deviceId') 'L informe només exporta comptadors.'
     Invoke-AuditAdb shell input keyevent 4
     return $preview
@@ -86,14 +89,14 @@ try {
     Invoke-AuditAdb shell svc data disable
     if (!$Resume) {
         $report.oldVersion = Version-Code
-        Assert-Audit ($report.oldVersion -eq 2) 'La versió prèvia és la fase 19.'
+        Assert-Audit ($report.oldVersion -eq $PreviousVersionCode) 'El codi de la versió anterior coincideix.'
         Invoke-AuditAdb shell am force-stop $AuditPackage
         $report.before = Read-Progress
         Save-Result
         Invoke-AuditAdb install -r (Resolve-Path -LiteralPath $Apk).Path | Out-Null
     }
     $report.newVersion = Version-Code
-    Assert-Audit ($report.newVersion -eq 3) 'L actualització instal·la el codi 3.'
+    Assert-Audit ($report.newVersion -eq $ExpectedVersionCode) 'L actualització instal·la el codi esperat.'
     Open-Route 'explore'
     Wait-AuditLabel 'Exploration map' 14 | Out-Null
     $report.after = Read-Progress

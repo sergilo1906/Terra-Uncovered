@@ -1,12 +1,12 @@
 # Instalar Terra Uncovered en iPhone desde Windows
 
-La vía recomendada para el primer iPhone es **EAS Build con el perfil `preview` y distribución Ad Hoc**. Puedes iniciar el proceso desde Windows. El código nativo se compila en un servidor macOS de EAS. Xcode y el simulador oficial de Apple requieren macOS. [Proceso iOS de EAS Build](https://docs.expo.dev/build-reference/ios-builds/) · [Xcode](https://developer.apple.com/xcode/)
+La vía recomendada para el primer iPhone es **EAS Build con el perfil `ios-device` y distribución Ad Hoc**. El perfil hereda la configuración de `preview`. Puedes iniciar el proceso desde Windows. El código nativo se compila en un servidor macOS de EAS. Xcode y el simulador oficial de Apple requieren macOS. [Proceso iOS de EAS Build](https://docs.expo.dev/build-reference/ios-builds/) · [Xcode](https://developer.apple.com/xcode/)
 
 ## Opciones y costes comprobados el 30 de noviembre de 2026
 
 | Vía | Requisitos e instalación | Vigencia y coste |
 | --- | --- | --- |
-| **EAS `preview` · Ad Hoc** | Windows, cuenta Expo, equipo activo de Apple Developer, certificado Apple Distribution y perfil con los UDID de los iPhone de prueba. El servidor usa macOS y el teléfono instala mediante el enlace autorizado. Apple permite hasta 100 dispositivos de cada familia por año de cuota del equipo. | Comprueba la fecha de caducidad del perfil generado y del certificado. Apple anuncia 99 USD al año, o el precio local indicado al inscribirse. El plan gratis de Expo ofrece hasta 15 compilaciones iOS en su cuota mensual, en cola de baja prioridad. [Distribución interna de Expo](https://docs.expo.dev/build/internal-distribution/) · [Inscripción de Apple](https://developer.apple.com/help/account/membership/program-enrollment/) · [Cuota de dispositivos](https://developer.apple.com/help/account/devices/devices-overview/) · [Planes de Expo](https://expo.dev/pricing) |
+| **EAS `ios-device` · Ad Hoc** | Windows, cuenta Expo, equipo activo de Apple Developer, certificado Apple Distribution y perfil con los UDID de los iPhone de prueba. El servidor usa macOS y el teléfono instala mediante el enlace autorizado. Apple permite hasta 100 dispositivos de cada familia por año de cuota del equipo. | Comprueba la fecha de caducidad del perfil generado y del certificado. Apple anuncia 99 USD al año, o el precio local indicado al inscribirse. El plan gratis de Expo ofrece hasta 15 compilaciones iOS en su cuota mensual, en cola de baja prioridad. [Distribución interna de Expo](https://docs.expo.dev/build/internal-distribution/) · [Inscripción de Apple](https://developer.apple.com/help/account/membership/program-enrollment/) · [Cuota de dispositivos](https://developer.apple.com/help/account/devices/devices-overview/) · [Planes de Expo](https://expo.dev/pricing) |
 | **TestFlight, más adelante** | Equipo de pago y acceso a App Store Connect. EAS `production` genera la compilación de distribución. Los participantes instalan desde TestFlight. Apple puede pedir revisión de la beta externa. Cada usuario recibe una invitación o un enlace autorizado. | Cada compilación puede probarse hasta 90 días. No exige registrar UDID. Conserva la membresía activa y crea una compilación nueva antes de que caduque la anterior. [TestFlight](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/) |
 | **Xcode local con Personal Team** | Mac compatible, cuenta Apple gratuita y dispositivo vinculado. Se compila y firma desde Xcode para la prueba personal. Las capacidades y los dispositivos están limitados. | El perfil personal caduca a los siete días y exige recompilar e instalar de nuevo. [Opciones de cuenta Apple](https://developer.apple.com/help/account/basics/about-your-developer-account/) |
 | **Xcode local con equipo de pago** | Mac compatible, Xcode, la cuenta del equipo y el método de firma elegido. Puede compilar Ad Hoc para los dispositivos registrados. | La membresía y la caducidad del perfil se rigen por las reglas de Apple. [Distribución para dispositivos registrados](https://developer.apple.com/documentation/xcode/distributing-your-app-to-registered-devices) |
@@ -20,10 +20,10 @@ En PowerShell desde la carpeta de Terra Uncovered, con las dependencias instalad
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
-.\scripts\prepare-ios.ps1 -Beta -Output dist/ios-fase21
+.\scripts\prepare-ios.ps1 -Beta -Output dist/ios-1.1.0-beta
 ```
 
-Produce el bundle Hermes de la beta para iOS en `dist/ios-fase21`. En la comprobación local se verificaron el identificador `app.terrauncovered.mobile`, la versión 1.0.2, el número de compilación 3, el modo de ubicación y el indicador que habilita el diagnóstico voluntario. [Informe de fase 21](FASE_21_VALIDACION_COMERCIAL.md#comprobaciones-técnicas)
+Produce el bundle Hermes de la beta en `dist/ios-1.1.0-beta`, con identificador `app.terrauncovered.mobile`, versión 1.1.0 y número de compilación 4. La instalación requiere un IPA firmado con Xcode en macOS o con un equipo EAS autorizado. [Informe de fase 32](FASE_32_COMPILACION_Y_PREPARACION_COMERCIAL.md)
 
 ## 2. Autorizar las cuentas y registrar el iPhone
 
@@ -40,10 +40,10 @@ Produce el bundle Hermes de la beta para iOS en `dist/ios-fase21`. En la comprob
 
 ## 3. Compilar e instalar
 
-Dentro del plan y de la cuota que hayas autorizado, inicia la compilación `preview`.
+Dentro del plan y de la cuota que hayas autorizado, inicia la compilación `ios-device`.
 
 ```powershell
-npx.cmd --yes eas-cli@27.11.0 build --platform ios --profile preview
+npx.cmd --yes eas-cli@27.11.0 build --platform ios --profile ios-device
 ```
 
 Selecciona el equipo Apple, el identificador existente y el dispositivo autorizado. Usa el certificado válido de tu equipo y el perfil de aprovisionamiento que incluya ese iPhone. EAS puede administrar estas credenciales si autorizas el proceso. Mantén las claves privadas y certificados fuera del repositorio. En los ajustes del proyecto Expo, deshabilita **Unauthenticated access to internal builds** si quieres que solo puedan abrir los enlaces las cuentas autorizadas. [Credenciales EAS](https://docs.expo.dev/app-signing/app-credentials/) · [Acceso a enlaces de distribución interna](https://docs.expo.dev/build/internal-distribution/)
@@ -65,4 +65,4 @@ En Android, exporta un `.terra` en **Ajustes → Copias de seguridad** y conserv
 | IPA firmado | Instalar por la vía de distribución y en los dispositivos que autoricen la firma y su perfil. |
 | Instalación real verificada | Confirmar arranque, ubicación, mapa, SQLite, transferencia y permisos en un iPhone concreto. |
 
-El IPA firmado y las pruebas en iPhone requieren la cuenta y el dispositivo autorizados. El perfil `preview` habilita el diagnóstico voluntario de la beta. El perfil `production` lo desactiva y queda reservado para cuando se autorice el trabajo con TestFlight o App Store Connect. [Perfiles de EAS](https://docs.expo.dev/eas/json/)
+El IPA firmado y las pruebas en iPhone requieren la cuenta y el dispositivo autorizados. El perfil `ios-device` habilita el diagnóstico voluntario de la beta. El perfil `production` lo desactiva y queda reservado para cuando se autorice el trabajo con TestFlight o App Store Connect. [Perfiles de EAS](https://docs.expo.dev/eas/json/)

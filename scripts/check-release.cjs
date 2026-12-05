@@ -2,7 +2,7 @@
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-function validateRelease(app,pkg,lock,eas) {
+function validateRelease(app, pkg, lock, eas) {
   const errors = [];
   const expo = app.expo ?? {};
   const check = (condition, message) => { if (!condition) errors.push(message); };
@@ -23,6 +23,12 @@ function validateRelease(app,pkg,lock,eas) {
     return { ...parent, ...own, env: { ...parent.env, ...own.env },
       android: { ...parent.android, ...own.android }, ios: { ...parent.ios, ...own.ios } };
   }
+  try {
+    const development = resolve('development');
+    check(development.developmentClient === true && development.distribution === 'internal' &&
+      development.env.TERRA_STANDALONE !== '1' && development.env.TERRA_BETA !== '1',
+    'Desarrollo debe usar el cliente de desarrollo sin indicadores de distribución.');
+  } catch (error) { errors.push(error.message); }
   for (const [name, distribution, beta] of [
     ['preview','internal','1'], ['android-apk','internal','1'], ['ios-device','internal','1'],
     ['ios-simulator','internal','1'], ['production','store','0'],
@@ -32,6 +38,10 @@ function validateRelease(app,pkg,lock,eas) {
       check(profile.distribution === distribution && !profile.developmentClient &&
         profile.env.TERRA_STANDALONE === '1' && profile.env.TERRA_BETA === beta,
         `Configuración de distribución o beta incorrecta en ${name}.`);
+      // Als perfils remots la signatura ha de venir de les credencials d'EAS.
+      check(profile.env.TERRA_ANDROID_TEST_SIGNING === '0' && !profile.autoIncrement &&
+        !profile.android.autoIncrement && !profile.ios.autoIncrement,
+      `La signatura o el versionat local són incorrectes a ${name}.`);
       if (name === 'preview' || name === 'android-apk') check(profile.android.buildType === 'apk', `${name} debe producir APK.`);
       if (name === 'production') check(profile.android.buildType === 'app-bundle', 'Producción debe producir AAB.');
       check(Boolean(profile.ios.simulator) === (name === 'ios-simulator'), `Destino iOS incorrecto en ${name}.`);
