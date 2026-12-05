@@ -105,7 +105,7 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 | 097 | 22 | Pruebas y simulaciones — Jest, TypeScript, ESLint, herramientas, Android y casos límite | Parcial: pruebas añadidas, ejecución pendiente |
 | 098 | 32 | Compilación y distribución — Android, iOS, Expo, EAS, versionado, instalaciones y publicación | Parcial: prevalidación remota; compilación nativa pendiente |
 | 099 | 32 | Producto comercial — beta, encuestas, retención, monetización y evaluación social | Pendiente |
-| 100 | 33 | Auditoría integral — todos los bloques, UI/UX, lógica, estabilidad y preparación | Pendiente |
+| 100 | 33 | Auditoría integral — todos los bloques, UI/UX, lógica, estabilidad y preparación | Parcial: revisión remota y controles de salida; pruebas locales pendientes |
 
 ## Registro de cambios y evidencia
 
@@ -134,3 +134,5 @@ El bloque 96 se aplaza por petición del usuario. Mantener las protecciones exis
 - Fase 31: la clave de las copias programadas permanece consultable cuando se desactiva la programación sin borrar la clave. El reconciliador de catálogos comprueba cancelación antes de abrir nuevas tareas y después de las comprobaciones asíncronas de permisos; una política de descarga desconocida no autoriza transferencias. Se añaden pruebas de cancelación y política. Pruebas Jest y verificación nativa pendientes. No se modifican el cifrado, el formato de copias, los catálogos ni los datos históricos.
 
 - Fase 32: se incorpora scripts/check-release.cjs a las comprobaciones y compilaciones locales para validar versiones, identificadores, códigos de compilación y perfiles EAS (incluida herencia). La lógica se comprobó con la configuración del repositorio y seis variantes inválidas en JavaScript; falta ejecutar el script Node y las compilaciones reales. Se mantiene 1.0.2/código 3 hasta integrar los cambios locales y elegir una versión nueva sin colisión. La fase 99 de producto comercial requiere participantes reales: no se ha iniciado la beta ni publicado nada. La importación de ubicaciones anteriores a la instalación queda aplazada para una ampliación posterior a la fase 33.
+
+- Fase 33: revisión del estado de los 100 bloques y de las rutas críticas. `territorialProgress` utiliza una instantánea WAL en su conexión propia; `useFog` no adelanta la revisión renderizada antes de completar la composición. Se añade `docs/FASE_33_AUDITORIA_INTEGRAL.md` con prioridades y condiciones de salida para la prueba personal en iPhone. No se declaran verificadas las fases locales ni se han ejecutado Jest o compilaciones nativas. Bloque 096 e importación histórica aplazados; instalación personal iPhone prioritaria después de fase 33.

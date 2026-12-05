@@ -7,6 +7,7 @@ import { equivalents, unlockDefinition, type UnlockDefinition } from '../unlock/
 import { evaluateCountry, evaluateTerritory, unlockProgress, unlockRulesVersion, type UnlockRecord } from '../unlock/rules';
 import { database, withFreshDatabase, write } from './database';
 import { attributeNewDistance, captureNewDistance } from './unlockDistance';
+import { readSnapshot } from './transaction';
 
 type Dirty = { territory: string; observed_at: number; country: string | null };
 export type Award = UnlockRecord & { territory: string; kind: string; name_en: string; name_es: string; shown: number };
@@ -70,7 +71,8 @@ async function inheritedAward(db: SQLiteDatabase, { entry }: UnlockDefinition) {
 export async function territorialProgress(id: string, scope: ExplorationScope) {
   const definition = await unlockDefinition(id);
   if (!definition) return null;
-  return withFreshDatabase((db) => readProgress(db, definition, true), scope);
+  // Les distàncies, visites i premis han de correspondre a la mateixa instantània.
+  return withFreshDatabase((db) => readSnapshot(db, (reader) => readProgress(reader, definition, true)), scope);
 }
 
 async function evaluateBatch(scope: ExplorationScope) {
