@@ -1,5 +1,5 @@
 // Carrega i reutilitza les màscares de les tessel·les que veu la càmera.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { database } from '../database/database';
 import { readCellsForTile, readStrokePages, strokeTouchesTile } from '../database/fogCells';
 import { strokeKey, type SavedStroke } from '../exploration/territory';
@@ -15,7 +15,7 @@ export interface FogUpdate {
 
 type Reveal = { revision: number; geometry: FogGeometry };
 type Snapshot = ReturnType<typeof composePhysicalFog> & { dataset: string; region: string; reveal?: Reveal; failed: boolean };
-type CacheEntry = { revision: number; tiles: FogTile[]; cells: number };
+type CacheEntry = { revision: number; tiles: FogTile[]; cells: number; reveal: FogGeometry['features'] };
 // Limitem tant el nombre de regions com el cost de conservar-ne els contorns.
 const CACHE_REGIONS = 36;
 const CACHE_CELLS = 60_000;
@@ -37,6 +37,8 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
   if (plan.key !== planKey) setPlan({ key: planKey, tiles: plannedTiles });
   const tiles = plan.tiles;
   const [snapshot, publish] = useState<Snapshot>({ ...initial, dataset });
+  const [attempt, setAttempt] = useState(0);
+  const refresh = useCallback(() => setAttempt((value) => value + 1), []);
   const cache = useRef({ dataset, region: '', entries: new Map<string, CacheEntry>(), rendered: -1, visible: [] as FogTile[], failed: false });
 
   useEffect(() => {
@@ -79,10 +81,15 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
           yieldGeometry,
         }, () => stale, budget, recent, new Map(cached?.tiles.map(({ region, terrain }) => [region.key, terrain])));
         if (stale) return;
-        if (!unchanged) faded.push(...loaded.flatMap((item, index) => (item !== cached?.tiles[index] ? item.reveal : [])));
+        // Una tessel·la pot quedar a la memòria cau tot i que la vista s'hagi cancel·lat.
+        // Conservem la revelació d'aquesta revisió fins que la vista s'arribi a publicar.
+        const reveal = unchanged
+          ? cached.revision === update.revision ? cached.reveal : []
+          : loaded.flatMap((item, index) => item !== cached?.tiles[index] ? item.reveal : []);
+        if (canAnimate) faded.push(...reveal);
         active.entries.delete(cacheKey);
         const count = loaded.reduce((total, item) => total + item.cost, 0);
-        active.entries.set(cacheKey, { revision: update.revision, tiles: loaded, cells: count });
+        active.entries.set(cacheKey, { revision: update.revision, tiles: loaded, cells: count, reveal });
         let cacheSize = [...active.entries.values()].reduce((total, entry) => total + entry.cells, 0);
         while (active.entries.size > 1 && (active.entries.size > CACHE_REGIONS || cacheSize > CACHE_CELLS)) {
           const oldest = active.entries.keys().next().value;
@@ -122,7 +129,7 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
       }
     });
     return () => { stale = true; };
-  }, [dataset, tiles, plan.key, scope, update, before, enabled, debugBlocks]);
+  }, [dataset, tiles, plan.key, scope, update, before, enabled, debugBlocks, attempt]);
 
   const reveal = snapshot.reveal;
   useEffect(() => {
@@ -133,6 +140,6 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
 
   const detailed = hasFogDetail(zoom);
   return useMemo(() => snapshot.dataset === dataset && detailed
-    ? { ...snapshot, loaded: snapshot.region === planKey && !snapshot.failed }
-    : { ...initial, reveal: undefined, loaded: !detailed }, [snapshot, dataset, detailed, planKey]);
+    ? { ...snapshot, loaded: snapshot.region === planKey && !snapshot.failed, refresh }
+    : { ...initial, reveal: undefined, loaded: !detailed, refresh }, [snapshot, dataset, detailed, planKey, refresh]);
 }

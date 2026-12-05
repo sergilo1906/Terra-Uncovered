@@ -4,7 +4,6 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useRef, useState } from 'react';
 import { StatusBar, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FieldFeedback } from '../src/components/FieldFeedback';
 import { palette, space, typography } from '../src/components/theme';
 import { useReducedMotion } from '../src/components/useReducedMotion';
@@ -62,13 +61,14 @@ function Routes() {
 }
 
 export default function RootLayout() {
+  // Expo Router ja mesura els marges de la finestra. Un segon proveïdor pot publicar-ne d'antics en muntar les pestanyes.
   return (
-    <SafeAreaProvider style={styles.root} onLayout={showAtlas}>
+    <View style={styles.root} onLayout={showAtlas}>
       <ExplorationProvider>
         <StatusBar barStyle="light-content" />
         <Routes />
       </ExplorationProvider>
-    </SafeAreaProvider>
+    </View>
   );
 }
 

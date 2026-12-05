@@ -737,6 +737,11 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
               {locationError && <Pressable accessibilityRole="button" onPress={() => setLocationError(null)} style={styles.noticeAction}>
                 <Text style={styles.noticeLink}>{t.dismiss}</Text>
               </Pressable>}
+              {!locationError && <Pressable accessibilityRole="button" onPress={() => {
+                if (physical.failed) physical.refresh();
+                if (since !== undefined && earlier.failed) earlier.refresh();
+                if (territorial.failed) territorial.refresh();
+              }} style={styles.noticeAction}><Text style={styles.noticeLink}>{t.retry}</Text></Pressable>}
             </View>
           )}
         </View>
