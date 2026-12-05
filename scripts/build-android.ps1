@@ -40,6 +40,8 @@ try {
     $env:TERRA_STANDALONE = '1'
     # El paquet de prova activa els diagnòstics voluntaris. L'AAB de validació fa servir el perfil públic.
     $env:TERRA_BETA = if ($Beta -and $Target -ne 'Aab') { '1' } else { '0' }
+    & node.exe scripts/check-release.cjs
+    if ($LASTEXITCODE -ne 0) { throw 'Configuración de distribución incorrecta.' }
     if (!(Test-Path 'node_modules/expo/package.json')) { throw 'Instala las dependencias con npm ci.' }
     & npx.cmd expo prebuild --platform android --no-install
     if ($LASTEXITCODE -ne 0) { throw 'Expo no pudo preparar el proyecto Android.' }
