@@ -66,3 +66,11 @@ En Android, exporta un `.terra` en **Ajustes → Copias de seguridad** y conserv
 | Instalación real verificada | Confirmar arranque, ubicación, mapa, SQLite, transferencia y permisos en un iPhone concreto. |
 
 El IPA firmado y las pruebas en iPhone requieren la cuenta y el dispositivo autorizados. El perfil `ios-device` habilita el diagnóstico voluntario de la beta. El perfil `production` lo desactiva y queda reservado para cuando se autorice el trabajo con TestFlight o App Store Connect. [Perfiles de EAS](https://docs.expo.dev/eas/json/)
+
+## Fase 34 · Primera instalación personal
+
+`.easignore` conserva el código, los plugins, las seis bases incorporadas en `assets/` y sus manifiestos. Excluye del envío las bases de distribución de `catalogs/`, que se descargan desde su revisión publicada cuando se necesitan.
+
+Esta beta usa `ios-device` y actualizaciones OTA deshabilitadas. Para actualizar, conserva el equipo Apple y `app.terrauncovered.mobile`, incrementa `ios.buildNumber` a partir del último binario firmado y guarda antes una copia `.terra` fuera del iPhone con la clave por separado.
+
+En la primera apertura, comprueba el arranque en modo avión con el PC apagado. Después prueba una ruta real con ubicación precisa y pantalla bloqueada y confirma el progreso al reabrir. Guarda una copia externa recuperable y utiliza una instalación de prueba con datos sintéticos para ensayar el reemplazo mediante restauración. [Protocolo de la beta personal](BETA_PRIVADA.md)
