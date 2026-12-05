@@ -102,6 +102,7 @@ export function useFog(bounds: Bounds, zoom: number, scope: ExplorationScope, ep
       await yieldGeometry();
       if (stale) return;
       const mask = __DEV__ && scope === 'simulation' && debugBlocks ? composeBlockFog(ready) : composePhysicalFog(ready);
+      // Una feina cancel·lada o una composició fallida no compta com a renderitzada.
       active.rendered = update.revision;
       active.region = plan.key;
       active.visible = ready;

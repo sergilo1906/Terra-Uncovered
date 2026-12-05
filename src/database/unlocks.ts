@@ -76,8 +76,8 @@ export async function territorialProgress(id: string, scope: ExplorationScope) {
   const definition = await unlockDefinition(id);
   if (!definition) return null;
   const ancestors = await inheritedKeys(definition);
-  // La fitxa llegeix una sola versió confirmada. L'avaluació de premis ja és dins una escriptura.
-  return withFreshDatabase((db) => readSnapshot(db, () => readProgress(db, definition, ancestors)), scope);
+  // La fitxa llegeix distàncies, visites i premis en una sola instantània.
+  return withFreshDatabase((db) => readSnapshot(db, (reader) => readProgress(reader, definition, ancestors)), scope);
 }
 
 async function evaluateBatch(scope: ExplorationScope) {
