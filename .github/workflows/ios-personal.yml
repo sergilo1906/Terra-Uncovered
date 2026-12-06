@@ -4,6 +4,10 @@ name: iOS - IPA personal gratuito
 on:
   workflow_dispatch:
 
+concurrency:
+  group: ios-personal-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -24,7 +28,9 @@ jobs:
       - name: Validate project
         run: |
           node scripts/check-release.cjs
-          npm ci
+          # Normalitzem el lockfile a la versió d'npm del runner abans de la instal·lació neta.
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run typecheck
           xcodebuild -version
           pod --version

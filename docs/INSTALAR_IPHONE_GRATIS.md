@@ -13,3 +13,7 @@ Ruta experimental para el propietario: GitHub Actions (macOS estándar, reposito
 La compilación Release verifica la plataforma iPhoneOS, ARM64, modo location y bundle JS incorporado. No prueba el GPS ni la compatibilidad de firma: esas verificaciones requieren un iPhone real. Se utiliza un runner estándar y un artefacto de retención corta. Revisar límites de almacenamiento; no aceptar costes ni configurar servicios de pago. Si falla el build, conservar el registro y corregir el error antes de repetir. No se ha compilado ni instalado el IPA en esta revisión.
 
 Referencias: https://docs.github.com/en/actions/concepts/billing-and-usage ; https://developer.apple.com/help/account/basics/about-your-developer-account/ ; https://sideloadly.io/faq.html .
+
+## Incidencia de la primera compilación
+
+La ejecución #1 falló antes de Xcode: npm 11.19.1 notificó EUSAGE por dependencias transitivas ausentes del lockfile (glob 7.2.3 y otras cinco). La #2 fue cancelada. El workflow ahora normaliza el lockfile en el entorno temporal con `npm install --package-lock-only --ignore-scripts` antes de `npm ci`, manteniendo la validación TypeScript. No se modifica el lockfile del repositorio ni se garantiza que la siguiente compilación termine. Revisar y consolidar el lockfile local después de una instalación limpia. Se serializan ejecuciones de la misma rama.
