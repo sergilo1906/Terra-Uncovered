@@ -71,7 +71,7 @@ export function ExploreScreen() {
 
 function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; share: () => void; sharing: boolean }) {
   const { t, lang, units, stats, trip, busy, trackingPaused, startTrip, stopTrip, pauseTrip, resumeTrip,
-    scope, gps, automatic, appActive, fogEpoch, welcomed } = useExploration();
+    scope, gps, automatic, appActive, fogEpoch, welcomed, changeAutomatic, pauseExpedition, retryTracking } = useExploration();
   const router = useRouter();
   const words = fieldTrips[lang];
   const copy = experience[lang];
@@ -101,16 +101,17 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
   const wordsGps = gpsWords[lang];
   const desired = automatic || !!trip;
   const state = useTrackingState(gps, desired && !simulated, trackingPaused, appActive);
-  const active = simulated ? !!trip : state === 'recent' || state === 'low';
+  const active = simulated ? !!trip : state === 'recentForeground' || state === 'recentBackground' || state === 'low' || state === 'idle';
   const status = simulated ? (active ? t.statusActive : t.statusReady) : !desired ? t.statusReady : wordsGps[state];
-  const recentAccuracy = simulated ? position?.accuracy : gps?.accuracy;
-  const accuracy = active && recentAccuracy != null ? `±${formatDistance(recentAccuracy, lang, units)}` : null;
+  const recentAccuracy = position?.accuracy ?? (active ? gps?.accuracy : undefined);
+  const accuracy = recentAccuracy != null ? `±${formatDistance(recentAccuracy, lang, units)}` : null;
   const readout = trackingPaused && desired ? t.gpsStopped : accuracy ?? (desired ? t.gpsIdle : t.gpsInactive);
   const detail = simulated || !desired ? null : trackingPaused ? t.pausedTracking
-    : state === 'stopped' ? t.staleFix : state === 'searching' ? t.awaitingFix
+    : trip?.pausedAt != null && automatic ? wordsGps.expeditionPaused
+      : state === 'stopped' ? t.staleFix : state === 'searching' ? t.awaitingFix
       : (trip?.mode ?? (gps?.profile === 'foreground' ? 'foreground' : 'background')) === 'foreground' ? t.foregroundHint : t.backgroundHint;
   const tripLabel = simulated ? (trip ? t.simulationStop : t.simulationStart) : trip ? t.expeditionFinish
-    : automatic ? (trackingPaused ? t.resumeShort : t.pauseShort) : t.expeditionStart;
+    : automatic ? (trackingPaused ? t.resumeShort : t.pauseShort) : wordsGps.startAutomatic;
   const traveling = ['vehicle', 'rail', 'airborne'].includes(gps?.motion.activity ?? '');
   const briefCopy = first ? copy.firstRevealBody : brief ? [
     brief.newMeters > 0 ? `${copy.newDistance} ${formatKilometers(brief.newMeters, lang, units)}` : '',
@@ -147,7 +148,7 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
           </Pressable>
           <Action label={tripLabel} disabled={busy} onPress={trip ? async () => {
             if (await stopTrip()) router.push({ pathname: '/summary/[id]', params: { id: String(trip.id) } });
-          } : automatic && !simulated ? (trackingPaused ? resumeTrip : pauseTrip) : startTrip} compact />
+          } : simulated ? startTrip : automatic ? (trackingPaused ? resumeTrip : pauseTrip) : () => changeAutomatic(true)} compact />
         </View>
         {showDetails && (
           <Animated.View accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'}
@@ -161,14 +162,20 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
                   <Text style={typography.label}>{readout}</Text>
                 </View>
                 {!!detail && <Text accessibilityLiveRegion="polite" style={typography.body}>{detail}</Text>}
+                {!simulated && (position || gps?.last_received) && <Text style={typography.small}>
+                  {wordsGps.received} · {new Date(position?.timestamp ?? gps!.last_received!).toLocaleTimeString(lang)}
+                </Text>}
                 {briefPanel}
                 <View style={foundation.actions}>
-                  {!automatic && !simulated && !trip && <Action icon="gps" compact secondary label={wordsGps.startAutomatic}
-                    onPress={() => router.push({ pathname: '/settings', params: { section: 'exploration' } })} />}
+                  {!automatic && !simulated && !trip && <Action compact secondary label={t.expeditionStart} disabled={busy} onPress={startTrip} />}
                   {!simulated && <Action compact secondary label={wordsGps.details} onPress={() => router.push({ pathname: '/settings', params: { gps: '1' } })} />}
+                  {['stopped', 'recoverable', 'disabled'].includes(state) && <Action compact secondary label={t.retry} disabled={busy} onPress={retryTracking} />}
                   <Action compact secondary label={words.shareMap} disabled={sharing} onPress={share} />
-                  {!!trip && !simulated && <Action compact secondary disabled={busy} label={trackingPaused ? t.resumeShort : t.pauseShort}
-                    accessibilityLabel={trackingPaused ? t.resume : t.pause} onPress={trackingPaused ? resumeTrip : pauseTrip} />}
+                  {!!trip && !simulated && automatic && <Action compact secondary disabled={busy || trackingPaused}
+                    label={trip.pausedAt != null ? wordsGps.resumeExpedition : wordsGps.pauseExpedition}
+                    onPress={() => pauseExpedition(trip.pausedAt == null)} />}
+                  {!!trip && !simulated && <Action compact secondary disabled={busy} label={trackingPaused ? wordsGps.resumeAll : wordsGps.pauseAll}
+                    onPress={trackingPaused ? resumeTrip : pauseTrip} />}
                 </View>
               </Panel>
             </ScrollView>

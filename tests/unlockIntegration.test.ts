@@ -592,6 +592,30 @@ test('Vatican has one zone, the US uses the actual catalog counts and a v9 migra
   } finally { await db.closeAsync(); }
 });
 
+test('confirms a catalogued stay and administrative presence from automatic GPS without a diary trip', async () => {
+  const { queueGpsFixes, processGpsPage, setAutomaticCapture } = require('../src/database/gpsInbox') as typeof import('../src/database/gpsInbox');
+  const { landmarkVisits } = require('../src/database/landmarkVisits') as typeof import('../src/database/landmarkVisits');
+  const scope = 'simulation';
+  const place = (await territorialProgress('group:IRL:CORK', scope))!.targets[0];
+  await setAutomaticCapture(true, scope);
+  const fixes = Array.from({ length: Math.ceil(place.dwell / 15_000) + 2 }, (_, index) => ({
+    latitude: place.lat, longitude: place.lon, timestamp: time + 1 + index * 15_000, accuracy: 4, speed: 0,
+  }));
+  const last = fixes.at(-1)!.timestamp;
+  await queueGpsFixes(fixes, 'background', last, undefined, scope);
+  while ((await processGpsPage(scope))?.more) { /* Reutilitzem les pàgines que recuperaria la tasca nativa. */ }
+  await Promise.all([resolveSimulatedTerritories({ drain: true }), resolveSimulatedLandmarkSamples({ drain: true })]);
+  expect((await landmarkVisits([place.id], scope)).get(place.id)).toMatchObject({ visits: 1 });
+  expect(await (await database(scope)).getFirstAsync("SELECT territory_id FROM geography_visits WHERE territory_id='country:IRL'"))
+    .toEqual({ territory_id: 'country:IRL' });
+  expect(await activeTrip(scope)).toBeNull();
+  expect((await readExplorationProgress(scope)).stats).toMatchObject({ meters: 0, trips: 0, countries: 1 });
+  expect(await queueGpsFixes(fixes, 'background', last + 1, undefined, scope)).toBe(false);
+  await resolveSimulatedLandmarkSamples({ drain: true });
+  expect((await landmarkVisits([place.id], scope)).get(place.id)?.visits).toBe(1);
+  expect((await landmarkVisits([place.id], 'real')).size).toBe(0);
+});
+
 const benchmark = node.env.TERRA_UNLOCK_BENCHMARK === '1' ? test : test.skip;
 benchmark('benchmarks indexed progress, valid fixes and historical replay on Windows', async () => {
   const output = [];

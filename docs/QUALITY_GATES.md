@@ -33,7 +33,7 @@ Una puntuación alta en otras categorías **NUNCA** compensa ninguno de los sigu
 
 ## 3. Protocolo sencillo de pruebas en el iPhone real (para el propietario)
 
-Este protocolo **no** bloquea el cierre de la Fase 35. Se ejecutará cuando el propietario instale una compilación actualizada (idealmente tras la Fase 36 mediante GitHub Actions + Sideloadly).
+El protocolo general sigue pendiente para el iPhone del propietario. La fase 36 añade [11 comprobaciones físicas de GPS y actualización](FASE_36_GPS_Y_EXPLORACION_AUTOMATICA.md#protocolo-en-el-iphone) para el siguiente IPA agrupado mediante GitHub Actions y Sideloadly. El código y las pruebas sintéticas permiten avanzar en diseño independiente. La distribución para uso diario requiere superar las comprobaciones físicas críticas.
 
 ### Preparación previa (2 minutos)
 1. **Antes de actualizar** la app ya instalada en el iPhone: si hay progreso valioso, exportar una copia `.terra` en **Ajustes -> Copias de seguridad** y anotar la clave aparte.

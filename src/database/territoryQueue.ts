@@ -11,8 +11,9 @@ const batchSize = 12;
 
 async function resolveBatch(country?: string, scope: ExplorationScope = 'real') {
   const db = await database(scope);
-  const samples = await db.getAllAsync<PendingFix>(`SELECT r.latitude, r.longitude, r.accuracy, r.timestamp,
-    r.trip_id AS tripId FROM geography_pending g JOIN route_points r ON r.trip_id = g.trip_id AND r.timestamp = g.timestamp
+  const samples = await db.getAllAsync<PendingFix>(`SELECT COALESCE(r.latitude,g.latitude) AS latitude,
+    COALESCE(r.longitude,g.longitude) AS longitude, COALESCE(r.accuracy,g.accuracy) AS accuracy, g.timestamp,
+    g.trip_id AS tripId FROM geography_pending g LEFT JOIN route_points r ON r.trip_id = g.trip_id AND r.timestamp = g.timestamp
     WHERE g.country ${country ? '= ?' : 'IS NULL'} ORDER BY g.timestamp, g.trip_id LIMIT ?`,
   ...(country ? [country, batchSize] : [batchSize]));
   if (!samples.length) return false;

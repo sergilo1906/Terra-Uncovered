@@ -16,6 +16,18 @@ export function isFreshNativeFix({ timestamp, mocked }: LocationObject, received
     timestamp >= receivedAt - maxAge && timestamp <= receivedAt + 2_000;
 }
 
+// La posició del mapa admet precisió baixa. Les proves físiques fan una comprovació més estricta.
+export function nativeFix(location: LocationObject, now: number, maxAge: number, platform?: string): Fix | undefined {
+  const { coords, timestamp, mocked } = platform ? nativeMilliseconds(location, platform) : location;
+  if (!coords || !isFreshNativeFix({ coords, timestamp, mocked }, now, maxAge) ||
+    !Number.isFinite(coords.latitude) || Math.abs(coords.latitude) > 90 ||
+    !Number.isFinite(coords.longitude) || Math.abs(coords.longitude) > 180) return;
+  const nonNegative = (value: number | null | undefined) => value != null && Number.isFinite(value) && value >= 0 ? value : null;
+  return { latitude: coords.latitude, longitude: coords.longitude, timestamp, accuracy: nonNegative(coords.accuracy),
+    speed: nonNegative(coords.speed), altitude: Number.isFinite(coords.altitude) ? coords.altitude : null,
+    altitudeAccuracy: nonNegative(coords.altitudeAccuracy) };
+}
+
 export function physicalFixes(locations: LocationObject[], mode: TrackingMode, receivedAt: number): Fix[] {
   return receivedFixes(locations, mode, receivedAt).filter((fix) => !isProbableFlight(fix));
 }
@@ -24,15 +36,12 @@ export function receivedFixes(locations: LocationObject[], mode: TrackingMode, r
   const maxAge = mode === 'foreground' ? 15_000 : 90_000;
   const unique = new Map<number, Fix>();
   for (const location of locations) {
-    if (!location.coords || !isFreshNativeFix(location, receivedAt, mode === 'background' ? 300_000 : maxAge)) continue;
-    const { coords, timestamp } = location;
-    const fix: Fix = { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, timestamp,
-      speed: coords.speed, altitude: coords.altitude, altitudeAccuracy: coords.altitudeAccuracy };
-    const previous = unique.get(timestamp);
-    // Una còpia imprecisa o invàlida no ha de substituir una observació aprofitable del mateix instant.
-    if (previous && usableFix(previous) &&
-      (!usableFix(fix) || previous.accuracy! <= fix.accuracy!)) continue;
-    unique.set(timestamp, fix);
+    const fix = nativeFix(location, receivedAt, mode === 'background' ? 300_000 : maxAge);
+    if (!fix) continue;
+    const previous = unique.get(fix.timestamp);
+    // En un empat conservem l'observació completa amb el marge d'error més petit.
+    if (previous && (previous.accuracy ?? Infinity) <= (fix.accuracy ?? Infinity)) continue;
+    unique.set(fix.timestamp, fix);
   }
   const ordered = [...unique.values()].sort((a, b) => a.timestamp - b.timestamp);
   let first = ordered.findIndex(({ timestamp }) => timestamp >= receivedAt - maxAge);

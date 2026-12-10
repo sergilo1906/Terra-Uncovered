@@ -2,7 +2,7 @@
 
 ## 1. Principio rector: Evolución incremental y límites claros
 
-Terra Uncovered 2.0 evoluciona sobre la base sólida verificada en las fases 22–34 (**React Native `0.88.1`, Expo SDK `58`, TypeScript, MapLibre `11.5.1`, Expo SQLite + WAL, H3-js `4.5.0`, catálogos Python/SQLite y copias `.terra` AES-256-GCM**) sin reescrituras totales innecesarias ([ADR-001](DECISIONS.md#adr-001--evolución-incremental-sobre-el-stack-actual-rn--expo--maplibre--sqlite--h3)).
+Terra Uncovered 2.0 conserva Expo SDK 58, React Native 0.88, TypeScript, MapLibre 11.5.1, Expo SQLite con WAL, H3-js 4.5.0, catálogos Python/SQLite y copias `.terra` con AES-256-GCM. [ADR-001](DECISIONS.md#adr-001--evolución-incremental-sobre-el-stack-actual-rn--expo--maplibre--sqlite--h3)
 
 ### Límites estrictos entre los 10 dominios del sistema
 
@@ -21,65 +21,22 @@ Terra Uncovered 2.0 evoluciona sobre la base sólida verificada en las fases 22�
 
 ---
 
-## 2. Auditoría prioritaria del GPS y arquitectura para Fase 36
+## 2. Captura GPS y exploración automática
 
-### 2.1 Diagnóstico de los fallos reales observados
+Los fallos de partida se documentan en [KNOWN_ISSUES.md](KNOWN_ISSUES.md). El [informe de la fase 36](FASE_36_GPS_Y_EXPLORACION_AUTOMATICA.md) registra las decisiones, las comprobaciones y la validación física pendiente.
 
-El análisis de `src/location/*`, `src/database/gpsInbox.ts`, `src/maps/ExplorationMap.tsx`, `src/services/ExplorationProvider.tsx` y `app.json` revela **cinco causas encadenadas** (detalladas en [KNOWN_ISSUES.md](KNOWN_ISSUES.md)):
+| Responsabilidad | Implementación |
+| --- | --- |
+| Captura y permisos | `tracking.ts`, `captureService.ts` y `backgroundTask.ts` coordinan un observador físico en primer plano o la tarea global de Expo. El arranque, la adaptación y la parada se serializan. |
+| Persistencia | `gpsInbox.ts` guarda muestras ordenadas en SQLite WAL antes de calcular huellas. Un lote elimina sus entradas solamente al confirmar la misma transacción que guarda sus efectos. |
+| Validación | `fixes.ts` sanea las muestras nativas. `trackingPolicy.ts` distingue reposo, movimiento y posible vuelo. `exploration/engine.ts` limita unión de puntos, salto, radio y precisión. |
+| Exploración | `explorationRepository.ts` guarda una primera huella de reposo corroborada, expediciones y trazos. Las colas de geografía y lugares conservan las muestras válidas si falta un catálogo local. |
+| Presentación | `mapPosition.ts` consulta permiso y caché del sistema y escucha actualizaciones durante una ventana breve. El indicador visual se conserva en memoria. `ExplorationMap.tsx` lo consume sin cambiar el progreso. |
+| Recuperación | El proveedor de aplicación reconcilia preferencia, permisos, registro nativo y cola al abrir. El diagnóstico distingue registro nativo, última entrega, última muestra válida y movimiento estimado. |
 
-1. **Versión instalada vs código local (`ISS-001`, `ISS-002`):** El IPA instalado en iPhone desde `origin/main` (`1b728b4`, v1.0.2 build 3) no incluía `nativeMilliseconds()` ni las correcciones de fase 23–34. En iOS, Core Location entrega timestamps `Double` fraccionarios, por lo que `Number.isSafeInteger(timestamp)` rechazaba **todas** las ubicaciones nativas en `locateForMap()` y `recordLocations()`.
-2. **Bloqueo mutuo en `locateForMap()` (`ISS-003`):** En `src/location/tracking.ts#L65-L69`, si `visibleSubscription || isBackgroundTrackingRegistered()` es cierto, `locateForMap()` omite `getCurrentPositionAsync()` y solo acepta `getLastKnownPositionAsync({ maxAge: 30_000, requiredAccuracy: 50 })`. Si la última muestra tiene > 30 s o > 50 m (habitual en interiores), el botón de ubicación devuelve `noPosition`.
-3. **Ausencia de ubicación automática al abrir el mapa (`ISS-004`):** `ExplorationMap.tsx#L176-L181` arranca en `[0, 16]` (zoom 0) si SQLite no tiene un `fix` reciente, no dispara localización inicial al montar y cancela el auto-centrado si el usuario toca la pantalla (`cameraTouched.current = true`) antes de que llegue la primera muestra.
-4. **Invisibilidad en reposo y rechazo > 22 m (`ISS-005`, `ISS-006`):** `gpsInbox.ts` descarta fixes > 22 m antes de guardar y no actualiza el `fix` visual cuando el usuario está quieto sin viaje abierto (`!current && !moving`). Resultado: el usuario abre la app en casa con permiso concedido y ni se ve en el mapa ni ve su primera zona revelada.
-5. **Dualidad de captura en primer/segundo plano y limitaciones de `expo-location` en iOS (`ISS-007`):** En el perfil predeterminado `background`, `captureService.ts#L101` detiene `watchPositionAsync` incluso con la app abierta y confía en `startLocationUpdatesAsync` (`TaskManager`). Además, `adaptVisibleCapture` solo ajusta cadencia desde primer plano con ventana mínima de 90 s, y `startBackgroundTracking` fija `ActivityType.OtherNavigation` con `timeInterval`, parámetro que Core Location en iOS no garantiza cuando hay suspensión o cierre de app.
+El radio de huella sigue en **40 m**, el límite físico en **22 m** y la indexación en **H3 resolución 13**. El mapa puede mostrar posiciones aproximadas. Un viaje agrupa evidencias y se abre al confirmar movimiento. Al pausarlo con la exploración automática activa, la huella y los contadores globales siguen avanzando con muestras válidas. Después de reanudar, el diario abre un tramo nuevo. La pausa global detiene la entrada de nuevas muestras.
 
-### 2.2 Arquitectura objetivo de 5 responsabilidades separadas
-
-```
-[1. Captura GPS Nativa] ──▶ [2. Persistencia & Caché Visual] ──▶ [3. Validación Evidencias] ──▶ [4. Procesamiento Exploración] ──▶ [5. Representación Visual]
-  (Foreground Watch +          (gps_inbox WAL +                    (Frescura, precisión <=22m,      (Celdas H3, strokes 40m,          (Posición en vivo <=250m,
-   Background Task /            last_visual_fix rápido)             vuelo, reposo, gaps)            viajes, lugares, premios)         halo, niebla orgánica, cámara)
-   SignificantChange)
-```
-
-1. **Captura GPS nativa (`src/location/`):**
-   - **Lectura inmediata al abrir / centrar:** Obtener `getLastKnownPositionAsync` sin rechazo duro por edad/precisión para mostrar posición rápida (atenuada si es antigua/imprecisa) mientras se dispara `getCurrentPositionAsync` / stream activo.
-   - **Primer plano:** Mantener un `watchPositionAsync` ligero y reactivo mientras la app está en `active` (con permiso *When In Use* o *Always*), independientemente de si el perfil de fondo está activo, deduplicando por timestamp con el canal de fondo.
-   - **Segundo plano:** `Location.startLocationUpdatesAsync(EXPLORATION_TASK)` cuando el usuario autoriza exploración automática y permiso *Always* (iOS) / *Background + Foreground Service* (Android).
-   - **Normalización:** Sanitizar `nativeMilliseconds` en la frontera de entrada para todo `LocationObject` (iOS y Android) antes de cualquier comprobación.
-2. **Persistencia de muestras:**
-   - Separar `last_visual_fix` (posición reciente hasta ~250 m para mostrar dónde estás en el mapa y centrar cámara) de `gps_inbox` (cola WAL durable para exploración física).
-   - No descartar silenciosamente el diagnóstico cuando llegan muestras de 25–100 m; registrar telemetría local de diagnóstico (`last_received`, `accuracy`) para distinguir «sin señal» de «señal imprecisa».
-3. **Validación de evidencias:**
-   - Conservar `MAX_GPS_ACCURACY_METERS = 22 m` para revelar niebla y acreditar metros/visitas (cero progreso falso).
-   - Permitir una **primera revelación puntual en reposo** cuando llega el primer fix preciso válido (`<= 22 m`) tras activar la ubicación, sin abrir una expedición vacía en bucle (evitando viajes de 0 m en casa).
-   - Mantener filtros de saltos imposibles, vuelos probables (`isProbableFlight`) y exclusión de ubicaciones simuladas (`mocked === true`).
-4. **Procesamiento de exploración:**
-   - Drenaje transaccional por lotes (`gpsBatchSize = 16`), cálculo H3 res. 13, trazos de 40 m, detección de tramos y colas separadas para territorios y monumentos.
-   - **Simulación vs Real:** Aislamiento total de archivos SQLite y estado en `__DEV__`.
-5. **Representación visual:**
-   - Mapa arranca centrado en la última posición conocida o real sin esperar a pulsar centrar; el seguimiento visual de cámara (`follow`) no bloquea al usuario si mueve el mapa (pasa a `free` con botón claro de recentrar).
-   - Si la precisión es > 22 m (ej. 45 m en interior), mostrar marcador y halo de incertidumbre suave con estado «Precisión aproximada · Esperando señal precisa para revelar».
-
-### 2.3 Evaluación técnica: ¿JS mejorado (`expo-location`) o módulo nativo Swift?
-
-| Criterio | Mejora incremental en `expo-location` + `expo-task-manager` | Módulo nativo Swift (`CoreLocation` dedicado) |
-| --- | --- | --- |
-| **Causa de los fallos actuales** | Resuelve 100 % de `ISS-002`, `ISS-003`, `ISS-004`, `ISS-005`, `ISS-006` y la falta de stream reactivo en primer plano de `ISS-007`. | Necesario solo si `expo-location` en iOS pierde entregas tras suspensión o limita `allowsBackgroundLocationUpdates` / `CLVisit` / `startMonitoringSignificantLocationChanges`. |
-| **Complejidad de compilación (Windows + GH Actions)** | Cero impacto nuevo en `ios/`; compatible 100 % con `expo prebuild` y `ios-personal.yml`. | Exige mantener código Swift, bridging Expo Module, Podspec y pruebas sin Mac local (depende de CI macOS). |
-| **Limitaciones inevitables de iOS** | iOS puede suspender apps en segundo plano y **no relanza automáticamente** tras un cierre forzado (*swipe-kill*) salvo eventos específicos (`SignificantLocationChange` / `CLVisit` con permiso *Siempre*). | Mismas restricciones del SO Apple; un módulo Swift permite usar `startMonitoringSignificantLocationChanges()` y `CLActivityType.fitness`/`other` dinámicamente sin pasar por JS. |
-
-**Decisión técnica (ADR-003):**
-- **Fase 36A (obligatoria primero):** Implementar la arquitectura de 5 capas en TypeScript sobre `expo-location` + `expo-task-manager` (ubicación inicial inmediata, dual foreground watcher + background task, separación visual vs exploración, primera revelación en reposo sin viajes basura, caché de última posición visual, diagnóstico enriquecido) y compilar IPA de prueba para el iPhone del propietario.
-- **Fase 36B (condicionada a evidencia física):** Introducir un módulo nativo Swift ligero (Expo Module local en `modules/terra-location-ios/`) **únicamente si** el protocolo en iPhone físico demuestra cortes recurrentes de `CLLocationManager` en segundo plano o imposibilidad de recuperación automática tras suspensión prolongada del sistema. En ningún caso se prometerá captura tras *force-quit* si iOS la restringe.
-
-### 2.4 Plan detallado de preparación para Fase 36
-
-1. Auditar y refactorizar `src/location/tracking.ts` y `src/location/captureService.ts`: separar `getImmediateVisualPosition()` de `reconcileCapture()`, eliminar el bloqueo de `locateForMap()` cuando `recording === true`, activar `watchPositionAsync` en primer plano aunque el perfil sea `background` (evitando duplicados con `gps_inbox` por timestamp).
-2. Actualizar `src/location/fixes.ts` y `src/database/gpsInbox.ts`: separar la tabla/preferencia ligera `last_visual_fix` (hasta 250 m para mostrar posición en mapa/Explorar) de la cola física `gps_inbox` (`<= 22 m`); añadir revelación inicial puntual segura si hay fix `<= 22 m` en reposo en primera exploración.
-3. Actualizar `src/maps/ExplorationMap.tsx`: al abrir por primera vez sin viewport guardado (o con permiso recién concedido), solicitar y volar a la ubicación real sin cancelar el centrado por toques accidentales previos al primer fix; mostrar estado claro de precisión reducida o búsqueda GPS.
-4. Añadir pruebas unitarias e integración en `tests/tracking.test.ts` y `tests/persistence.test.ts`: timestamps decimales iOS, `locateForMap` con captura activa, fix > 22 m visual sin huella, primer fix estacionario sin viaje falso, transición offline y recuperación tras interrupción.
-5. Compilar en `.github/workflows/ios-personal.yml` (o verificar workflow) para ejecutar el protocolo físico de iPhone en [QUALITY_GATES.md](QUALITY_GATES.md).
+Expo Location y Task Manager conservan la integración nativa multiplataforma. El consumidor instalado de iOS usa actualizaciones estándar y cambios significativos de Core Location. La app aplica los límites de la plataforma, con un único registro físico y una lectura visual breve. Los tiempos de actualización, la batería y la entrega con pantalla bloqueada se comprobarán en dispositivos. [Expo Location SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/location/) · [Core Location en segundo plano](https://developer.apple.com/documentation/corelocation/handling-location-updates-in-the-background)
 
 ---
 
@@ -104,13 +61,13 @@ El mapa pasa de una capa gris uniforme a un **Atlas Cartográfico Clásico con a
 
 ---
 
-## 4. Evolución compatible de SQLite (V14 -> V2)
+## 4. Evolución compatible de SQLite
 
-Las migraciones incrementales partirán siempre de `currentSchemaVersion = 14` (`src/database/schema.ts`), garantizando 100 % de compatibilidad con bases existentes y copias `.terra` v6–v14:
+El esquema vigente es v15. Las migraciones conservan las tablas de progreso y mantienen la importación de copias `.terra` desde v6.
 
-| Fase | Extensión prevista de esquema | Tablas / columnas | Compatibilidad garantizada |
+| Fase | Extensión de esquema | Tablas o columnas | Compatibilidad |
 | --- | --- | --- | --- |
-| **F36** | Preferencia/estado ligero de última posición visual | `gps_runtime` (campos opcionales o `preferences` `last_visual_fix`) | Migración no destructiva o almacenamiento en preferencia JSON validada. |
+| **F36** | Evidencia geográfica sin expedición, cursor de pausa y diagnóstico local | `poi_evidence`, `poi_candidates`, `geography_pending`, `gps_runtime.detached_path`, `gps_diagnostics` | La migración copia las evidencias v14, conserva el borrado en cascada donde hay expedición y mantiene el formato cifrado de las copias. |
 | **F39** | Ledger de novedades pendientes al regresar | `unseen_discoveries` (`id`, `kind`, `ref_id`, `created_at`, `seen_at`) + flag bienvenida | No altera `cells`, `trips` ni `statistics`. |
 | **F41–42** | Procedencia e importación histórica reversible | `import_batches`, `route_points.batch_id` (nullable), `imported_points` | `batch_id IS NULL` = exploración física real existente; borrar lote revierte sin tocar datos reales. |
 | **F43** | Álbumes, recuerdos editoriales y media optimizada | `memories`, `memory_items`, `media_assets` (SHA-256, EXIF, ruta de miniatura local) | `trip_photos` antiguo sigue leyéndose y migrándose de forma transparente. |
@@ -123,8 +80,8 @@ Las migraciones incrementales partirán siempre de `currentSchemaVersion = 14` (
 
 | Métrica | Medición real disponible | Estado / Fuente | Objetivo V2 (a validar en iPhone físico) |
 | --- | --- | --- | --- |
-| **TypeScript / ESLint / Release Check** | `0` errores, `0` warnings, config válida | Medido hoy (Fase 35, Windows) | Mantener en `0` en cada fase. |
-| **Suite Jest** | `299` pasadas, `2` omitidas (stress opt-in), `23` suites en `84,7 s` | Medido hoy (Fase 35, Node 22) | `100 %` verde en todas las fases. |
+| **TypeScript / ESLint / Release Check** | Sin errores ni avisos. Expo Doctor 20/20. | Fase 36, Windows | Mantener las comprobaciones al cerrar cada fase. |
+| **Suite Jest** | 307 pruebas y 2 bancos optativos en 23 suites. Los bancos también pasaron. | [Fase 36, Node 22](FASE_36_GPS_Y_EXPLORACION_AUTOMATICA.md#verificación) | Comprobar las regresiones de cada fase. |
 | **Arranque en frío Android (emulador)** | `1.217 ms` (muestra única fase 33) / `856 ms` actividad (fase 27) | Emulador API 36 (no teléfono real) | Arranque en caliente `< 1,5 s`; frío cercano a `~3 s` en dispositivo real. |
 | **Cola GPS SQLite (1.000–1M entradas)** | Mediana `8–9 ms` / página de 16; máx `13–18 ms` (Node) | Medido en fase 33 (Node/SQLite) | `< 20 ms` por lote en iPhone/Android sin bloquear UI. |
 | **Niebla en ciudad densa (100k–1M celdas)** | `1.135–1.265 ms` en frío (Node, `polygon-clipping`); `0,3–0,7 ms` incremental | Medido en fase 23 (Node) | `< 300 ms` carga inicial de vista y `~60 FPS` en pan/zoom en dispositivo real. |

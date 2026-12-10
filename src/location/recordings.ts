@@ -10,6 +10,7 @@ import type { ExplorationScope, TrackingMode } from '../types/exploration';
 import { type BetaObservation, canRecordBeta, recordBeta, recordBetaBatch } from '../services/betaMetrics';
 import { nativeMilliseconds, receivedFixes } from './fixes';
 import { sendGpsNotice } from './gpsNotices';
+import { showDeliveredPosition } from './mapPosition';
 
 const listeners = new Set<(strokes: SavedStroke[], journalChanged: boolean) => void>();
 const jobs = new Map<ExplorationScope, Promise<unknown>>();
@@ -25,16 +26,21 @@ export function notifyRecordings(strokes: SavedStroke[] = [], journalChanged = f
 
 export async function recordLocations(locations: LocationObject[], mode: TrackingMode, tripId?: number) {
   const receivedAt = Date.now();
-  const inBackground = mode === 'background' && AppState.currentState === 'background';
+  const appState = AppState.currentState ?? null;
+  const inBackground = mode === 'background' && appState === 'background';
   const fixes = receivedFixes(Platform.OS === 'ios' ? locations.map((fix) => nativeMilliseconds(fix, Platform.OS)) : locations,
     mode, receivedAt);
+  const latest = fixes.at(-1);
+  if (latest && AppState.currentState === 'active') showDeliveredPosition(latest);
+  // La mateixa transacció també compta els descarts sense conservar-ne les coordenades.
+  const accepted = await queueGpsFixes(fixes, mode, receivedAt, tripId, 'real', { count: locations.length, appState });
   if (!fixes.length) {
     await recordBeta({ received: locations.length }, receivedAt);
-    return;
+    return false;
   }
   // La cua queda en disc abans de calcular cap cel·la o obrir els catàlegs geogràfics.
-  await queueGpsFixes(fixes, mode, receivedAt, tripId);
   await recoverRecordings(false, 'real', { at: receivedAt, received: locations.length, inBackground });
+  return accepted;
 }
 
 export function recoverRecordings(drain = false, scope: ExplorationScope = 'real',

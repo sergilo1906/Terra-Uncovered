@@ -6,7 +6,7 @@ import { LocalDataError } from './failures';
 import { migratePassport } from './passportMigration';
 import { progressSchema, restoreProgress } from './progressMigration';
 import { atomicWrite } from './transaction';
-import { trackingQueueSchema } from './trackingSchema';
+import { standalonePresenceSchema, trackingQueueSchema } from './trackingSchema';
 import { unlockSchema } from './unlockSchema';
 
 const initialSchema = `
@@ -160,7 +160,7 @@ const landmarkSchema = `
   ) WITHOUT ROWID;
 `;
 
-export const currentSchemaVersion = 14;
+export const currentSchemaVersion = 15;
 
 export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion) {
   await db.execAsync('PRAGMA busy_timeout = 2500; PRAGMA journal_mode = WAL');
@@ -220,5 +220,6 @@ export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion)
     if (target >= 14 && version < 14) await transaction.execAsync(`
       CREATE INDEX territory_strokes_date ON territory_strokes(timestamp);
       PRAGMA user_version = 14`);
+    if (target >= 15 && version < 15) await transaction.execAsync(standalonePresenceSchema + 'PRAGMA user_version = 15');
   });
 }

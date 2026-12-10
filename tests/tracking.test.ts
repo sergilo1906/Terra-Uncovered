@@ -1,23 +1,27 @@
 // Prova les decisions de permisos i el perfil que rep el GPS natiu d'Expo.
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import { AppState } from 'react-native';
 import { markBackgroundTaskError } from '../src/database/explorationRepository';
-import { saveGpsIssue } from '../src/database/gpsInbox';
+import { gpsSnapshot, saveGpsIssue, saveGpsTransition } from '../src/database/gpsInbox';
 import '../src/location/backgroundTask';
+import { reconcileCapture, stopCapture } from '../src/location/captureService';
+import { capturePhase } from '../src/location/captureState';
 import { nativeMilliseconds, physicalFixes, receivedFixes } from '../src/location/fixes';
 import { sendGpsNotice } from '../src/location/gpsNotices';
+import { cancelMapPosition, locateForMap, showDeliveredPosition } from '../src/location/mapPosition';
 import { recordLocations } from '../src/location/recordings';
 import { startBackgroundTracking, trackingPermission, watchLocation } from '../src/location/tracking';
 import { type MotionState, nativeCadence, observeMotion, trackingCadence, travelEvidence } from '../src/location/trackingPolicy';
 import { trackingState } from '../src/location/status';
 
 jest.mock('expo-task-manager', () => ({ defineTask: jest.fn() }));
-jest.mock('../src/database/explorationRepository', () => ({ markBackgroundTaskError: jest.fn() }));
-jest.mock('../src/database/gpsInbox', () => ({ saveGpsIssue: jest.fn() }));
+jest.mock('../src/database/explorationRepository', () => ({ markBackgroundTaskError: jest.fn(), activeTrip: jest.fn().mockResolvedValue(null) }));
+jest.mock('../src/database/gpsInbox', () => ({ gpsSnapshot: jest.fn(), saveGpsIssue: jest.fn(), saveGpsTransition: jest.fn() }));
 jest.mock('../src/location/gpsNotices', () => ({ sendGpsNotice: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../src/location/recordings', () => ({ notifyRecordings: jest.fn(), recordLocations: jest.fn() }));
 jest.mock('expo-location', () => ({
-  Accuracy: { High: 4 },
+  Accuracy: { Balanced: 3, High: 4 },
   ActivityType: { OtherNavigation: 4 },
   hasServicesEnabledAsync: jest.fn(),
   getForegroundPermissionsAsync: jest.fn(),
@@ -25,6 +29,7 @@ jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync: jest.fn(),
   requestBackgroundPermissionsAsync: jest.fn(),
   watchPositionAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
   startLocationUpdatesAsync: jest.fn(),
   hasStartedLocationUpdatesAsync: jest.fn(),
   stopLocationUpdatesAsync: jest.fn(),
@@ -33,6 +38,24 @@ jest.mock('expo-location', () => ({
 const denied = { granted: false, canAskAgain: true, status: 'denied', expires: 'never' } as const;
 const precise = { granted: true, canAskAgain: true, status: 'granted', expires: 'never', android: { accuracy: 'fine' } } as const;
 const backgroundTask = jest.mocked(TaskManager.defineTask).mock.calls[0][1];
+const precisePermission = precise as Location.LocationPermissionResponse;
+const nativePosition = (timestamp: number, accuracy = 8, latitude = 28) => ({
+  timestamp, coords: { latitude, longitude: -15, accuracy },
+} as Location.LocationObject);
+
+function mockedMapWatch() {
+  const remove = jest.fn();
+  let deliver: Location.LocationCallback | undefined;
+  jest.mocked(Location.watchPositionAsync).mockImplementation(async (_options, callback) => {
+    deliver = callback;
+    return { remove };
+  });
+  return { remove, position(location: Location.LocationObject) { expect(deliver).toBeDefined(); deliver?.(location); } };
+}
+
+async function settleLocationCalls() {
+  for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+}
 
 test('filters stale, future-dated and mocked native observations before recording', () => {
   const now = 100_000;
@@ -94,8 +117,11 @@ test('orders delayed native batches, ignores duplicates and rejects orphaned old
 });
 
 beforeEach(() => {
+  cancelMapPosition(true);
   jest.resetAllMocks();
   jest.mocked(saveGpsIssue).mockResolvedValue({ changes: 1, lastInsertRowId: 0 });
+  jest.mocked(saveGpsTransition).mockResolvedValue({ changes: 1, lastInsertRowId: 0 });
+  jest.mocked(markBackgroundTaskError).mockResolvedValue({ changes: 1, lastInsertRowId: 0 });
   jest.mocked(sendGpsNotice).mockResolvedValue(undefined);
   jest.mocked(Location.hasServicesEnabledAsync).mockResolvedValue(true);
   jest.mocked(Location.getForegroundPermissionsAsync).mockResolvedValue(precise as Location.LocationPermissionResponse);
@@ -114,10 +140,117 @@ test('rejects coarse Android and reduced iOS accuracy, and detects disabled GPS'
   const getPermission = jest.mocked(Location.getForegroundPermissionsAsync);
   getPermission.mockResolvedValueOnce({ ...precise, android: { accuracy: 'coarse' } } as Location.LocationPermissionResponse);
   getPermission.mockResolvedValueOnce({ ...precise, android: undefined, ios: { scope: 'whenInUse', accuracy: 'reduced' } } as Location.LocationPermissionResponse);
-  expect(await trackingPermission('foreground')).toBe('foregroundDenied');
-  expect(await trackingPermission('foreground')).toBe('foregroundDenied');
+  expect(await trackingPermission('foreground')).toBe('gpsApproximate');
+  expect(await trackingPermission('foreground')).toBe('gpsApproximate');
   jest.mocked(Location.hasServicesEnabledAsync).mockResolvedValue(false);
   expect(await trackingPermission('foreground')).toBe('gpsDisabled');
+});
+
+test('opening checks permission silently and an explicit action can ask for it once', async () => {
+  jest.mocked(Location.getForegroundPermissionsAsync).mockResolvedValueOnce({ ...denied, status: 'undetermined' } as Location.LocationPermissionResponse);
+  expect(await locateForMap(false)).toEqual({ issue: 'foregroundDenied' });
+  expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+  jest.mocked(Location.getForegroundPermissionsAsync).mockResolvedValue(denied as Location.LocationPermissionResponse);
+  jest.mocked(Location.requestForegroundPermissionsAsync).mockResolvedValue(precisePermission);
+  jest.mocked(Location.getLastKnownPositionAsync).mockResolvedValue(null);
+  const watch = mockedMapWatch();
+  const result = locateForMap();
+  expect(locateForMap()).toBe(result);
+  await settleLocationCalls();
+  watch.position(nativePosition(Date.now()));
+  await expect(result).resolves.toMatchObject({ source: 'live', fix: { latitude: 28 } });
+  expect(watch.remove).toHaveBeenCalledTimes(1);
+  expect(Location.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(1);
+  expect(recordLocations).not.toHaveBeenCalled();
+});
+
+test('replaces the cached location with a current fix even when background tracking is registered', async () => {
+  const watch = mockedMapWatch();
+  const now = Date.now();
+  jest.mocked(Location.getLastKnownPositionAsync).mockResolvedValue(nativePosition(now - 5_000, 10, 27));
+  jest.mocked(Location.hasStartedLocationUpdatesAsync).mockResolvedValue(true);
+  const result = locateForMap(false);
+  await settleLocationCalls();
+  watch.position(nativePosition(now + 3, 5, 95));
+  watch.position(nativePosition(now - 10_000, 1, 26));
+  showDeliveredPosition({ timestamp: Date.now(), latitude: 28, longitude: -15, accuracy: 18 });
+  await expect(result).resolves.toMatchObject({ source: 'live', fix: { latitude: 28, accuracy: 18 } });
+  expect(watch.remove).toHaveBeenCalledTimes(1);
+  expect(Location.hasStartedLocationUpdatesAsync).not.toHaveBeenCalled();
+});
+
+test('displays a recent cached position after a timeout and refuses an expired or revoked reading', async () => {
+  jest.useFakeTimers();
+  try {
+    const watch = mockedMapWatch();
+    const now = Date.now();
+    jest.mocked(Location.getLastKnownPositionAsync).mockResolvedValueOnce(nativePosition(now - 20_000));
+    const cached = locateForMap(false);
+    await jest.advanceTimersByTimeAsync(8_000);
+    await expect(cached).resolves.toMatchObject({ source: 'cached', fix: { timestamp: now - 20_000 } });
+    expect(watch.remove).toHaveBeenCalledTimes(1);
+
+    cancelMapPosition(true);
+    jest.mocked(Location.getLastKnownPositionAsync).mockResolvedValueOnce(nativePosition(now - 600_000));
+    const expired = locateForMap(false);
+    await jest.advanceTimersByTimeAsync(8_000);
+    await expect(expired).resolves.toEqual({ issue: 'noPosition' });
+    jest.mocked(Location.getForegroundPermissionsAsync).mockResolvedValueOnce({ ...denied, canAskAgain: false } as Location.LocationPermissionResponse);
+    await expect(locateForMap()).resolves.toEqual({ issue: 'foregroundDenied' });
+    expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+    jest.mocked(Location.hasServicesEnabledAsync).mockResolvedValue(false);
+    await expect(locateForMap(false)).resolves.toEqual({ issue: 'gpsDisabled' });
+  } finally { jest.useRealTimers(); }
+});
+
+test('shows reduced accuracy without feeding exploration and cancels a late native subscription', async () => {
+  const watch = mockedMapWatch();
+  jest.mocked(Location.getForegroundPermissionsAsync).mockResolvedValue({
+    ...precise, android: undefined, ios: { scope: 'whenInUse', accuracy: 'reduced' },
+  } as Location.LocationPermissionResponse);
+  jest.mocked(Location.getLastKnownPositionAsync).mockResolvedValue(null);
+  const approximate = locateForMap(false);
+  await settleLocationCalls();
+  watch.position(nativePosition(Date.now(), 900));
+  await expect(approximate).resolves.toMatchObject({ source: 'live', fix: { accuracy: 900 } });
+  expect(Location.watchPositionAsync).toHaveBeenCalledWith(expect.objectContaining({ accuracy: 3 }), expect.anything(), expect.anything());
+  expect(recordLocations).not.toHaveBeenCalled();
+
+  let resolve!: (subscription: Location.LocationSubscription) => void;
+  const remove = jest.fn();
+  jest.mocked(Location.watchPositionAsync).mockImplementationOnce(() => new Promise((finish) => { resolve = finish; }));
+  const cancelled = locateForMap(false);
+  await settleLocationCalls();
+  cancelMapPosition(true);
+  resolve({ remove });
+  await expect(cancelled).resolves.toEqual({ issue: 'noPosition' });
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
+test('serializes native starts, recovers a missing registration and respects a renewed denial', async () => {
+  const state = AppState.currentState;
+  AppState.currentState = 'active';
+  let registered = false;
+  const now = Date.now();
+  jest.mocked(gpsSnapshot).mockResolvedValue({ enabled_at: now, last_received: null, last_processed: null, last_valid: null, pending: 0,
+    motion: { mode: 'normal' }, idle_since: null, accuracy: null, paused: 0, error: null, automatic: true, profile: 'background', power: 'balanced' });
+  jest.mocked(Location.getBackgroundPermissionsAsync).mockResolvedValue(precisePermission);
+  jest.mocked(Location.hasStartedLocationUpdatesAsync).mockImplementation(async () => registered);
+  jest.mocked(Location.startLocationUpdatesAsync).mockImplementation(async () => { registered = true; });
+  jest.mocked(Location.stopLocationUpdatesAsync).mockImplementation(async () => { registered = false; });
+  try {
+    await Promise.all([reconcileCapture('Terra'), reconcileCapture('Terra')]);
+    expect(capturePhase()).toBe('background');
+    expect(Location.startLocationUpdatesAsync).toHaveBeenCalledTimes(1);
+    expect(Location.watchPositionAsync).not.toHaveBeenCalled();
+    registered = false;
+    await reconcileCapture('Terra');
+    expect(Location.startLocationUpdatesAsync).toHaveBeenCalledTimes(2);
+    jest.mocked(Location.getBackgroundPermissionsAsync).mockResolvedValue(denied as Location.LocationPermissionResponse);
+    expect(await reconcileCapture('Terra')).toBe('backgroundDenied');
+    expect(registered).toBe(false);
+    expect(capturePhase()).toBe('permission');
+  } finally { await stopCapture(); AppState.currentState = state; }
 });
 
 test('requests background permission only when accepted and requires Always on iOS', async () => {

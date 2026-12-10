@@ -21,6 +21,40 @@ export function saveLandmarkObservation(db: SQLiteDatabase, tripId: number, sess
     finite(fix.speed), finite(fix.altitude), finite(fix.altitudeAccuracy));
 }
 
+export function saveGeographicPresence(db: SQLiteDatabase, fix: Fix) {
+  return db.runAsync(`INSERT OR IGNORE INTO geography_pending(trip_id,timestamp,latitude,longitude,accuracy)
+    VALUES(0,?,?,?,?)`, fix.timestamp, fix.latitude, fix.longitude, fix.accuracy);
+}
+
+// La primera posició confirmada pot obrir una petjada sense crear una ruta ni sumar metres.
+async function saveInitialFootprint(db: SQLiteDatabase, fix: Fix) {
+  const stats = await db.getFirstAsync<{ cells: number }>('SELECT cells FROM statistics WHERE id=1');
+  if (!stats || stats.cells > 0) return;
+  const discovery = exploreFix(null, fix);
+  if (!discovery?.stroke || !discovery.cells.length) return;
+  const stroke = { ...discovery.stroke, tripId: 0, timestamp: fix.timestamp };
+  const pending = new Map<string, PendingVisit>(discovery.cells.map((id) =>
+    [id, { first: fix.timestamp, last: fix.timestamp, entries: 1, discover: true }]));
+  const daily = new DailyTotals();
+  daily.recordFix(fix.timestamp, null, 0, 0);
+  const { newCells } = await saveCellVisits(db, pending, daily);
+  await db.runAsync('INSERT INTO territory_strokes VALUES (0,?,?,?,?,NULL,NULL,?)',
+    fix.timestamp, fix.latitude, fix.longitude, stroke.radius, spatialKey(fix));
+  await daily.save(db);
+  await saveEarnedAchievements(db, fix.timestamp);
+  return { stroke, cells: newCells.length };
+}
+
+export async function saveIdlePresence(db: SQLiteDatabase, fix: Fix) {
+  await saveGeographicPresence(db, fix);
+  const visits = new PlaceVisits();
+  const changed = await visits.record(db, fix, fix.timestamp, 0);
+  await visits.save(db);
+  const footprint = await saveInitialFootprint(db, fix);
+  if (changed && !footprint) await saveEarnedAchievements(db, fix.timestamp);
+  return footprint;
+}
+
 export const tripColumns = `id, title, started_at AS startedAt, ended_at AS endedAt, automatic,
   mode, profile, paused_at AS pausedAt, recording_since AS recordingSince, task_error_at AS taskErrorAt,
   meters, new_cells AS newCells, new_area AS newArea, area_cells AS areaCells, duration_ms AS durationMs, notes`;
@@ -37,6 +71,9 @@ interface CurrentTrip extends Trip {
   segment: number;
   landmarkSampledAt: number | null;
 }
+
+type RouteCursor = Pick<CurrentTrip, 'lastLatitude' | 'lastLongitude' | 'lastAccuracy' | 'lastTime' |
+  'anchorLatitude' | 'anchorLongitude' | 'anchorAccuracy' | 'footprint' | 'segment' | 'landmarkSampledAt'>;
 
 export async function activeTrip(scope: ExplorationScope = 'real') {
   return withFreshDatabase((db) => db.getFirstAsync<Trip>(`SELECT ${tripColumns} FROM trips WHERE ended_at IS NULL`), scope);
@@ -119,18 +156,24 @@ export async function closeTrip(db: SQLiteDatabase, id: number, time: number) {
 }
 
 export function pauseTrip(id: number) {
-  return write((db) => db.runAsync(
-    `UPDATE trips SET paused_at = ?, task_error_at = NULL WHERE id = ? AND ended_at IS NULL AND paused_at IS NULL`, Date.now(), id,
-  ));
+  return write((db) => pauseEntry(db, id));
 }
 
 export function resumeTrip(id: number, profile: TrackingProfile) {
-  return write((db) => db.runAsync(`
+  return write((db) => resumeEntry(db, id, profile));
+}
+
+export function pauseEntry(db: SQLiteDatabase, id: number) {
+  return db.runAsync(`UPDATE trips SET paused_at = ?, task_error_at = NULL WHERE id = ? AND ended_at IS NULL AND paused_at IS NULL`, Date.now(), id);
+}
+
+export function resumeEntry(db: SQLiteDatabase, id: number, profile: TrackingProfile) {
+  return db.runAsync(`
     UPDATE trips SET paused_at = NULL, recording_since = MAX(?, COALESCE(last_time + 1, 0)),
       task_error_at = NULL, mode = ?, profile = ?, segment = segment + 1,
       anchor_lat = NULL, anchor_lng = NULL, anchor_accuracy = NULL, footprint = '[]'
     WHERE id = ? AND ended_at IS NULL AND paused_at IS NOT NULL`,
-  Date.now(), profile === 'foreground' ? 'foreground' : 'background', profile, id));
+  Date.now(), profile === 'foreground' ? 'foreground' : 'background', profile, id);
 }
 
 export function beginForegroundSegment(id: number) {
@@ -151,9 +194,10 @@ export async function eraseProgress(scope: ExplorationScope, includePreferences 
     const open = await db.getFirstAsync<{ id: number }>('SELECT id FROM trips WHERE ended_at IS NULL');
     if (open && !includePreferences) return false;
     await db.execAsync(`PRAGMA secure_delete = ON;
-      DELETE FROM gps_inbox; DELETE FROM gps_notices;
+      DELETE FROM gps_inbox; DELETE FROM gps_notices; DELETE FROM gps_diagnostics;
+      INSERT INTO gps_diagnostics(id) VALUES(1);
       UPDATE gps_runtime SET enabled_at=0, paused=0, last_received=NULL, last_valid=NULL, last_processed=NULL,
-        accuracy=NULL, motion='{}', idle_since=NULL, error=NULL, notice_at=0 WHERE id=1;
+        accuracy=NULL, motion='{}', detached_path='{}', idle_since=NULL, error=NULL, notice_at=0 WHERE id=1;
       DELETE FROM route_points; DELETE FROM territory_strokes; DELETE FROM cells; DELETE FROM trips;
       DELETE FROM achievements; DELETE FROM expedition_archive;
       DELETE FROM daily_exploration; DELETE FROM place_visits; DELETE FROM visited_places;
@@ -176,7 +220,7 @@ export function recordFixes(
 }
 
 export async function applyFixes(
-  db: SQLiteDatabase, fixes: Fix[], mode: TrackingMode, tripId?: number, observePlaces = true, queued = false,
+  db: SQLiteDatabase, fixes: Fix[], mode: TrackingMode, tripId?: number, observePlaces = true, queued = false, journalPaused = false,
 ) {
   // Les cel·les, la ruta i els totals queden desats junts. Una fallada desfà el lot sencer.
     const trip = await db.getFirstAsync<CurrentTrip>(`
@@ -187,21 +231,30 @@ export async function applyFixes(
       FROM trips WHERE ${queued && tripId !== undefined ? 'id = ?' : 'ended_at IS NULL'}
     `, ...(queued && tripId !== undefined ? [tripId] : []));
     if (!trip || (!queued && trip.pausedAt !== null) || trip.mode !== mode || (tripId !== undefined && tripId !== trip.id)) return null;
+    if (journalPaused && trip.pausedAt === null) return null;
+
+    // Una expedició pausada pot deixar la captura automàtica activa. El seu traçat segueix en un cursor separat.
+    const cursor: RouteCursor = journalPaused
+      ? { lastLatitude: null, lastLongitude: 0, lastAccuracy: null, lastTime: null,
+        anchorLatitude: null, anchorLongitude: 0, anchorAccuracy: null, footprint: '[]', segment: 0, landmarkSampledAt: null,
+        ...JSON.parse((await db.getFirstAsync<{ detached_path: string }>('SELECT detached_path FROM gps_runtime WHERE id=1'))!.detached_path) }
+      : trip;
+    const recordingSince = journalPaused ? trip.pausedAt! : trip.recordingSince;
 
     // «previous» és l'última mostra acceptada. L'ancoratge és l'últim punt que va obrir una petjada al mapa.
-    let previous: Fix | null = trip.lastLatitude === null || trip.anchorLatitude === null || trip.lastTime === null || trip.lastTime < trip.recordingSince ? null : {
-      latitude: trip.lastLatitude,
-      longitude: trip.lastLongitude,
-      accuracy: trip.lastAccuracy,
-      timestamp: trip.lastTime,
+    let previous: Fix | null = cursor.lastLatitude === null || cursor.anchorLatitude === null || cursor.lastTime === null || cursor.lastTime < recordingSince ? null : {
+      latitude: cursor.lastLatitude,
+      longitude: cursor.lastLongitude,
+      accuracy: cursor.lastAccuracy,
+      timestamp: cursor.lastTime,
     };
-    let anchor: Fix | null = trip.anchorLatitude === null ? null : {
-      latitude: trip.anchorLatitude,
-      longitude: trip.anchorLongitude,
-      accuracy: trip.anchorAccuracy,
-      timestamp: trip.lastTime ?? trip.recordingSince,
+    let anchor: Fix | null = cursor.anchorLatitude === null ? null : {
+      latitude: cursor.anchorLatitude,
+      longitude: cursor.anchorLongitude,
+      accuracy: cursor.anchorAccuracy,
+      timestamp: cursor.lastTime ?? recordingSince,
     };
-    let footprint = new Set<string>(JSON.parse(trip.footprint));
+    let footprint = new Set<string>(JSON.parse(cursor.footprint));
     const previousFootprint = footprint;
     let accepted: Fix | null = null;
     const strokes: SavedStroke[] = [];
@@ -213,8 +266,8 @@ export async function applyFixes(
     let durationMs = 0;
     let newDay = false;
     let newPlace = false;
-    let segment = trip.segment;
-    let landmarkSampledAt = trip.landmarkSampledAt;
+    let segment = cursor.segment;
+    let landmarkSampledAt = cursor.landmarkSampledAt;
     let queuedPlaces = false;
 
     function note(id: string, timestamp: number, entering: boolean, discover = false) {
@@ -227,14 +280,14 @@ export async function applyFixes(
 
     const sorted = [...fixes].sort((a, b) => a.timestamp - b.timestamp);
     for (const fix of sorted) {
-      if (fix.timestamp > Math.min(trip.pausedAt ?? Infinity, trip.endedAt ?? Infinity)) continue;
+      if (fix.timestamp > Math.min(journalPaused ? Infinity : trip.pausedAt ?? Infinity, trip.endedAt ?? Infinity)) continue;
       // En obrir un tram nou es perd l'ancoratge, però la darrera marca de temps continua sent vàlida.
-      if (fix.timestamp < trip.recordingSince || fix.timestamp <= (trip.lastTime ?? -1)) continue;
+      if (fix.timestamp < recordingSince || fix.timestamp <= (cursor.lastTime ?? -1)) continue;
       const discovery = exploreFix(anchor, fix, previous, maxGap);
       if (!discovery) continue;
       // Les visites necessiten mostres encara que l'usuari estigui quiet i no afegeixi cap punt de ruta.
       if (observePlaces && fix.timestamp - (landmarkSampledAt ?? -Infinity) >= placeSampling.intervalMs) {
-        await saveLandmarkObservation(db, trip.id, trip.recordingSince, fix);
+        await saveLandmarkObservation(db, journalPaused ? 0 : trip.id, recordingSince, fix);
         landmarkSampledAt = fix.timestamp;
         queuedPlaces = true;
       }
@@ -246,13 +299,20 @@ export async function applyFixes(
       newDay ||= !previous || dayKey(fix.timestamp) !== dayKey(previous.timestamp);
       if (discovery.footprint && discovery.stroke) {
         if (gap) segment++;
-        const foundPlace = await visits.record(db, fix, fix.timestamp, trip.id);
+        const foundPlace = await visits.record(db, fix, fix.timestamp, journalPaused ? 0 : trip.id);
         newPlace ||= foundPlace;
         const stroke = { ...discovery.stroke, tripId: trip.id, timestamp: fix.timestamp };
-        await db.runAsync(`INSERT INTO route_points
-          (trip_id, timestamp, latitude, longitude, accuracy, segment, discovery_radius, origin_lat, origin_lng, fog_key)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, trip.id, fix.timestamp, fix.latitude, fix.longitude,
-        fix.accuracy, segment, stroke.radius, stroke.from?.latitude ?? null, stroke.from?.longitude ?? null, spatialKey(stroke.to));
+        const physical = [stroke.radius, stroke.from?.latitude ?? null, stroke.from?.longitude ?? null, spatialKey(stroke.to)];
+        if (journalPaused) {
+          // Conservem la petjada permanent i el seu ordre per als desbloquejos, sense afegir-la a la ruta del diari.
+          await db.runAsync('INSERT INTO territory_strokes VALUES (?,?,?,?,?,?,?,?)',
+            trip.id, fix.timestamp, fix.latitude, fix.longitude, ...physical);
+          await saveGeographicPresence(db, fix);
+        } else {
+          await db.runAsync(`INSERT INTO route_points
+            (trip_id, timestamp, latitude, longitude, accuracy, segment, discovery_radius, origin_lat, origin_lng, fog_key)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, trip.id, fix.timestamp, fix.latitude, fix.longitude, fix.accuracy, segment, ...physical);
+        }
         strokes.push(stroke);
         for (const id of discovery.cells) note(id, fix.timestamp, !footprint.has(id), true);
         footprint = new Set(discovery.footprint);
@@ -260,7 +320,7 @@ export async function applyFixes(
       } else {
         for (const id of footprint) note(id, fix.timestamp, false);
         if (elapsed && previous && dayKey(fix.timestamp) !== dayKey(previous.timestamp)) {
-          newPlace = (await visits.record(db, fix, fix.timestamp, trip.id)) || newPlace;
+          newPlace = (await visits.record(db, fix, fix.timestamp, journalPaused ? 0 : trip.id)) || newPlace;
         }
       }
       meters += discovery.meters;
@@ -272,7 +332,15 @@ export async function applyFixes(
     // La clau H3 és única. Només una inserció nova suma superfície descoberta i experiència.
     await keepLegacyCoverage(db, pending, previousFootprint);
     const { newCells, newArea } = await saveCellVisits(db, pending, daily);
-    await db.runAsync(`
+    if (journalPaused) {
+      const path: RouteCursor = {
+        lastLatitude: accepted.latitude, lastLongitude: accepted.longitude, lastAccuracy: accepted.accuracy, lastTime: accepted.timestamp,
+        anchorLatitude: anchor?.latitude ?? null, anchorLongitude: anchor?.longitude ?? 0, anchorAccuracy: anchor?.accuracy ?? null,
+        footprint: JSON.stringify([...footprint]), segment, landmarkSampledAt,
+      };
+      await db.runAsync('UPDATE gps_runtime SET detached_path=? WHERE id=1', JSON.stringify(path));
+      if (meters > 0) await db.runAsync('UPDATE statistics SET meters=meters+? WHERE id=1', meters);
+    } else await db.runAsync(`
       UPDATE trips SET meters = meters + ?, new_cells = new_cells + ?, new_area = new_area + ?,
         area_cells = area_cells + ?, duration_ms = duration_ms + ?,
         last_lat = ?, last_lng = ?, last_accuracy = ?, last_time = ?,

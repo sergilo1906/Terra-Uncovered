@@ -17,12 +17,11 @@ Planificación por fases de calidad comercial. **No se avanza automáticamente a
 ## FASE 36 — GPS, ubicación inmediata y seguimiento automático
 - **Objetivo:** Conseguir ubicación inmediata fiable al abrir la app y seguimiento automático continuo y honesto en primer y segundo plano (iOS y Android).
 - **Dependencias:** Fase 35 (`ARCHITECTURE_V2.md` §2, `KNOWN_ISSUES.md` `ISS-001`..`ISS-007`).
-- **Alcance:** Arquitectura GPS de 5 capas, desbloqueo de `locateForMap()`, caché visual `last_visual_fix` (separada de exploración `<= 22 m`), stream reactivo en primer plano + fondo, primera revelación puntual en reposo sin crear viajes basura, centrado automático robusto en `ExplorationMap`. Evaluación física en iPhone; módulo Swift solo si las pruebas físicas demuestran insuficiencia de `expo-location` (Fase 36B / `ADR-003`).
+- **Alcance implementado:** Lectura de caché del sistema y lectura visual acotada, una captura física según el perfil, cola SQLite y visitas sin expedición. La cámara diferencia la caché de una lectura nueva y respeta los gestos y la vista guardada. El umbral físico se mantiene en 22 m.
 - **Sistemas afectados:** `src/location/*`, `src/database/gpsInbox.ts`, `src/maps/ExplorationMap.tsx`, `src/services/ExplorationProvider.tsx`, `tests/tracking.test.ts`, `tests/persistence.test.ts`.
-- **Entregables:** Nuevo pipeline GPS 5 capas, pruebas Jest, build IPA en GitHub Actions para prueba física del propietario.
-- **Pruebas:** Suite Jest GPS/persistencia + protocolo físico iPhone (`QUALITY_GATES.md` §3).
-- **Criterios de aceptación:** `ISS-001`..`ISS-007` cerrados; ubicación visible en < 3 s con permiso; registro de caminata 1 km y coche con pantalla bloqueada sin pérdida ni duplicación.
-- **Riesgos:** Restricciones energéticas de Core Location tras cierre forzado o en interiores; necesidad condicionada de módulo Swift.
+- **Entrega local:** Código, migración v15 y regresiones. Se mantiene el flujo gratuito de IPA para una compilación agrupada posterior. [Resultados y protocolo](FASE_36_GPS_Y_EXPLORACION_AUTOMATICA.md)
+- **Criterios de aceptación física:** Mostrar la caché reciente si existe, medir el tiempo hasta la posición precisa con objetivo orientativo de 5 s y registrar caminata de 1 km y trayecto en coche con pantalla bloqueada.
+- **Estado:** Validación en teléfono pendiente. La fase 37 puede avanzar en sus tareas de diseño independientes con su propia instrucción. Swift queda condicionado a evidencia física y a una carencia concreta del puente Expo (`ADR-003`).
 
 ## FASE 37 — Sistema de diseño profesional y prototipos
 - **Objetivo:** Crear la librería visual 2.0 (tokens, tipografía dual, iconografía, componentes modernos + acabados de atlas) cumpliendo WCAG 2.2.

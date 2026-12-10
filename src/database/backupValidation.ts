@@ -6,7 +6,7 @@ import { currentSchemaVersion } from './schema';
 
 // El valor es desa a la capçalera SQLite. user_version continua identificant l'esquema.
 export const backupApplicationId = 0x54525241;
-const supportedBackupVersions = [6, 7, 8, 9, 10, 11, 12, 13, currentSchemaVersion];
+const supportedBackupVersions = [6, 7, 8, 9, 10, 11, 12, 13, 14, currentSchemaVersion];
 
 export async function backupVersion(db: SQLiteDatabase) {
   const id = await db.getFirstAsync<{ application_id: number }>('PRAGMA application_id');
@@ -74,9 +74,12 @@ export async function validateBackup(db: SQLiteDatabase, reference: SQLiteDataba
   const totals = await db.getFirstAsync('SELECT 1 FROM statistics WHERE id = 1');
   if (invalid || !totals) throw new Error('Invalid backup data.');
   if (actual.some(({ name }) => name === 'geography_pending')) {
+    const standalone = actual.some(({ name }) => name === 'gps_diagnostics');
     const invalidGeography = await db.getFirstAsync(`SELECT 1 FROM geography_pending g
       LEFT JOIN route_points r ON r.trip_id = g.trip_id AND r.timestamp = g.timestamp
-      WHERE r.trip_id IS NULL OR (g.country IS NOT NULL AND (g.country GLOB '*[^A-Z0-9-]*' OR length(g.country) > 12))
+      WHERE ${standalone ? `(g.trip_id<>0 AND (r.trip_id IS NULL OR g.latitude IS NOT NULL OR g.longitude IS NOT NULL OR g.accuracy IS NOT NULL))
+        OR (g.trip_id=0 AND (g.latitude IS NULL OR g.longitude IS NULL OR g.accuracy IS NULL OR g.timestamp NOT BETWEEN 0 AND 8640000000000000))`
+    : 'r.trip_id IS NULL'} OR (g.country IS NOT NULL AND (g.country GLOB '*[^A-Z0-9-]*' OR length(g.country) > 12))
       UNION ALL SELECT 1 FROM geography_visits WHERE territory_id GLOB '*[^a-zA-Z0-9_:~.-]*'
         OR last_seen_at > 8640000000000000 LIMIT 1`);
     if (invalidGeography) throw new Error('Invalid geographic observations.');

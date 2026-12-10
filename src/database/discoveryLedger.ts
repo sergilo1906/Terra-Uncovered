@@ -197,12 +197,12 @@ export async function expeditionDiscoveries(scope: ExplorationScope, trip: Trip 
       // Si dos viatges comparteixen l'hora d'un tram, no podem confirmar els metres de cadascun.
       db.getFirstAsync<{ meters: number | null; recorded: number }>(`SELECT
       (SELECT SUM(l.mm)/1000.0 FROM unlock_lines l WHERE l.timestamp>=? AND l.timestamp<?
-        AND EXISTS(SELECT 1 FROM territory_strokes s WHERE s.trip_id=? AND s.timestamp=l.timestamp)
+        AND EXISTS(SELECT 1 FROM route_points r WHERE r.trip_id=? AND r.timestamp=l.timestamp)
         AND NOT EXISTS(SELECT 1 FROM territory_strokes s WHERE s.trip_id<>? AND s.timestamp=l.timestamp)) AS meters,
-      EXISTS(SELECT 1 FROM territory_strokes s WHERE s.trip_id=? AND s.origin_lat IS NOT NULL)
-      AND NOT EXISTS(SELECT 1 FROM territory_strokes s CROSS JOIN unlock_distance d
+      EXISTS(SELECT 1 FROM route_points s WHERE s.trip_id=? AND s.origin_lat IS NOT NULL)
+      AND NOT EXISTS(SELECT 1 FROM route_points s CROSS JOIN unlock_distance d
         WHERE s.trip_id=? AND (s.trip_id,s.timestamp)>(d.trip,d.timestamp))
-      AND NOT EXISTS(SELECT 1 FROM territory_strokes s JOIN territory_strokes other USING(timestamp)
+      AND NOT EXISTS(SELECT 1 FROM route_points s JOIN territory_strokes other USING(timestamp)
         WHERE s.trip_id=? AND s.origin_lat IS NOT NULL AND other.trip_id<>s.trip_id) AS recorded`,
       trip.startedAt, trip.endedAt + 1, trip.id, trip.id, trip.id, trip.id, trip.id),
       // Si l'hora cau en més d'una expedició, el premi continua al passaport.

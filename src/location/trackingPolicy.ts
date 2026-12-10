@@ -1,6 +1,6 @@
 // Calcula la cadència del GPS a partir de les mostres natives, sense activar cap sensor extra.
 import type { Fix, GpsPower, TrackingProfile } from '../types/exploration';
-import { FAST_GROUND_SPEED } from '../exploration/config';
+import { FAST_GROUND_SPEED, MAX_GPS_ACCURACY_METERS } from '../exploration/config';
 import { distanceMeters } from '../utils/geo';
 
 export const trackingCadence = {
@@ -14,7 +14,7 @@ type Motion = 'normal' | 'resting' | 'fast';
 export type Activity = 'unknown' | 'stationary' | 'walking' | 'cycling' | 'vehicle' | 'rail' | 'airborne';
 type Sample = Fix;
 export type MotionState = { mode: Motion; last?: Sample; quietSince?: number; quietAnchor?: Sample; fastSince?: number; slowSince?: number;
-  activity?: Activity; candidate?: Activity; candidateSince?: number; observations?: number; groundSamples?: number };
+  activity?: Activity; candidate?: Activity; candidateSince?: number; candidateOrigin?: Sample; observations?: number; groundSamples?: number };
 
 export const expeditionIdleMs = 25 * 60_000;
 export const expeditionGapMs = 75 * 60_000;
@@ -47,7 +47,7 @@ export function travelEvidence(state: MotionState, fix: Sample) {
 
 export function observeMotion(state: MotionState, fix: Sample): MotionState {
   const previous = state.last;
-  if (fix.accuracy === null || !Number.isFinite(fix.accuracy) || fix.accuracy < 0 || fix.accuracy > 16 ||
+  if (fix.accuracy === null || !Number.isFinite(fix.accuracy) || fix.accuracy < 0 || fix.accuracy > MAX_GPS_ACCURACY_METERS ||
     (previous && fix.timestamp <= previous.timestamp)) return state;
   if (!previous || fix.timestamp - previous.timestamp > restObservationGapMs) return { mode: 'normal', last: fix };
   const elapsed = (fix.timestamp - previous.timestamp) / 1_000;
@@ -77,12 +77,21 @@ export function observeMotion(state: MotionState, fix: Sample): MotionState {
     : speed >= 46 && (fix.altitudeAccuracy ?? Infinity) <= 40 && (fix.altitude ?? Infinity) <= 1_400 ? 'rail' : 'vehicle';
   const same = candidate === state.candidate;
   const candidateSince = same ? state.candidateSince ?? fix.timestamp : fix.timestamp;
+  const candidateOrigin = same ? state.candidateOrigin ?? previous : previous;
   const observations = same ? (state.observations ?? 0) + 1 : 1;
   const activity = candidate === 'stationary' && mode === 'resting' ? candidate
     : candidate !== 'stationary' && observations >= 3 && fix.timestamp - candidateSince >= 4_000 ? candidate : state.activity;
   // Després de confirmar moviment deixem l'ancoratge antic perquè la parada següent pugui començar al lloc nou.
   return { mode, last: fix, quietSince, quietAnchor: still || observations < 3 ? quietAnchor : undefined,
-    fastSince, slowSince, activity, candidate, candidateSince, observations };
+    fastSince, slowSince, activity, candidate, candidateSince, candidateOrigin, observations };
+}
+
+export function confirmsDeparture(motion: MotionState, fix: Fix) {
+  const origin = motion.candidateOrigin;
+  // La velocitat del sensor, tota sola, no demostra que l'usuari hagi sortit ni justifica un viatge buit.
+  return !!motion.candidate && motion.candidate !== 'stationary' && !!origin && motion.last?.timestamp === fix.timestamp &&
+    (motion.observations ?? 0) >= 2 && motion.candidateSince !== undefined && fix.timestamp - motion.candidateSince >= 4_000 &&
+    distanceMeters(origin, fix) >= Math.max(6, Math.hypot(origin.accuracy ?? 0, fix.accuracy ?? 0));
 }
 
 export function nativeCadence(profile: TrackingProfile, power: GpsPower, motion: Motion) {

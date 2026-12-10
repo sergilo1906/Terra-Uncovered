@@ -19,7 +19,8 @@ import { offlineWords } from '../i18n/offline';
 import { mapViewWords } from '../i18n/mapView';
 import type { StringKey } from '../i18n/strings';
 import { fieldTrips } from '../i18n/passport';
-import { locateForMap } from '../location/tracking';
+import { gpsWords } from '../i18n/gps';
+import { locateForMap, mapPositionLifetimeMs, recentMapPositionMs, useMapPosition } from '../location/mapPosition';
 import { useAtlasSession, useExploration } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import { continentName } from '../services/discoverAtlas';
@@ -96,6 +97,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
   const reduced = useReducedMotion();
   const copy = mapViewWords[lang];
   const words = experience[lang];
+  const gpsCopy = gpsWords[lang];
   const simCenter = __DEV__ && scope === 'simulation'
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- La ruta fictícia només es carrega en desenvolupament.
     ? (require('../development/simulationRoute') as typeof import('../development/simulationRoute')).simulationCenter(scenario)
@@ -122,7 +124,6 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
   const [headerHeight, setHeaderHeight] = useState<number>(dimensions.header);
   const tap = useRef(0);
   const [locationError, setLocationError] = useState<StringKey | null>(null);
-  const [location, setLocation] = useState<Fix | null>(null);
   const locatingRef = useRef(false);
   const [locating, setLocating] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -151,32 +152,36 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
     setFilters(nextFilters);
     if (scope === 'real' && !historical) void savePreference(displayPreference, JSON.stringify({ view: nextView, filters: nextFilters })).catch(() => undefined);
   }
-  const nativeFix = fix && validMapPosition(fix) ? fix : null;
-  const currentPosition = historical ? null : nativeFix && (!location || nativeFix.timestamp >= location.timestamp) ? nativeFix : location;
-  const positionTick = currentPosition?.timestamp;
-  const [clock, setClock] = useState(Date.now);
-  const stalePosition = positionTick !== undefined && clock - positionTick >= positionMaxAge;
+  const visual = useMapPosition(scope === 'real' && appActive && focused && !historical);
+  const position = historical ? null : simulated && fix && validMapPosition(fix) ? fix : visual.position?.fix ?? null;
+  const positionTick = position?.timestamp;
+  const [clock, updateClock] = useState(Date.now);
+  const age = positionTick === undefined ? Infinity : clock - positionTick;
+  const currentPosition = age < mapPositionLifetimeMs || simulated ? position : null;
+  const stalePosition = !!currentPosition && (age >= positionMaxAge || visual.position?.source === 'cached');
   const priorFix = useRef<Fix>(undefined);
   const [course, setCourse] = useState<{ timestamp: number; bearing?: number }>();
   useEffect(() => {
-    if (!currentPosition || currentPosition.timestamp === priorFix.current?.timestamp) return;
+    if (!currentPosition || stalePosition || visual.access === 'approximate') { priorFix.current = undefined; return; }
+    if (currentPosition.timestamp === priorFix.current?.timestamp) return;
     setCourse({ timestamp: currentPosition.timestamp, bearing: courseFromFixes(priorFix.current, currentPosition) });
     priorFix.current = currentPosition;
-  }, [currentPosition]);
+  }, [currentPosition, stalePosition, visual.access]);
   useEffect(() => {
-    if (!appActive || positionTick === undefined) return;
-    const timer = setTimeout(() => setClock(Date.now()), Math.max(0, positionTick + positionMaxAge - Date.now()));
-    return () => clearTimeout(timer);
-  }, [positionTick, appActive]);
+    if (!appActive || !focused || positionTick === undefined || simulated) return;
+    const now = Date.now();
+    const future = [positionMaxAge, mapPositionLifetimeMs].map((limit) => positionTick + limit - now).filter((delay) => delay > 0);
+    const timers = [0, ...future].map((delay) => setTimeout(() => updateClock(Date.now()), delay));
+    return () => { timers.forEach(clearTimeout); };
+  }, [positionTick, appActive, focused, simulated]);
   const bearing = !stalePosition && course?.timestamp === positionTick ? course?.bearing : undefined;
   const linkedPlace = useMemo<Feature<Point> | undefined>(() => place && highlightPlace ? {
     type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [place.longitude, place.latitude] },
   } : undefined, [place, highlightPlace]);
 
   const [viewState, setViewState] = useState<AtlasViewport>(() => restored ?? ({
-    center: (nativeFix && !stalePosition
-      ? [nativeFix.longitude, Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, nativeFix.latitude))] : simCenter ?? [0, 16]) as [number, number],
-    zoom: simCenter ? 15.75 : nativeFix && !stalePosition ? 15 : minZoom,
+    center: (simCenter ?? [0, 16]) as [number, number],
+    zoom: simCenter ? 15.75 : minZoom,
     bearing: 0,
   }));
   const [visible, setVisible] = useState<{ bounds: Bounds; zoom: number }>({ bounds: worldBounds, zoom: minZoom });
@@ -302,10 +307,13 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
     return () => clearTimeout(deadline);
   }, [loading, mapKey, setFailed]);
 
-  const flyToFix = useCallback((position: Coordinate, zoom?: number) => {
+  const initialPosition = useRef<'cached' | 'live'>(undefined);
+  const flyToFix = useCallback((position: Coordinate, zoom?: number, automatic = false) => {
     if (!camera.current) return;
-    cameraTouched.current = true;
-    saveOnSettle.current = true;
+    if (!automatic) {
+      cameraTouched.current = true;
+      saveOnSettle.current = true;
+    }
     const next = {
       center: [position.longitude, Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, position.latitude))] as [number, number],
       zoom: zoom ?? Math.max(viewport.current.zoom, 15.75),
@@ -349,10 +357,18 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
     return () => { active = false; cancelAnimationFrame(frame); };
   }, [place, focused, readyKey, mapKey, outline, outlineFailed, fitTerritory, flyToFix, scope]);
   useEffect(() => {
-    if (cameraTouched.current || historical || restored || place || !trackingView || !nativeFix || readyKey !== mapKey) return;
-    if (Date.now() - nativeFix.timestamp > 30_000 || viewport.current.zoom > 1.5) return;
-    flyToFix(nativeFix);
-  }, [nativeFix, flyToFix, historical, mapKey, place, readyKey, restored, trackingView]);
+    if (cameraTouched.current || historical || restored || place || !trackingView ||
+      readyKey !== mapKey || initialPosition.current === 'live' || !visual.position) return;
+    const { fix, source } = visual.position;
+    if (source === initialPosition.current || Date.now() - fix.timestamp > recentMapPositionMs) return;
+    // Podem afinar la primera posició de memòria una sola vegada. Un gest sempre pren prioritat.
+    const precision = fix.accuracy ?? Infinity;
+    if (precision > 50 && visual.searching && source === 'live' && visual.access !== 'approximate') return;
+    initialPosition.current = source;
+    if (initialPosition.current === 'live' && viewport.current.zoom >= 13 &&
+      distanceMeters({ longitude: viewport.current.center[0], latitude: viewport.current.center[1] }, fix) < 12) return;
+    flyToFix(fix, precision > 1_000 ? 10 : precision > 100 ? 12 : 15.75, true);
+  }, [visual, flyToFix, historical, mapKey, place, readyKey, restored, trackingView]);
 
   useEffect(() => {
     if (!trackingView || readyKey !== mapKey || cameraMode === 'free' || !currentPosition || stalePosition ||
@@ -379,26 +395,21 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
       else camera.current?.flyTo({ center: simCenter, zoom: 15.75, duration: 710 });
       return;
     }
-    if (currentPosition && Date.now() - currentPosition.timestamp < 30_000) {
-      flyToFix(currentPosition);
-      return;
-    }
+    cameraTouched.current = true;
+    const request = ++tap.current;
     locatingRef.current = true;
     setLocating(true);
     try {
       const result = await locateForMap();
-      if ('issue' in result) {
-        if (currentPosition) flyToFix(currentPosition);
-        setLocationError(result.issue);
-        return;
-      }
+      if (request !== tap.current || !navigation.isFocused()) return;
+      if ('issue' in result) return;
       if (validMapPosition(result.fix)) {
-        setLocation(result.fix);
-        flyToFix(result.fix);
+        const precision = result.fix.accuracy ?? Infinity;
+        const zoom = precision > 1_000 ? 10 : precision > 100 ? 12 : Math.max(viewport.current.zoom, 15);
+        flyToFix(result.fix, zoom);
       } else setLocationError('noPosition');
     } catch {
-      if (currentPosition) flyToFix(currentPosition);
-      setLocationError('noPosition');
+      if (request === tap.current && navigation.isFocused()) setLocationError('noPosition');
     } finally {
       locatingRef.current = false;
       setLocating(false);
@@ -431,7 +442,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
 
   const updateViewport = (view: ViewStateChangeEvent, settled: boolean) => {
     if (view.userInteraction) {
-      if (cameraMode !== 'free' || selectedTerritory !== undefined || !cameraTouched.current) tap.current++;
+      if (cameraMode !== 'free' || selectedTerritory !== undefined || !cameraTouched.current || locatingRef.current) tap.current++;
       cameraTouched.current = true;
       setCameraMode('free');
       setSelectedTerritory(undefined);
@@ -486,6 +497,15 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
     geometry: { type: 'Point', coordinates: [currentPosition.longitude, currentPosition.latitude] },
   } : undefined, [currentPosition, stalePosition, bearing]);
   const accuracy = useMemo(() => currentPosition && !stalePosition ? accuracyCircle(currentPosition) : undefined, [currentPosition, stalePosition]);
+  const visualNotice = historical || simulated || !focused ? null
+    : visual.access === 'gpsDisabled' ? t.gpsDisabled
+      : visual.access === 'foregroundDenied' ? t.foregroundDenied
+        : visual.access === 'permissionRequired' ? gpsCopy.permissionRequired
+          : visual.access === 'approximate' ? t.gpsApproximate
+            : !currentPosition && visual.issue?.issue === 'noPosition' ? t.noPosition
+              : visual.access === 'requesting' ? gpsCopy.requesting
+                : !currentPosition && visual.searching ? gpsCopy.searching
+                  : stalePosition ? gpsCopy.lastKnown : null;
   function inspectTerritory(point: Coordinate, zoom: number, fromGps = false, accuracy = 0) {
     const request = ++tap.current;
     void atlasTerritoryAt(point, zoom, accuracy).then((id) => {
@@ -677,7 +697,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
         <View pointerEvents="box-none" style={[styles.top, styles.anchored, { top, left, right }]}>
           {!fullscreen && <View onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
             {header ?? <FieldHeader map back={recordBack} backLabel={t.backToRecord} title={mapTitle?.name ?? words.world} detail={
-              `${mapTitle?.selected ? words.selected : words.viewing} · ${stalePosition ? words.lastLocation :
+              `${mapTitle?.selected ? words.selected : words.viewing} · ${stalePosition ? gpsCopy.lastKnown :
                 currentPosition ? cameraMode === 'free' ? copy.gpsAvailable : copy[cameraMode] : words.unknownLocation}`
             } />}
           </View>}
@@ -726,18 +746,24 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
           }} />}
           {simCenter && !fullscreen && <View style={styles.notice}><Text style={styles.noticeText}>{t.simulationTag}</Text></View>}
           {!compactLandscape && statusNotice}
-          {!fullscreen && (locationError || fogFailed || territorial.failed) && (
+          {!fullscreen && (locationError || visualNotice || fogFailed || territorial.failed) && (
             <View style={styles.notice}>
-              <Text accessibilityRole="alert" style={styles.noticeText}>{locationError ? t[locationError] : t.databaseError}</Text>
-              {(locationError === 'foregroundDenied' || locationError === 'gpsDisabled') && (
-                <Pressable accessibilityRole="button" onPress={() => openLocationSettings(locationError === 'gpsDisabled')} style={styles.noticeAction}>
+              <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{locationError ? t[locationError] : visualNotice ?? t.databaseError}</Text>
+              {(visual.access === 'foregroundDenied' || visual.access === 'gpsDisabled' || visual.access === 'approximate') && (
+                <Pressable accessibilityRole="button" onPress={() => openLocationSettings(visual.access === 'gpsDisabled')} style={styles.noticeAction}>
                   <Text style={styles.noticeLink}>{t.systemSettings}</Text>
                 </Pressable>
               )}
+              {visual.access === 'permissionRequired' || locationError === 'noPosition' ||
+                visual.issue?.issue === 'noPosition' || (stalePosition && !visual.searching) ? (
+                <Pressable accessibilityRole="button" onPress={() => { void recenter(); }} style={styles.noticeAction}>
+                  <Text style={styles.noticeLink}>{visual.access === 'permissionRequired' ? gpsCopy.allowLocation : t.retry}</Text>
+                </Pressable>
+              ) : null}
               {locationError && <Pressable accessibilityRole="button" onPress={() => setLocationError(null)} style={styles.noticeAction}>
                 <Text style={styles.noticeLink}>{t.dismiss}</Text>
               </Pressable>}
-              {!locationError && <Pressable accessibilityRole="button" onPress={() => {
+              {!locationError && !visualNotice && <Pressable accessibilityRole="button" onPress={() => {
                 if (physical.failed) physical.refresh();
                 if (since !== undefined && earlier.failed) earlier.refresh();
                 if (territorial.failed) territorial.refresh();

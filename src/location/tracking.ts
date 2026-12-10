@@ -1,13 +1,17 @@
 // Demana permisos i configura el GPS segons el perfil triat i l'estat de l'aplicació.
 import * as Location from 'expo-location';
-import { Platform } from 'react-native';
-import type { Fix, GpsPower, TrackingProfile } from '../types/exploration';
-import { isFreshNativeFix, nativeMilliseconds } from './fixes';
+import type { GpsPower, TrackingProfile } from '../types/exploration';
 import { nativeCadence, type MotionState, trackingCadence } from './trackingPolicy';
 
 const baseOptions = { accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: false };
 export const EXPLORATION_TASK = 'terra-uncovered-location';
-let visibleSubscription = false;
+let foregroundRequest: Promise<Location.LocationPermissionResponse> | undefined;
+
+function requestForeground() {
+  // El mapa i l'activació de l'exploració poden coincidir amb el mateix diàleg del sistema.
+  foregroundRequest ??= Location.requestForegroundPermissionsAsync().finally(() => { foregroundRequest = undefined; });
+  return foregroundRequest;
+}
 
 function hasPrecisePermission(permission: Location.LocationPermissionResponse) {
   // Android en diu «fine» i iOS en diu «full». Tots dos poden donar accés a una ubicació aproximada.
@@ -30,9 +34,10 @@ export async function trackingPermission(profile: TrackingProfile, explain?: () 
       understood = await explain();
       if (!understood) return 'backgroundDenied';
     }
-    foreground = await Location.requestForegroundPermissionsAsync();
+    foreground = await requestForeground();
   }
-  if (!hasPrecisePermission(foreground)) return 'foregroundDenied';
+  if (!foreground.granted) return 'foregroundDenied';
+  if (!hasPrecisePermission(foreground)) return 'gpsApproximate';
   if (profile === 'foreground') return null;
   const background = await Location.getBackgroundPermissionsAsync();
   if (hasBackgroundPermission(background)) return null;
@@ -46,40 +51,32 @@ function nativeOptions(profile: TrackingProfile, power?: GpsPower, motion: Motio
 }
 
 export async function watchLocation(callback: Location.LocationCallback, onError: () => void, power?: GpsPower, motion?: MotionState['mode']) {
-  visibleSubscription = true;
-  try {
-    const subscription = await Location.watchPositionAsync(nativeOptions('foreground', power, motion), callback, onError);
-    return { remove() { visibleSubscription = false; subscription.remove(); } };
-  } catch (error) { visibleSubscription = false; throw error; }
+  return Location.watchPositionAsync(nativeOptions('foreground', power, motion), callback, onError);
 }
 
-export async function locateForMap(): Promise<{ fix: Fix } | { issue: 'gpsDisabled' | 'foregroundDenied' | 'noPosition' }> {
-  // El botó de centrar només llegeix una posició. Les expedicions segueixen un altre camí per desar-la.
-  const issue = await trackingPermission('foreground', async () => true);
-  if (issue === 'gpsDisabled' || issue === 'foregroundDenied') return { issue };
+export async function mapPermission(ask: boolean) {
+  if (!await Location.hasServicesEnabledAsync()) return 'gpsDisabled';
+  let permission = await Location.getForegroundPermissionsAsync();
+  if (ask && !permission.granted && permission.canAskAgain) permission = await requestForeground();
+  if (!permission.granted) return permission.status === 'undetermined' && permission.canAskAgain ? 'permissionRequired' : 'foregroundDenied';
+  return hasPrecisePermission(permission) ? 'precise' : 'approximate';
+}
 
-  const last = await Location.getLastKnownPositionAsync({ maxAge: 30_000, requiredAccuracy: 50 });
-  const known = last && nativeMilliseconds(last, Platform.OS);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const recording = visibleSubscription || await isBackgroundTrackingRegistered();
-    const reading = (known && isFreshNativeFix(known, Date.now(), 30_000) ? known : null) ?? (recording ? null : await Promise.race([
-      Location.getCurrentPositionAsync(baseOptions),
-      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 12_000); }),
-    ]));
-    const location = reading && nativeMilliseconds(reading, Platform.OS);
-    if (!location || !isFreshNativeFix(location, Date.now(), 30_000)) return { issue: 'noPosition' };
-    const { coords, timestamp } = location;
-    return { fix: { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, timestamp } };
-  } finally {
-    clearTimeout(timer);
-  }
+export function lastMapLocation(maxAge: number) {
+  return Location.getLastKnownPositionAsync({ maxAge });
+}
+
+export function watchMapLocation(precise: boolean, callback: Location.LocationCallback, onError: () => void) {
+  // Aquesta lectura breu només mou l'indicador. Mai passa per la cua d'exploració.
+  return Location.watchPositionAsync({ ...baseOptions, timeInterval: 1_000, distanceInterval: 0,
+    accuracy: precise ? baseOptions.accuracy : Location.Accuracy.Balanced }, callback, onError);
 }
 
 export async function locationDiagnostics() {
   const [provider, inUse, background, registered] = await Promise.all([Location.getProviderStatusAsync(),
     Location.getForegroundPermissionsAsync(), Location.getBackgroundPermissionsAsync(), isBackgroundTrackingRegistered()]);
-  return { enabled: provider.locationServicesEnabled, inUse: hasPrecisePermission(inUse), background: hasBackgroundPermission(background), registered };
+  return { enabled: provider.locationServicesEnabled, inUse: inUse.granted, precise: hasPrecisePermission(inUse),
+    background: hasBackgroundPermission(background), registered };
 }
 
 export async function startBackgroundTracking(profile: Exclude<TrackingProfile, 'foreground'>, body: string,

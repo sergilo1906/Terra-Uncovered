@@ -8,7 +8,7 @@ import {
 } from '../database/explorationRepository';
 import { deleteTripEntry, updateTripEntry } from '../database/atlasRepository';
 import { localDataFailure } from '../database/failures';
-import { finishWithAutomaticCapture, gpsSnapshot, setAutomaticCapture, setGpsPaused } from '../database/gpsInbox';
+import { finishWithAutomaticCapture, gpsSnapshot, setAutomaticCapture, setExpeditionPaused, setGpsPaused } from '../database/gpsInbox';
 import { resolveSimulatedLandmarkSamples } from '../database/landmarkVisits';
 import { getPreferences, savePreference, saveWelcome } from '../database/preferences';
 import { processUnlocks } from '../database/unlocks';
@@ -21,6 +21,7 @@ import { gpsWords } from '../i18n/gps';
 import { offlineWords } from '../i18n/offline';
 import { type LanguagePreference, type StringKey, translations } from '../i18n/strings';
 import { adaptVisibleCapture } from '../location/captureService';
+import { cancelMapPosition, locateForMap } from '../location/mapPosition';
 import { recoverRecordings, subscribeToRecordings } from '../location/recordings';
 import { trackingPermission } from '../location/tracking';
 import { useExpeditionTracking } from '../location/useExpeditionTracking';
@@ -258,12 +259,14 @@ function useExplorationState() {
       ], { cancelable: true, onDismiss: () => resolve(false) });
     }));
     if (!issue) {
+      void locateForMap(false);
       void recordBeta({ precisePermission: 1 });
       return next;
     }
     setError(issue);
     void recordBetaGpsIssue(issue);
     if (issue === 'backgroundDenied' && !await trackingPermission('foreground')) {
+      void locateForMap(false);
       void recordBeta({ precisePermission: 1 });
       await savePreference('trackingProfile', 'foreground');
       setProfile('foreground');
@@ -313,6 +316,7 @@ function useExplorationState() {
   async function beforeRestore() {
     if (await activeTrip()) throw Error('An expedition is still open.');
     await pauseCapture();
+    cancelMapPosition(true);
   }
 
   async function reloadedBackup() {
@@ -373,7 +377,7 @@ function useExplorationState() {
         if (scopeRef.current !== 'real') return;
         const next = value ? await activateTrackingMode(profile) : profile;
         if (!next) return;
-        if (!value) await pauseCapture();
+        if (!value) await pauseCapture(true);
         await setAutomaticCapture(value);
         setAutomatic(value);
         if (value) void recordBeta({ automatic: 1 });
@@ -417,6 +421,7 @@ function useExplorationState() {
       if (await restoreLocalRecovery(file, confirmRestore, beforeRestore)) await reloadedBackup();
     }, 'importBackupError', true),
     erasePersonalData: () => run(async () => {
+      cancelMapPosition(true);
       const stopped = requestStop();
       await eraseProgress('real', true);
       resetFogCache();
@@ -476,11 +481,24 @@ function useExplorationState() {
         clearCaptureBlock();
       }
     }, 'trackingError'),
-    pauseTrip: () => run(pauseCapture, 'trackingError'),
+    pauseTrip: () => run(() => pauseCapture(), 'trackingError'),
     resumeTrip: () => run(async () => {
       if ((!automatic && tripId === undefined) || scope !== 'real') return;
       const next = await activateTrackingMode(profile);
       if (next) await resumeCapture(next);
+    }, 'trackingError'),
+    pauseExpedition: (paused: boolean) => run(async () => {
+      if (!automatic || scope !== 'real' || !trip) return;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await recoverRecordings(true);
+        if (await setExpeditionPaused(trip.id, paused, trip.profile)) { await refresh(); return; }
+      }
+      throw new Error('The location queue is still processing.');
+    }, 'trackingError'),
+    retryTracking: () => run(async () => {
+      if (scope !== 'real' || !appActive) return;
+      await syncCapture(true);
+      await refresh();
     }, 'trackingError'),
     updateJournal: (id: number, name: string, notes: string) => run(async () => {
       await updateTripEntry(id, name, notes, scope);

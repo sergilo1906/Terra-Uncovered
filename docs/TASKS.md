@@ -10,6 +10,8 @@ Fuente operativa compartida para **Codex** (ejecución principal actual) y **Gem
 2. **Regla de avance:** Cada fase espera su prompt explícito. No iniciar código de Fase 36 durante Fase 35.
 3. **Verificación obligatoria al cerrar bloque:** `check-release.cjs`, `typecheck`, `lint`, `jest` + actualización de `KNOWN_ISSUES.md` / `DECISIONS.md` si aplica.
 
+Codex implementa la fase 36 en `fase36/gps-y-exploracion-automatica`. Durante esta fase edita captura GPS, persistencia de evidencias, presentación de ubicación, textos GPS, sus pruebas y documentación V2. La carpeta de trabajo de la fase 37 conserva su diseño independiente.
+
 ---
 
 ## 2. Estado actual — Fase 35 (Cerrada / Lista para Fase 36)
@@ -27,19 +29,19 @@ Fuente operativa compartida para **Codex** (ejecución principal actual) y **Gem
 
 ---
 
-## 3. Cola preparada — Fase 36 (Pendiente de instrucción de inicio)
+## 3. Fase 36 — Implementación local y validación física pendiente
 
-*Agente asignado por defecto: **Codex** (implementación) · **Gemini** (revisión cruzada de diseño/verificación cuando esté activo).*
+| ID | Entrega | Estado |
+| --- | --- | --- |
+| T36-01 | Ubicación visual independiente, caché reciente, permisos y cámara | Implementado con pruebas de la lectura; transición nativa pendiente |
+| T36-02 | Captura física única, cadencia adaptativa y recuperación | Implementado con pruebas simuladas del controlador |
+| T36-03 | Visitas sin viaje, primera huella en reposo y pausa independiente | Migración v15 y regresiones SQLite |
+| T36-04 | Diagnóstico GPS y activación desde el mapa | Implementado en español e inglés |
+| T36-05 | Verificación de código, casos de GPS y configuración nativa | [Resultados de la fase 36](FASE_36_GPS_Y_EXPLORACION_AUTOMATICA.md#verificación) |
+| T36-06 | IPA agrupado, actualización firmada y protocolo iPhone | Pendiente por dispositivo y compilación agrupada |
+| T36-07 | Evaluar Swift con evidencia física y comprobar Android | Decisión posterior a T36-06. Prueba Android en dispositivo pendiente. |
 
-| ID | Tarea de Fase 36 | Archivos previstos | Dependencias | Estado |
-| --- | --- | --- | --- | --- |
-| T36-01 | Desacoplar `locateForMap` de `recording` y añadir `getImmediateVisualPosition` | `src/location/tracking.ts`, `src/location/fixes.ts` | T35-03 | **Listo para Fase 36** |
-| T36-02 | Activar watcher reactivo en primer plano sin duplicar con TaskManager | `src/location/captureService.ts`, `src/location/recordings.ts` | T36-01 | **Listo para Fase 36** |
-| T36-03 | Separar caché visual (`<= 250 m`) de cola física (`<= 22 m`) y permitir primer fix estacionario seguro | `src/database/gpsInbox.ts`, `src/database/explorationRepository.ts` | T36-01 | **Listo para Fase 36** |
-| T36-04 | Centrado inicial automático y visualización de precisión reducida en mapa | `src/maps/ExplorationMap.tsx`, `src/services/ExplorationProvider.tsx` | T36-01, T36-03 | **Listo para Fase 36** |
-| T36-05 | Pruebas automatizadas de regresión GPS (iOS decimal, reposo, > 22 m, offline) | `tests/tracking.test.ts`, `tests/persistence.test.ts` | T36-01..T36-04 | **Listo para Fase 36** |
-| T36-06 | Generar IPA en GitHub Actions (`ios-personal.yml`) y ejecutar protocolo iPhone físico | `.github/workflows/ios-personal.yml`, `QUALITY_GATES.md` | T36-05 | **Pendiente dispositivo físico** |
-| T36-07 | Decisión basada en evidencia física: ¿cerrar con JS mejorado o activar Fase 36B (Swift)? | `docs/DECISIONS.md` (`ADR-003`) | T36-06 | **Bloqueado por T36-06** |
+La rama de fase 36 queda preparada para integrarse cuando corresponda. La fase 37 conserva el trabajo de diseño en su propia rama y se ejecuta con su instrucción independiente.
 
 ---
 
