@@ -21,7 +21,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.terrauncovered.mobile",
       "icon": "./assets/atlas-icon-ios.png",
-      "buildNumber": "5",
+      "buildNumber": "6",
       "infoPlist": {
         "UIFileSharingEnabled": false,
         "NSAppTransportSecurity": {
@@ -105,7 +105,7 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Terra Uncovered uses your location to reveal the areas you visit. Terra Uncovered usa tu ubicación para descubrir las zonas que visitas.",
-          "locationAlwaysAndWhenInUsePermission": "Allow Terra Uncovered to keep exploring during a trip with the screen locked. Permite que Terra Uncovered siga explorando durante un viaje con la pantalla bloqueada.",
+          "locationAlwaysAndWhenInUsePermission": "Allow Terra Uncovered to discover places automatically with the screen locked. You can pause exploration at any time. Permite que Terra Uncovered descubra lugares automáticamente con la pantalla bloqueada. Puedes pausar la exploración en cualquier momento.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true

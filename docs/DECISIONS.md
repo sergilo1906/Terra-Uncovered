@@ -20,13 +20,13 @@ Registro único y cronológico de decisiones relevantes para **Terra Uncovered 2
 - **Alternativas descartadas:** Partir de `origin/main` descartando trabajo local, o cambiar a EAS de pago.
 - **Consecuencias:** La siguiente compilación personal en GitHub Actions incorporará todas las correcciones de fases 22–34 además de las mejoras de Fase 36+ sin perder datos al actualizar sobre Sideloadly (manteniendo Bundle ID y cuenta Apple).
 
-## ADR-003 · Arquitectura GPS de cinco capas y evaluación condicionada de módulo nativo Swift
+## ADR-003 · Captura física única con Expo y lectura visual independiente
 
-- **Estado:** Aceptada para Fase 36.
-- **Contexto:** El código actual mezcla lectura puntual (`locateForMap`), estado de expedición (`gpsInbox`), filtros estrictos (`accuracy <= 22 m`, `Number.isSafeInteger(timestamp)`) y arranque del mapa. Incluso tras corregir `nativeMilliseconds` en `1.1.1`, `locateForMap` se bloquea cuando hay seguimiento activo y `gpsInbox` descarta fijaciones en reposo sin crear ni huella ni posición inicial visible.
-- **Decisión:** Separar estrictamente 5 responsabilidades en Fase 36: (1) Captura nativa, (2) Persistencia de muestras y caché de última posición visual, (3) Validación de evidencias, (4) Procesamiento de exploración, (5) Representación visual. **Evaluar primero** la mejora completa sobre `expo-location` + `expo-task-manager` con `Watch` dual + `SignificantLocationChange`/recuperación al primer plano + fix inicial inmediato; **introducir un módulo nativo Swift** en Fase 36B **solo** si las pruebas físicas en iPhone demuestran que `expo-location` sigue perdiendo entregas de `CLLocationManager` en segundo plano o no permite ajustar `desiredAccuracy`/`distanceFilter`/`pausesLocationUpdatesAutomatically` sin recrear suscripciones desde JS.
-- **Alternativas descartadas:** Introducir Swift nativo a ciegas antes de corregir los fallos confirmados en JS (`locateForMap`, filtros en reposo, bloqueo de auto-centrado) y antes de probar `1.1.1` + Fase 36 en iPhone físico.
-- **Consecuencias:** Menor riesgo de ruptura de compilación en GitHub Actions sin Mac local, y criterio objetivo para decidir código nativo.
+- **Estado:** Implementada localmente. Aceptación física pendiente.
+- **Contexto:** La lectura para centrar se bloqueaba cuando había seguimiento registrado. El mapa dependía de una expedición para obtener la posición desde SQLite. El consumidor de Expo para iOS ya inicia actualizaciones estándar y cambios significativos con `CLLocationManager`.
+- **Decisión:** Mantener `expo-location` y `expo-task-manager`. Cada perfil selecciona un canal físico. El mapa usa la caché del dispositivo, una lectura visual breve y las entregas recientes disponibles. Las visitas y las huellas usan la misma cola durable, con un contexto sin expedición cuando corresponde.
+- **Consecuencias:** La compilación agrupada conserva la integración y la firma previstas. El comportamiento al suspender, el tiempo de adquisición y el coste energético se medirán en el iPhone. Un puente Swift se reevalúa si se reproduce una pérdida de entrega y se identifica una capacidad nativa concreta que la resuelva. [Evaluación y protocolo](FASE_36_GPS_Y_EXPLORACION_AUTOMATICA.md)
+- **Dependencias:** La comprobación en línea del SDK 58 requirió alinear Expo, React Native, Router, File System, Secure Store y Screens. Se mantuvieron las versiones instaladas de Location, Task Manager y SQLite. Se comprobó la instalación limpia y Expo Doctor dio 20/20.
 
 ## ADR-004 · Separación entre niebla visual orgánica y contabilidad matemática H3
 

@@ -17,6 +17,21 @@ Registro centralizado de incidencias de **Terra Uncovered 2.0**. Cada problema c
 
 ## Incidencias P0 — Críticas
 
+### Seguimiento de las incidencias GPS tras la fase 36
+
+La descripción de cada incidencia conserva la evidencia de partida de la fase 35. El estado actual y el protocolo de aceptación están en [la fase 36](FASE_36_GPS_Y_EXPLORACION_AUTOMATICA.md).
+
+| Incidencia | Estado |
+| --- | --- |
+| ISS-001 | Compilación local configurada como iOS 1.1.1 (6). Pendiente generar el IPA agrupado y probar la actualización firmada. |
+| ISS-002 | Conversión de las marcas iOS a milisegundos enteros en los flujos visual y físico. Regresión cubierta. Pendiente comprobar entrega en el iPhone actualizado. |
+| ISS-003 | El botón inicia o comparte la consulta visual aunque haya una tarea registrada. Regresión cubierta. |
+| ISS-004 | Lectura al volver al primer plano y centrado inicial condicionado a la cámara, la edad de la lectura y los gestos. Pendiente comprobar la transición nativa. |
+| ISS-005 | Una primera huella de 40 m corroborada en reposo y las estancias elegibles se guardan sin abrir un viaje. Regresiones SQLite cubiertas. |
+| ISS-006 | La posición visual admite precisión reducida. Evidencia física y permanencia mantienen el límite de 22 m. Regresiones cubiertas. |
+| ISS-007 | Reconciliación y diagnóstico locales preparados. Los cortes informados en iPhone requieren una reproducción con la nueva compilación. Expo ya utiliza cambios significativos en su consumidor nativo. |
+| ISS-008 | El mapa ofrece activar la exploración automática como acción principal y conserva el inicio manual en el panel. El onboarding general sigue en el alcance de la fase 39. |
+
 ### ISS-001 · Divergencia entre el código instalado en iPhone (`origin/main` v1.0.2) y el código local auditado (v1.1.1)
 - **Área:** Sincronización Git / Compilación iOS (`origin/main` vs `fase34/instalacion-personal-iphone`).
 - **Descripción:** La compilación iOS instalada por el propietario desde GitHub Actions (`.github/workflows/ios-personal.yml` sobre `origin/main` `1b728b4`) corresponde a la versión `1.0.2` (`buildNumber: "3"`), sin las ~187 modificaciones locales de las Fases 22–34 (`1.1.1`, `buildNumber: "5"`).

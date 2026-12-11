@@ -609,8 +609,8 @@ test('backfills dated discoveries and stored segments from the previous producti
     CREATE TABLE preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE trips (id INTEGER PRIMARY KEY, started_at INTEGER, last_time INTEGER, ended_at INTEGER,
       last_lat REAL, last_lng REAL, new_cells INTEGER, meters REAL,
-      anchor_lat REAL, anchor_lng REAL, anchor_accuracy REAL, footprint TEXT, segment INTEGER);
-    CREATE TABLE route_points (trip_id INTEGER, timestamp INTEGER, latitude REAL, longitude REAL, segment INTEGER,
+      anchor_lat REAL, anchor_lng REAL, anchor_accuracy REAL, footprint TEXT, segment INTEGER, paused_at INTEGER);
+    CREATE TABLE route_points (trip_id INTEGER, timestamp INTEGER, latitude REAL, longitude REAL, segment INTEGER, accuracy REAL,
       PRIMARY KEY (trip_id, timestamp));
     CREATE TABLE cells (id TEXT PRIMARY KEY NOT NULL, area REAL, first_discovered_at INTEGER, tile_key TEXT);
     CREATE TABLE markers (id INTEGER PRIMARY KEY, name TEXT);
@@ -625,7 +625,7 @@ test('backfills dated discoveries and stored segments from the previous producti
   earlier.prepare('INSERT INTO trips (id, started_at, last_time, ended_at, last_lat, last_lng, new_cells, meters) VALUES (1, ?, ?, ?, 40.402, -3.685297, 2, 12)')
     .run(timestamp, timestamp + 4_000, timestamp + 5_000);
   earlier.prepare("INSERT INTO cells (id, area, first_discovered_at) VALUES ('known', 3000, ?)").run(timestamp);
-  const point = earlier.prepare('INSERT INTO route_points VALUES (1, ?, ?, -3.685297, ?)');
+  const point = earlier.prepare('INSERT INTO route_points VALUES (1, ?, ?, -3.685297, ?, 5)');
   point.run(timestamp, 40.401972, 0);
   point.run(timestamp + 4_000, 40.402, 0);
   earlier.close();
@@ -806,7 +806,7 @@ test('opens a v7 backup and migrates it without replacing progress or inventing 
     expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'cells_overview_tile'"))
       .toEqual({ name: 'cells_overview_tile' });
     await migrate(old);
-    expect(await backupVersion(old)).toBe(14);
+    expect(await backupVersion(old)).toBe(15);
     expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'unlock_lines_date'"))
       .toEqual({ name: 'unlock_lines_date' });
     expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'territory_strokes_date'"))
@@ -1003,16 +1003,18 @@ test('recognizes a corrupt database file without changing its contents', async (
 });
 
 test('persists a received batch before reduction, rolls back a temporary failure and replays it only once', async () => {
-  const { gpsSnapshot, processGpsPage, queueGpsFixes } = require('../src/database/gpsInbox') as typeof import('../src/database/gpsInbox');
+  const { gpsDiagnostics, gpsSnapshot, processGpsPage, queueGpsFixes } = require('../src/database/gpsInbox') as typeof import('../src/database/gpsInbox');
   const trip = await createTrip('foreground');
   const first = (await activeTrip())!.startedAt + 10;
   const sample = { ...position, timestamp: first };
   const next = { ...sample, longitude: sample.longitude + .00028, timestamp: first + 4_000 };
   await queueGpsFixes([next, sample, next, { ...next, latitude: 180 }, { ...next, timestamp: first + 5_000, accuracy: 300 }],
-    'foreground', first + 6_000, trip);
+    'foreground', first + 6_000, trip, 'real', { count: 5, appState: 'active' });
   const connection = fixture.openFixture(names.real);
   try {
     expect(connection.prepare('SELECT count(*) AS n FROM gps_inbox').get()?.n).toBe(2);
+    expect(await gpsDiagnostics()).toMatchObject({ received: 5, rejected: 3, processed: 0, last_mode: 'foreground',
+      last_app_state: 'active', last_rejection: 'accuracy' });
     expect((await readExplorationProgress('real')).stats.meters).toBe(0);
     connection.exec("CREATE TRIGGER fail_gps BEFORE UPDATE OF last_processed ON gps_runtime BEGIN SELECT RAISE(ABORT,'temporary GPS test failure'); END");
     await expect(processGpsPage()).rejects.toThrow('temporary GPS test failure');
@@ -1020,6 +1022,7 @@ test('persists a received batch before reduction, rolls back a temporary failure
     expect((await readExplorationProgress('real')).stats.cells).toBe(0);
     connection.exec('DROP TRIGGER fail_gps');
     expect((await processGpsPage())?.strokes).toHaveLength(2);
+    expect(await gpsDiagnostics()).toMatchObject({ processed: 2 });
     await queueGpsFixes([sample, next], 'foreground', first + 7_000, trip);
     expect(await processGpsPage()).toBeNull();
     expect((await gpsSnapshot())).toMatchObject({ pending: 0, last_valid: next.timestamp, last_processed: next.timestamp });
@@ -1148,8 +1151,82 @@ test.each([5, 30, 120, 480])('standing still for %i minutes cannot start an auto
   await queueGpsFixes(fixes, 'background', fixes.at(-1)!.timestamp, undefined, scope);
   while ((await processGpsPage(scope))?.more) { /* La cua avança sense crear cap expedició. */ }
   expect(await activeTrip(scope)).toBeNull();
-  expect(await getStats(scope)).toMatchObject({ meters: 0, trips: 0, cells: 0 });
+  const db = await database(scope);
+  expect(await db.getAllAsync('SELECT trip_id,discovery_radius,origin_lat FROM territory_strokes'))
+    .toEqual([{ trip_id: 0, discovery_radius: 40, origin_lat: null }]);
+  expect(await db.getFirstAsync('SELECT COUNT(*) AS count FROM route_points')).toEqual({ count: 0 });
+  expect(await getStats(scope)).toMatchObject({ meters: 0, trips: 0, cells: expect.any(Number) });
+  expect((await getStats(scope)).cells).toBeGreaterThan(0);
   expect(await gpsSnapshot(scope)).toMatchObject({ pending: 0, motion: { mode: 'resting' } });
+});
+
+test('preserves a v14 backup and the existing cascade, with valid presence evidence outside expeditions', async () => {
+  const { openDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');
+  const { migrate } = require('../src/database/schema') as typeof import('../src/database/schema');
+  const { backupVersion, validateBackup } = require('../src/database/backupValidation') as typeof import('../src/database/backupValidation');
+  const old = await openDatabaseAsync('gps-f36-v14.db');
+  const reference = await openDatabaseAsync('gps-f36-reference.db');
+  try {
+    await migrate(old, 14);
+    await migrate(reference, 14);
+    await old.runAsync(`INSERT INTO trips(id,started_at,mode,paused_at,recording_since) VALUES(1,10,'background',20,10)`);
+    await old.runAsync(`INSERT INTO route_points(trip_id,timestamp,latitude,longitude,accuracy,segment,discovery_radius,fog_key)
+      VALUES(1,15,28,-15,5,0,40,?)`, spatialKey(position));
+    await old.runAsync('INSERT INTO poi_evidence VALUES (1,15,10,28,-15,5,0,NULL,NULL,NULL)');
+    expect(await backupVersion(old)).toBe(14);
+    await expect(validateBackup(old, reference)).resolves.toBeUndefined();
+    await old.execAsync('PRAGMA query_only=OFF; PRAGMA trusted_schema=ON');
+    await migrate(old);
+    await migrate(reference);
+    expect(await backupVersion(old)).toBe(15);
+    expect(await old.getFirstAsync('SELECT paused FROM gps_runtime')).toEqual({ paused: 1 });
+    expect(await old.getFirstAsync('SELECT trip_id,linked_trip,timestamp FROM poi_evidence')).toEqual({ trip_id: 1, linked_trip: 1, timestamp: 15 });
+    await old.runAsync(`INSERT INTO poi_evidence VALUES(0,23,20,28,-15,5,0,NULL,NULL,NULL)`);
+    await old.runAsync(`INSERT INTO geography_pending(trip_id,timestamp,latitude,longitude,accuracy) VALUES(0,23,28,-15,5)`);
+    await old.runAsync('DELETE FROM trips WHERE id=1');
+    expect(await old.getAllAsync('SELECT trip_id,linked_trip FROM poi_evidence')).toEqual([{ trip_id: 0, linked_trip: null }]);
+    expect(await old.getFirstAsync('SELECT trip_id FROM territory_strokes')).toEqual({ trip_id: 1 });
+    await expect(validateBackup(old, reference)).resolves.toBeUndefined();
+  } finally { await old.closeAsync(); await reference.closeAsync(); }
+});
+
+test('keeps discovering during a paused expedition and cuts the route cleanly on resume', async () => {
+  const { gpsSnapshot, processGpsPage, queueGpsFixes, setAutomaticCapture, setExpeditionPaused, setGpsPaused } =
+    require('../src/database/gpsInbox') as typeof import('../src/database/gpsInbox');
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(1_801_871_000_000);
+  const scope = 'simulation';
+  const start = Date.now();
+  try {
+    await setAutomaticCapture(true, scope);
+    const trip = await createTrip('background', scope);
+    const first = { ...position, timestamp: start + 1_000 };
+    await queueGpsFixes([first], 'background', first.timestamp, undefined, scope);
+    clock.mockReturnValue(start + 2_000);
+    expect(await setExpeditionPaused(trip, true, 'background', scope)).toBe(false);
+    await processGpsPage(scope);
+    expect(await setExpeditionPaused(trip, true, 'background', scope)).toBe(true);
+
+    const moving = [1, 2, 3].map((step) => ({ ...first, latitude: first.latitude + step * .00035,
+      timestamp: start + step * 5_000, speed: 7.8 }));
+    await Promise.all([queueGpsFixes(moving, 'background', moving[2].timestamp, undefined, scope),
+      queueGpsFixes(moving, 'background', moving[2].timestamp, undefined, scope)]);
+    const detached = await processGpsPage(scope);
+    const db = await database(scope);
+    expect(detached?.strokes).toHaveLength(3);
+    expect(await db.getFirstAsync('SELECT count(*) AS count FROM route_points')).toEqual({ count: 1 });
+    expect(await getStats(scope)).toMatchObject({ trips: 0 });
+    expect((await getStats(scope)).meters).toBeGreaterThan(65);
+    expect(await activeTrip(scope)).toMatchObject({ id: trip, meters: 0, pausedAt: start + 2_000 });
+    expect(await gpsSnapshot(scope)).toMatchObject({ paused: 0, pending: 0 });
+
+    clock.mockReturnValue(start + 16_000);
+    expect(await setExpeditionPaused(trip, false, 'background', scope)).toBe(true);
+    await queueGpsFixes([{ ...moving[2], timestamp: start + 18_000 }], 'background', start + 18_000, undefined, scope);
+    expect((await processGpsPage(scope))?.strokes[0].from).toBeNull();
+    expect(await db.getFirstAsync('SELECT count(*) AS count FROM route_points')).toEqual({ count: 2 });
+    await setGpsPaused(true, scope);
+    expect(await queueGpsFixes([{ ...first, timestamp: start + 20_000 }], 'background', start + 20_000, undefined, scope)).toBe(false);
+  } finally { clock.mockRestore(); await setAutomaticCapture(false, scope); }
 });
 
 test('replaces a pending duplicate with the better whole observation and preserves committed effects', async () => {

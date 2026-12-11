@@ -3,7 +3,7 @@ import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { latestRecordedFix } from '../database/explorationRepository';
 import type { StringKey } from '../i18n/strings';
-import { locateForMap } from '../location/tracking';
+import { locateForMap } from '../location/mapPosition';
 import type { Fix } from '../types/exploration';
 import { discoveryPosition, discoveryPositionLifetime } from '../utils/discoveryPosition';
 import { useAtlasSession } from './ExplorationProvider';

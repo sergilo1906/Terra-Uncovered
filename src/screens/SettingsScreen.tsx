@@ -113,7 +113,7 @@ function TrackingSettings({ diagnostics }: { diagnostics: boolean }) {
     {!simulated && <Panel>
       <Toggle label={unlock.automatic} value={automatic} disabled={busy} change={(value) => { void state.changeAutomatic(value); }} />
       <Text style={typography.body}>{unlock.automaticHelp}</Text>
-      {(trip || automatic) && <Action compact secondary disabled={busy} label={trackingPaused ? t.resume : t.pause}
+      {(trip || automatic) && <Action compact secondary disabled={busy} label={trackingPaused ? gps.resumeAll : gps.pauseAll}
         onPress={trackingPaused ? state.resumeTrip : state.pauseTrip} />}
       <View style={styles.rule} />
       <Text accessibilityRole="header" style={typography.subheading}>{settingsCopy[lang].accuracy}</Text>

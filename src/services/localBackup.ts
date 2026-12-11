@@ -263,7 +263,7 @@ async function restoreValidatedFile(folder: Directory, staged: File, confirm: (s
     if (version < currentSchemaVersion) await migrate(source);
     await source.runAsync(`UPDATE trips SET paused_at=COALESCE(paused_at,?),task_error_at=NULL,
       anchor_lat=NULL,anchor_lng=NULL,anchor_accuracy=NULL,footprint='[]' WHERE ended_at IS NULL`, Date.now());
-    await source.execAsync(`UPDATE gps_runtime SET paused=1,error=NULL WHERE id=1;
+    await source.execAsync(`UPDATE gps_runtime SET paused=1,error=NULL,detached_path='{}' WHERE id=1;
       DELETE FROM preferences WHERE key IN ('localGpsNoticesSince', 'lastAtlasVisitAt')
         OR (key='firstTracePending' AND EXISTS (SELECT 1 FROM cells));
       PRAGMA application_id=0`);

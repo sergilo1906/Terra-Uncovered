@@ -92,10 +92,11 @@ async function saveSample(db: SQLiteDatabase, point: Sample, result: Observed, c
   } else {
     await db.runAsync('DELETE FROM poi_evidence WHERE trip_id=? AND timestamp=?', point.trip, point.timestamp);
     await db.runAsync(`DELETE FROM poi_candidates WHERE trip_id=? AND
-      EXISTS (SELECT 1 FROM trips WHERE id=? AND ended_at IS NOT NULL) AND
+      ((?=0 AND NOT EXISTS (SELECT 1 FROM trips WHERE ended_at IS NULL AND paused_at IS NOT NULL))
+        OR EXISTS (SELECT 1 FROM trips WHERE id=? AND ended_at IS NOT NULL)) AND
       NOT EXISTS (SELECT 1 FROM poi_evidence WHERE trip_id=?) AND
       NOT EXISTS (SELECT 1 FROM gps_runtime WHERE json_extract(motion,'$.idleLandmark.trip')=?)`,
-    point.trip, point.trip, point.trip, point.trip);
+    point.trip, point.trip, point.trip, point.trip, point.trip);
   }
   return { changed, firstLandmarks };
 }
