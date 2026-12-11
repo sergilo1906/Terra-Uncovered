@@ -99,3 +99,7 @@ Registro único y cronológico de decisiones relevantes para **Terra Uncovered 2
 - **Decisión:** Mantener `.github/workflows/ios-personal.yml` (`scripts/build-ios-unsigned.sh`) como canal oficial de compilación iOS sin firma para firma personal semanal en Windows con Sideloadly, asegurando que cada cambio de lockfile o plugin nativo sea compatible con dicho workflow y que `eas.json` / `check-release.cjs` sigan intactos para una futura distribución comercial en Fase 50.
 - **Alternativas descartadas:** Exigir Mac local o cuenta Apple Developer de pago antes de la Fase 50.
 - **Consecuencias:** Iteración continua en iPhone real a coste cero durante las Fases 36–49.
+
+## ADR-013 · Atlas editorial premium y estudio independiente
+
+La fase 37 selecciona cartografía de atlas, serif editorial y controles nativos, con una barra integrada como solución inicial. El estudio se ejecuta desde `studio/` con datos de muestra. La navegación del producto se integra en la fase 40. [Comparativa y componentes](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)

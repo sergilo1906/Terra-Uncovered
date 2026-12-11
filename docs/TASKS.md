@@ -54,3 +54,9 @@ Ver alcance, dependencias y criterios de aceptación completos en [ROADMAP_V2.md
 - **F43:** Recuerdos, cámara, sugerencias fotográficas y álbum de vida.
 - **F44–F47:** Pasaporte, Explorar, Historial temporal y Perfil.
 - **F48–F50:** Acabado premium, optimización batería/FPS y auditoría comercial final.
+
+## Fase 37 en curso
+
+Codex trabaja en fase37/sistema-de-diseno-y-prototipos sobre tokens, componentes, recursos de marca, estudio aislado, pruebas y documentación.
+
+La biblioteca y el estudio de la fase 37 están en su rama local. La fase 38 se prepara sobre estas piezas y el commit local de GPS de la fase 36. La validación física queda registrada en los protocolos correspondientes.

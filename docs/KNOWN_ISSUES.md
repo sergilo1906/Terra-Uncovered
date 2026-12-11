@@ -287,3 +287,7 @@ Registro centralizado de incidencias de **Terra Uncovered 2.0**. Cada problema c
 - **Solución propuesta:** Comprobar en Fase 36/38 con iPhone físico y ajustar insets en cabecera y HUD si fuera necesario.
 - **Fase responsable:** Fases 36, 38.
 - **Criterio de aceptación:** Ningún control ni texto queda recortado o bajo la isla dinámica/barra de inicio de iOS.
+
+## Seguimiento visual de la fase 37
+
+La fase 37 entrega tokens, biblioteca y prototipos. Las incidencias de la experiencia en el mapa y de las pantallas antiguas siguen asignadas a su fase de integración. Aprobación física de GPS e interfaz pendiente. [Resultados y evidencia](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)

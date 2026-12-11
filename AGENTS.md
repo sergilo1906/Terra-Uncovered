@@ -37,6 +37,8 @@ Documentación histórica de referencia (fases 12–34): [PLAN_MAESTRO_100_BLOQU
 
 ## 4. Flujo multiagente y control de ramas
 
+- **Interfaz 2.0:** Usar los tokens de `src/design/`, los componentes de `src/components/v2/` y las reglas de [DESIGN_SYSTEM_V2.md](docs/DESIGN_SYSTEM_V2.md). Documentar excepciones de paleta, tipografía, iconos o navegación en un ADR. Mantener el estudio fuera del punto de entrada de producción.
+
 - **Rama por fase:** Trabajar en ramas dedicadas (`fase36/...`, `fase37/...`), sin sobrescribir la historia compartida.
 - **Coordinación entre Codex y Gemini:**
   - En las fases actuales en cola, **Codex** ejecuta la implementación principal; **Gemini** actúa en revisión cruzada, diseño, especificación y verificación cuando se incorpore.

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Terra Uncovered emblem">
+  <rect width="1024" height="1024" rx="224" fill="#211C17"/>
+  <circle cx="512" cy="512" r="392" fill="none" stroke="#B89A61" stroke-width="18" opacity="0.9"/>
+  <circle cx="512" cy="512" r="332" fill="none" stroke="#B89A61" stroke-width="6" stroke-dasharray="14 14" opacity="0.55"/>
+  <path d="M 190 548 A 332 332 0 0 1 834 548" fill="none" stroke="#78939B" stroke-width="12" opacity="0.7"/>
+  <path d="M 512 162 L 574 450 L 862 512 L 574 574 L 512 862 L 450 574 L 162 512 L 450 450 Z" fill="#EDE2CB"/>
+  <path d="M 512 162 L 574 450 L 512 512 Z" fill="#963F32"/>
+  <path d="M 512 862 L 450 574 L 512 512 Z" fill="#B89A61"/>
+  <circle cx="512" cy="512" r="46" fill="#211C17" stroke="#B89A61" stroke-width="12"/>
+  <circle cx="512" cy="512" r="18" fill="#963F32"/>
+</svg>

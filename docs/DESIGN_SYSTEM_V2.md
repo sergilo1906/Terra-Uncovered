@@ -67,3 +67,29 @@ La Fase 37 ejecutará este sistema construyendo:
 1. Nuevo fichero de tokens semánticos `src/design/tokens.ts` (claro/oscuro + contraste verificado en Jest).
 2. Librería de componentes UI 2.0 en `src/components/v2/` (sin romper aún las pantallas antiguas hasta Fase 40, permitiendo transición gradual sin regresiones).
 3. Galería/playground interno (solo `__DEV__`) o snapshots de componentes para validar claro, oscuro, texto 200 % y accesibilidad VoiceOver/TalkBack antes de rediseñar las pantallas en Fases 38–47.
+
+## Contratos de la biblioteca
+
+Los tokens viven en `src/design/tokens.ts`. El proveedor admite tema del sistema y anulaciones locales para revisión. El tamaño estándar es 48 dp para objetivos táctiles, 20 dp de margen, ancho de lectura máximo de 680 dp y barra desplazable cuando falta ancho o aumenta el texto. Las familias son Georgia en iOS y serif del sistema en Android, con sans-serif del sistema para datos y controles. No se descargan fuentes de interfaz.
+
+| Token | Tamaño / línea | Uso |
+| --- | --- | --- |
+| Display / título principal / título secundario | 34/40 · 28/34 · 22/28 sp | Portada, capítulo y lugar |
+| Encabezado / subencabezado | 18/24 · 16/22 sp | Sección y control |
+| Cuerpo / secundario / etiqueta | 15/22 · 13/19 · 12/16 sp | Contenido, notas y estado |
+| Numérico / cartográfico | 30/36 · 13/17 sp | Lectura destacada y escala ilustrada |
+
+`Primitives.tsx` agrupa texto, botones, controles de icono flotantes, badges, tarjetas, separadores, filas, progreso lineal y circular, formularios y selección. `Surfaces.tsx` ofrece panel o diálogo, aviso, esqueleto, estados, sello, recuerdo, descubrimiento y logro. Los componentes condicionales utilizan roles, etiquetas y estados de accesibilidad. Los colores decorativos y las superficies de control tienen tokens distintos. Las opciones de reducción del sistema prevalecen. Los movimientos se realizan mediante opacidad y traslado breve con controlador nativo. La biblioteca deja la háptica a los eventos importantes del producto, configurables por el usuario.
+
+## Cartografía para la fase 38
+
+Usar `mapPaletteV2` con océano y agua gris verdosa, vegetación oliva, vías crema con borde tierra, edificaciones marrón claro, tinta con halo claro y terracota para la posición. Diferenciar desconocido por oclusión, recompensa por borde e icono, huella por apertura física y recuerdo histórico por pictograma, contorno y procedencia. Prioridad en pantalla para posición y marcadores seleccionados.
+
+| Escala | Zoom inicial | Jerarquía |
+| --- | --- | --- |
+| Mundial | 0–3,5 | Continentes, océanos, países principales, costas y progreso resumido |
+| Nacional | 3,5–7 | País y fronteras, capitales, regiones y relieve general |
+| Regional | 7–12,5 | Pueblos y ciudades por rango, carreteras, ríos, monumentos relevantes y recorridos resumidos |
+| Local | 12,5+ | Calles, edificios, senderos y posición con precisión real |
+
+Los cortes son orientativos. Ajustar opacidad y densidad en los límites tras comprobar MapLibre. Los glifos cartográficos tienen su propio proveedor. El relieve geográfico requiere datos reales y licencia. Mantener el atlas mundial local y los paquetes autorizados. Preservar el render incremental, la cámara libre cuando hay gesto y el marcador aunque falte detalle. [Prototipos](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)

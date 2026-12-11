@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Terra · Estudio",
+    "slug": "terra-design-studio",
+    "sdkVersion": "58.0.0",
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "userInterfaceStyle": "automatic"
+  }
+}

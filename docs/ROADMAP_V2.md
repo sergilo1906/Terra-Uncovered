@@ -163,3 +163,7 @@ Planificación por fases de calidad comercial. **No se avanza automáticamente a
 - **Pruebas:** Suite completa, protocolo iPhone real completo, actualización limpia desde v1.x, pruebas de seguridad/restauración.
 - **Criterios de aceptación:** Cero vetos activos, matriz >= umbral comercial aprobado y 100 % de pruebas físicas documentadas.
 - **Riesgos:** Requisitos específicos de revisión de App Store (permiso ubicación *Siempre*, PhotoKit, Privacy Manifest).
+
+## Traspaso de diseño
+
+La fase 37 deja un estudio React Native independiente y la referencia de tokens y componentes. La fase 38 consume la paleta cartográfica y las reglas de posición, etiquetas, paneles y transiciones. [Entrega de la fase 37](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)

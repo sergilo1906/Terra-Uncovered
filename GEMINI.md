@@ -20,6 +20,8 @@ Guía de trabajo para **Gemini** en el repositorio **Terra Uncovered**. Todas la
 
 ## 3. Reglas rápidas de ejecución en este entorno
 
+- Validar las nuevas pantallas en el estudio aislado, con ambos temas y texto ampliado. Consultar [el sistema de diseño](docs/DESIGN_SYSTEM_V2.md) y justificar cualquier excepción en `docs/DECISIONS.md`.
+
 - En Windows PowerShell, usar `npm.cmd` y `npx.cmd` si la política de ejecución bloquea `.ps1`.
 - No iniciar compilaciones nativas costosas ni flujos de pago en EAS/App Store sin autorización expresa; el canal gratuito actual del propietario es `.github/workflows/ios-personal.yml` + Sideloadly.
 - Registrar cualquier incidencia nueva o decisión técnica exclusivamente en [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) y [docs/DECISIONS.md](docs/DECISIONS.md) para mantener un único registro.

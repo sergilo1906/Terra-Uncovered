@@ -64,3 +64,7 @@ Este protocolo **no** bloquea el cierre de la Fase 35. Se ejecutará cuando el p
 ### Paquete mínimo de evidencias a guardar por cada pasada física
 1. **Capturas:** Mapa tras caminata 1 km, Mapa en reposo/interior, Diagnóstico GPS, Diario/Pasaporte, y cualquier error visual (Safe Areas, cortes de texto). *(Tapar calle exacta de domicilio antes de compartir en público si procede).*
 2. **Datos anotados:** Versión/commit, duración, `% batería inicio/fin`, `km reales` vs `km registrados`, número de cortes observados y si ocurrió algún cierre inesperado.
+
+## Aceptación de la biblioteca 2.0
+
+Comprobar contraste 4,5:1 en pares funcionales de texto y 3:1 en límites relevantes, objetivos táctiles de 48 dp, flujos operables, Safe Areas y movimiento reducido. Revisar ambos temas y texto ampliado. Las capturas son evidencia de la plataforma, ventana y estado inspeccionados. Mantener pendiente VoiceOver, TalkBack con lector activo y validación física donde no se hayan ejecutado. [Estudio de la fase 37](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)

@@ -114,6 +114,8 @@ No es un rastreador deportivo genérico ni una hoja de cálculo de kilómetros: 
 
 ## 7. Nueva arquitectura de navegación (5 pestañas — Fase 40)
 
+La fase 37 permite recorrer las cinco pestañas y comparar una barra integrada con una flotante. La barra integrada es la referencia de implementación. La cámara, la importación y la bienvenida del estudio utilizan datos de muestra. [Flujos y acceso al estudio](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)
+
 ### Evaluación frente a las 4 pestañas actuales
 Las 4 pestañas actuales (`Mapa`, `Explorar`, `Pasaporte`, `Progreso`) esconden `Diario` y `Fotos` dentro de `Progreso`, duplican contadores entre `Pasaporte` y `Progreso`, y dejan `Ajustes` aislado en un icono superior derecho presente en todas las pantallas.
 

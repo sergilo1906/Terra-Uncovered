@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 128" width="640" height="128" role="img" aria-label="Terra Uncovered wordmark dark">
+  <rect width="640" height="128" rx="16" fill="#211C17"/>
+  <circle cx="64" cy="64" r="34" fill="none" stroke="#B89A61" stroke-width="4"/>
+  <path d="M 64 34 L 71 57 L 94 64 L 71 71 L 64 94 L 57 71 L 34 64 L 57 57 Z" fill="#EDE2CB"/>
+  <path d="M 64 34 L 71 57 L 64 64 Z" fill="#963F32"/>
+  <circle cx="64" cy="64" r="6" fill="#211C17" stroke="#B89A61" stroke-width="2.5"/>
+  <text x="120" y="76" font-family="Georgia, serif" font-size="42" font-weight="600" fill="#F8F3E9" letter-spacing="-0.5">Terra Uncovered</text>
+</svg>
