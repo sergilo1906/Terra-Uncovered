@@ -10,7 +10,7 @@ import { deleteTripEntry, updateTripEntry } from '../database/atlasRepository';
 import { localDataFailure } from '../database/failures';
 import { finishWithAutomaticCapture, gpsSnapshot, setAutomaticCapture, setExpeditionPaused, setGpsPaused } from '../database/gpsInbox';
 import { resolveSimulatedLandmarkSamples } from '../database/landmarkVisits';
-import { getPreferences, savePreference, saveWelcome } from '../database/preferences';
+import { getPreferences, hasPersonalHistory, savePreference, saveWelcome } from '../database/preferences';
 import { processUnlocks } from '../database/unlocks';
 import type { SimulationScenario } from '../development/simulationRoute';
 import type { SavedStroke } from '../exploration/territory';
@@ -32,6 +32,7 @@ import { eraseRecoveryFiles, exportLocalBackup, importLocalBackup, removeTempora
   type BackupSummary, type RequestBackupKey } from './localBackup';
 import { forgetBackupDevice, recordGeneratedBackup, runScheduledBackup } from './backupSchedule';
 import { eraseBetaMetrics, recordBeta, recordBetaGpsIssue } from './betaMetrics';
+import { restoredWelcome, type WelcomeStep } from './onboarding';
 import { queueProgressRefresh } from './progressRefresh';
 import { clearShareExports, pruneShareExports } from './shareExports';
 
@@ -43,7 +44,9 @@ const emptyProgress: Awaited<ReturnType<typeof readExplorationProgress>> = {
 
 function useExplorationState() {
   const [ready, setReady] = useState(false);
-  const [welcomed, setWelcomed] = useState(false);
+  const [welcomeStage, setWelcomeStage] = useState<WelcomeStep>('story');
+  const welcomed = welcomeStage === 'complete';
+  const [progressReady, setProgressReady] = useState(false);
   const [preference, setPreference] = useState<LanguagePreference>('system');
   const [units, setUnits] = useState<Units>('metric');
   const [limitMotion, setLimitMotion] = useState(false);
@@ -91,6 +94,7 @@ function useExplorationState() {
       if (id !== refreshId.current || current !== scopeRef.current) return;
       setProgress(progress.value);
       setGps(tracking.value);
+      setProgressReady(true);
     });
   }, [enqueueRefresh]);
 
@@ -131,12 +135,15 @@ function useExplorationState() {
       setProfile(saved.trackingProfile === 'foreground' || saved.trackingProfile === 'battery' ? saved.trackingProfile : 'background');
       setPower(saved.gpsPower === 'high' || saved.gpsPower === 'saving' ? saved.gpsPower : saved.trackingProfile === 'battery' ? 'saving' : 'balanced');
       setAutomatic(saved.automaticExploration === 'true');
-      setWelcomed(saved.welcomed === 'true');
+      setWelcomeStage(restoredWelcome(saved, saved.welcomed !== 'true' && await hasPersonalHistory()));
       setLocalAtlasOnly(saved.localAtlasOnly === 'true');
       setCatalogPolicy(saved.catalogDownloadPolicy === 'wifi' || saved.catalogDownloadPolicy === 'any' ? saved.catalogDownloadPolicy : 'off');
-      await refresh();
       setReady(true);
       setError(null);
+      void refresh().catch((failure) => {
+        stopAfterReadFailure();
+        setError(localDataFailure(failure) ?? 'databaseError');
+      });
       void recoverRecordings(true).catch(() => setError('trackingError'));
     } catch (failure) {
       stopAfterReadFailure();
@@ -258,15 +265,15 @@ function useExplorationState() {
         { text: t.continue, onPress: () => resolve(true) },
       ], { cancelable: true, onDismiss: () => resolve(false) });
     }));
+    // La lectura visual també distingeix un permís aproximat o denegat.
+    void locateForMap(false);
     if (!issue) {
-      void locateForMap(false);
       void recordBeta({ precisePermission: 1 });
       return next;
     }
     setError(issue);
     void recordBetaGpsIssue(issue);
     if (issue === 'backgroundDenied' && !await trackingPermission('foreground')) {
-      void locateForMap(false);
       void recordBeta({ precisePermission: 1 });
       await savePreference('trackingProfile', 'foreground');
       setProfile('foreground');
@@ -321,13 +328,14 @@ function useExplorationState() {
 
   async function reloadedBackup() {
     resetFogCache();
+    setProgressReady(false);
     changeJournal((value) => value + 1);
     await load();
     Alert.alert(t.restoredBackup);
   }
 
   return {
-    ready, welcomed, lang, t, preference, profile, trip, journalRevision, stats, unlockedBadges, fix, fogUpdate, fogEpoch,
+    ready, welcomed, welcomeStage, progressReady, lang, t, preference, profile, trip, journalRevision, stats, unlockedBadges, fix, fogUpdate, fogEpoch,
     scope, error, busy, trackingPaused, scenario, appActive, localAtlasOnly, automatic, gps, power, catalogPolicy, units, limitMotion,
     changeCatalogPolicy: (value: CatalogPolicy) => run(async () => {
       await saveCatalogPolicy(value);
@@ -340,9 +348,14 @@ function useExplorationState() {
     refreshSimulation: async () => {
       if (__DEV__ && scopeRef.current === 'simulation') { resetFogCache(); changeJournal((value) => value + 1); await refresh(); }
     },
+    showWelcomeLocation: (explain: boolean) => run(async () => {
+      const next = explain ? 'location' : 'story';
+      await savePreference('welcomeStage', next);
+      setWelcomeStage(next);
+    }),
     completeWelcome: () => run(async () => {
       await saveWelcome();
-      setWelcomed(true);
+      setWelcomeStage('complete');
       void recordBeta({ onboarding: 1 });
     }),
     changeLanguage: (next: LanguagePreference) => run(async () => {
@@ -371,13 +384,17 @@ function useExplorationState() {
       const next = value ? await activateTrackingMode('background') : 'foreground';
       if (next) { await savePreference('trackingProfile', next); setProfile(next); }
     }, 'trackingError'),
-    changeAutomatic: async (value: boolean) => {
+    changeAutomatic: async (value: boolean, requested?: TrackingProfile) => {
       let changed = false;
       const saved = await run(async () => {
         if (scopeRef.current !== 'real') return;
-        const next = value ? await activateTrackingMode(profile) : profile;
+        const next = value ? await activateTrackingMode(requested ?? profile) : profile;
         if (!next) return;
         if (!value) await pauseCapture(true);
+        if (value && next !== profile) {
+          await savePreference('trackingProfile', next);
+          setProfile(next);
+        }
         await setAutomaticCapture(value);
         setAutomatic(value);
         if (value) void recordBeta({ automatic: 1 });
@@ -396,6 +413,7 @@ function useExplorationState() {
       const next = enabled ? 'simulation' : 'real';
       scopeRef.current = next;
       setScope(next);
+      setProgressReady(false);
       setProgress(emptyProgress);
       resetFogCache();
       await refresh();
@@ -432,7 +450,7 @@ function useExplorationState() {
       setPower('balanced');
       setLocalAtlasOnly(false);
       setAutomatic(false);
-      setWelcomed(false);
+      setWelcomeStage('story');
       await Promise.all([stopped, refresh()]);
       clearCaptureBlock();
       if (__DEV__) await eraseProgress('simulation', true);

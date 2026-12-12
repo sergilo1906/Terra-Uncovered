@@ -8,8 +8,8 @@ import { useExploration } from '../services/ExplorationProvider';
 const preference = 'hapticFeedback';
 const meaningfulArea = 25_000;
 const cooldown = 18_000;
-const feedback = createContext<{ enabled: boolean; busy: boolean; failed: boolean; change: (value: boolean) => void }>({
-  enabled: false, busy: true, failed: false, change: () => undefined,
+const feedback = createContext<{ enabled: boolean; busy: boolean; failed: boolean; change: (value: boolean) => void; discovery: () => void }>({
+  enabled: false, busy: true, failed: false, change: () => undefined, discovery: () => undefined,
 });
 
 export function useFieldFeedback() { return useContext(feedback); }
@@ -47,7 +47,7 @@ export function FieldFeedback({ children }: PropsWithChildren) {
     last.current = progress;
     const now = Date.now();
     if (!same || now - vibrationAt.current < cooldown) return;
-    const earned = unlockedBadges !== previous.ids && unlockedBadges.some((id) => !previous.ids.includes(id));
+    const earned = unlockedBadges !== previous.ids && unlockedBadges.some((id) => id !== 'firstTitle' && !previous.ids.includes(id));
     const uncovered = mayDiscover && stats.area - progress.area >= meaningfulArea;
     if (!earned && !uncovered) return;
     progress.area = stats.area;
@@ -58,6 +58,15 @@ export function FieldFeedback({ children }: PropsWithChildren) {
     void pulse.catch(() => undefined);
   }, [scope, fogEpoch, stats.area, unlockedBadges, enabled, trip?.profile, trackingPaused, movingFast, appActive, loadedEpoch]);
 
+  const discovery = useCallback(() => {
+    const now = Date.now();
+    if (busy || !enabled || !appActive || scope !== 'real' || AppState.currentState !== 'active' || movingFast ||
+      now - vibrationAt.current < cooldown) return;
+    vibrationAt.current = now;
+    const pulse = Platform.OS === 'android' ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm)
+      : Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void pulse.catch(() => undefined);
+  }, [busy, enabled, appActive, scope, movingFast]);
   const change = useCallback((value: boolean) => {
     if (busy || saving.current) return;
     saving.current = true;
@@ -66,7 +75,7 @@ export function FieldFeedback({ children }: PropsWithChildren) {
     void savePreference(preference, String(value)).then(() => setEnabled(value))
       .catch(() => setFailed(true)).finally(() => { saving.current = false; setWorking(false); });
   }, [busy]);
-  const preferences = useMemo(() => ({ enabled, busy, failed, change }), [enabled, busy, failed, change]);
+  const preferences = useMemo(() => ({ enabled, busy, failed, change, discovery }), [enabled, busy, failed, change, discovery]);
 
   return <feedback.Provider value={preferences}>{children}</feedback.Provider>;
 }

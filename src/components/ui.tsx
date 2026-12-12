@@ -165,7 +165,7 @@ export function Startup() {
   return (
     <SafeAreaView style={styles.page}>
       <ScrollView contentContainerStyle={styles.startup}>
-        <Image accessible={false} source={require('../../assets/atlas-adaptive.png')} fadeDuration={0} style={styles.startupMark} />
+        <Image accessible={false} source={require('../../assets/brand/terra-emblem.png')} fadeDuration={0} style={styles.startupMark} />
         <Text accessibilityRole="header" style={[typography.wordmark, styles.center]}>Terra Uncovered</Text>
         {error ? <>
           <Text accessibilityRole="alert" style={[typography.bodyLight, styles.center]}>{t[error]}</Text>

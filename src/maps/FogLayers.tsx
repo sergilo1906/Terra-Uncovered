@@ -10,9 +10,8 @@ import type { FogGeometry } from './fog';
 import { useReducedMotion } from '../components/useReducedMotion';
 import { revealTerritories } from './unlockGeometry';
 
-const FADE_MS = motionV2.duration.reveal;
 
-export const FogLayers = memo(function FogLayers({ fog, edge, reveal, tint, reward, anchor, animations, celebration, national }: {
+export const FogLayers = memo(function FogLayers({ fog, edge, reveal, tint, reward, anchor, animations, celebration, national, firstReveal }: {
   fog: FogGeometry;
   edge: FeatureCollection<LineString>;
   reveal?: { revision: number; geometry: FogGeometry };
@@ -22,6 +21,7 @@ export const FogLayers = memo(function FogLayers({ fog, edge, reveal, tint, rewa
   animations: boolean;
   celebration?: FogGeometry;
   national?: boolean;
+  firstReveal?: boolean;
 }) {
   const reduced = useReducedMotion();
   const transition = useMemo(() => {
@@ -50,7 +50,8 @@ export const FogLayers = memo(function FogLayers({ fog, edge, reveal, tint, rewa
         </GeoJSONSource>
       )}
       {transition && (transition.fog.features.length > 0 || transition.tint?.features.length) &&
-        <RevealFade key={reveal?.revision} fog={transition.fog} tint={transition.tint} anchor={anchor} />}
+        <RevealFade key={reveal?.revision} fog={transition.fog} tint={transition.tint} anchor={anchor}
+          duration={firstReveal ? motionV2.duration.celebration : motionV2.duration.reveal} />}
       {!!celebration?.features.length && animations && !reduced && <AwardFade key={celebration.features[0].geometry.coordinates[0][0].join(':')}
         area={celebration} national={national} anchor={anchor} />}
     </>
@@ -68,23 +69,23 @@ function useFade(duration: number) {
   return state;
 }
 
-function RevealFade({ fog, tint, anchor }: { fog: FogGeometry; tint?: FogGeometry; anchor: string }) {
-  const state = useFade(FADE_MS);
+function RevealFade({ fog, tint, anchor, duration }: { fog: FogGeometry; tint?: FogGeometry; anchor: string; duration: number }) {
+  const state = useFade(duration);
   if (state === 'done') return null;
   const amount = state === 'visible' ? 1 : 0;
   return (
     <>
     {!!fog.features.length && <GeoJSONSource id="atlas-reveal-fade" data={fog} tolerance={0.1} maxzoom={19}>
       <Layer type="fill" id="atlas-reveal-color" beforeId={anchor} paint={{
-        'fill-opacity-transition': { duration: FADE_MS }, 'fill-color': atlas.fog, 'fill-opacity': amount, 'fill-antialias': false,
+        'fill-opacity-transition': { duration }, 'fill-color': atlas.fog, 'fill-opacity': amount, 'fill-antialias': false,
       }} />
       <Layer type="fill" id="atlas-reveal-paper" beforeId={anchor} paint={{
-        'fill-opacity-transition': { duration: FADE_MS }, 'fill-pattern': 'atlas-paper', 'fill-opacity': amount * fogGrain, 'fill-antialias': false,
+        'fill-opacity-transition': { duration }, 'fill-pattern': 'atlas-paper', 'fill-opacity': amount * fogGrain, 'fill-antialias': false,
       }} />
     </GeoJSONSource>}
     {!!tint?.features.length && <GeoJSONSource id="atlas-reveal-sepia" data={tint} tolerance={0.1} maxzoom={19}>
       <Layer type="fill" id="atlas-reveal-sepia-color" beforeId={anchor} paint={{
-        'fill-opacity-transition': { duration: FADE_MS }, 'fill-color': atlas.reward, 'fill-opacity': amount * rewardWash, 'fill-antialias': false,
+        'fill-opacity-transition': { duration }, 'fill-color': atlas.reward, 'fill-opacity': amount * rewardWash, 'fill-antialias': false,
       }} />
     </GeoJSONSource>}
     </>

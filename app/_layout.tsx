@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useRef, useState } from 'react';
 import { StatusBar, StyleSheet, Text, View } from 'react-native';
 import { FieldFeedback } from '../src/components/FieldFeedback';
+import { DesignThemeProvider } from '../src/design/ThemeContext';
 import { palette, space, typography } from '../src/components/theme';
 import { useReducedMotion } from '../src/components/useReducedMotion';
 import { Action, Startup } from '../src/components/ui';
@@ -40,7 +41,7 @@ function Routes() {
   const { ready, welcomed } = useAtlasSession();
   const reduced = useReducedMotion();
   return ready
-    ? <FieldFeedback><Stack screenOptions={{ headerShown: false, animation: reduced ? 'none' : 'fade', contentStyle: { backgroundColor: palette.coal } }}>
+    ? <DesignThemeProvider overrideReducedMotion={reduced}><FieldFeedback><Stack screenOptions={{ headerShown: false, animation: reduced ? 'none' : 'fade', contentStyle: { backgroundColor: palette.coal } }}>
       <Stack.Screen name="index" />
       <Stack.Protected guard={welcomed}>
         <Stack.Screen name="(field)" />
@@ -56,7 +57,7 @@ function Routes() {
       <Stack.Protected guard={__DEV__ && welcomed}>
         <Stack.Screen name="geography-diagnostics" />
       </Stack.Protected>
-    </Stack></FieldFeedback>
+    </Stack></FieldFeedback></DesignThemeProvider>
     : <Startup />;
 }
 

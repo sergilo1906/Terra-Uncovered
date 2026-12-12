@@ -1,5 +1,6 @@
 // Cada col·lecció indica si té un conjunt definit, una mostra parcial o un historial obert.
 import { database } from '../database/database';
+import type { DiscoveryEntry } from '../database/discoveryPresentations';
 import type { DiscoveryStamp } from '../database/discoveryLedger';
 import { landmarkVisits } from '../database/landmarkVisits';
 import { landmarkManifest, worldCountries } from '../geography/catalog';
@@ -38,6 +39,36 @@ async function closedPage(kind: Collection, scope: ExplorationScope, stamps: Dis
   }
   const { detailed, places } = await collectionLandmarks('ESP', 'region:ESP:CT');
   return { coverage: detailed && places.length ? 'catalog' as const : 'partial' as const, country: 'ESP', rows: await withVisits(places, scope) };
+}
+
+// Només una visita nova a un catàleg tancat pot completar una col·lecció.
+export async function completedCollections(newEntries: readonly DiscoveryEntry[]) {
+  const relevant = newEntries.filter(({ kind }) => kind === 'country' || kind === 'place');
+  if (!relevant.length) return [];
+  const checked: { collection: Collection; cause: DiscoveryEntry }[] = [];
+  if (relevant.some(({ kind }) => kind === 'country')) {
+    const countries = await worldCountries();
+    const db = await database('real');
+    const visited = await db.getAllAsync<{ id: string }>(`
+      SELECT territory_id AS id FROM geography_visits WHERE territory_id LIKE 'country:%'
+      UNION SELECT id FROM visited_places WHERE kind='country'`);
+    const ids = new Set(visited.map(({ id }) => id));
+    const stamps = countries.filter(({ id, detail }) => ids.has(id) || ids.has(detail.legacyId ?? ''))
+      .map(({ country }): DiscoveryStamp => ({ key: country, country, when: 0, kind: 'countryVisit', en: '', es: '' }));
+    const group = await closedPage('europeanCountries', 'real', stamps);
+    const cause = relevant.find(({ kind, entity }) => kind === 'country' && group.rows.some(({ id }) => id === entity));
+    if (cause && group.rows.length && group.rows.every(({ visited }) => visited))
+      checked.push({ collection: 'europeanCountries', cause });
+  }
+  for (const [country, collection] of [['IRL', 'irishCastles'], ['ESP', 'catalanPlaces']] as const) {
+    const visits = relevant.filter((entry) => entry.kind === 'place' && entry.country === country);
+    if (!visits.length) continue;
+    const group = await closedPage(collection, 'real', []);
+    const cause = visits.find(({ entity }) => group.rows.some(({ id }) => id === currentCatalogId(entity, landmarkManifest.equivalences)));
+    if (cause && group.coverage === 'catalog' && group.rows.length && group.rows.every(({ visited }) => visited))
+      checked.push({ collection, cause });
+  }
+  return checked;
 }
 
 export async function collectionPage(kind: Collection, scope: ExplorationScope, stamps: DiscoveryStamp[], page: number) {

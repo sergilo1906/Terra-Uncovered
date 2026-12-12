@@ -50,21 +50,21 @@ La rama de fase 36 queda preparada para integrarse cuando corresponda. La fase 3
 Ver alcance, dependencias y criterios de aceptación completos en [ROADMAP_V2.md](ROADMAP_V2.md):
 - **F37:** Sistema de Diseño 2.0 (`src/design/`, `src/components/v2/`).
 - **F38:** Rediseño cartográfico 4 escalas + niebla orgánica (`src/maps/`).
-- **F39:** Onboarding breve + novedades al regresar (`unseen_discoveries`).
+- **F39:** Bienvenida breve y novedades persistentes (`discovery_presentations`).
 - **F40:** Navegación 5 pestañas (`MAPA`, `EXPLORAR`, `RECUERDOS`, `PASAPORTE`, `PERFIL`).
 - **F41–F42:** Importación histórica (Fotos EXIF, Google Timeline, GPX, GeoJSON).
 - **F43:** Recuerdos, cámara, sugerencias fotográficas y álbum de vida.
 - **F44–F47:** Pasaporte, Explorar, Historial temporal y Perfil.
 - **F48–F50:** Acabado premium, optimización batería/FPS y auditoría comercial final.
 
-## Fase 37 en curso
+## Fase 37 integrada
 
-Codex trabaja en fase37/sistema-de-diseno-y-prototipos sobre tokens, componentes, recursos de marca, estudio aislado, pruebas y documentación.
-
-La biblioteca y el estudio de la fase 37 están en su rama local. La fase 38 se prepara sobre estas piezas y el commit local de GPS de la fase 36. La validación física queda registrada en los protocolos correspondientes.
+La biblioteca, recursos de marca y el estudio aislado se guardaron en `fase37/sistema-de-diseno-y-prototipos`. La validación física queda registrada en los protocolos correspondientes.
 
 ## Fase 38 integrada
 
 Codex integró las fases 36 y 37 en `fase38/rediseno-cartografico`. La composición del atlas, la niebla y los controles quedan en esta rama. El informe centraliza las evidencias del mapa, el trabajo pendiente en dispositivos y el protocolo de conservación. [Fase 38](FASE_38_REDISENO_CARTOGRAFICO.md)
 
-La fase 39 espera su instrucción independiente. El mapa ofrece un consumidor opcional de hitos visuales.
+## Fase 39 integrada
+
+Arranque, bienvenida y presentación persistente de novedades en `fase39/bienvenida-y-descubrimientos`. El informe recoge la migración v16, sus pruebas y el protocolo físico. [Fase 39](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md)

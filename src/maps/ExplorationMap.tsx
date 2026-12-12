@@ -27,7 +27,6 @@ import { shareAtlasImage, shareTerritoryImage } from '../services/shareAtlas';
 import type { Bounds, Coordinate, Fix, SavedMarker } from '../types/exploration';
 import { distanceMeters, wrapLongitude } from '../utils/geo';
 import { AtlasAttribution, AtlasControls, AtlasScale } from './AtlasHud';
-import { DesignThemeProvider } from '../design/ThemeContext';
 import { IconButton } from '../components/v2/Primitives';
 import { atlasCameraCenter, canFollowPosition, locationZoom } from './atlasCamera';
 import { atlasTitleFont } from './atlasLabels';
@@ -49,7 +48,6 @@ import { LandmarkLayer, landmarkImages } from './LandmarkLayer';
 import { MarkerBook, markerColors, type MarkerSelection } from './MarkerBook';
 import { useAtlasMode } from './useAtlasMode';
 import { useFog } from './useFog';
-import { useMapNotices } from './useMapNotices';
 import type { AtlasPresentation } from './mapPresentation';
 import { useMapPresentation } from './useMapPresentation';
 import { useTerritoryFog } from './useTerritoryFog';
@@ -78,6 +76,7 @@ interface MapProps {
   optionsRequest?: string;
   offlineMap?: string;
   presentation?: AtlasPresentation;
+  firstDiscoveryAt?: number;
 }
 
 const emptyMap = composePhysicalFog([]);
@@ -88,17 +87,16 @@ const onlineStyle = makeAtlasStyle('en', true);
 
 export function ExplorationMap(props: MapProps) {
   const { scope, fogEpoch, t } = useAtlasSession();
-  const reduced = useReducedMotion();
   const load = useCallback(() => scope === 'real' ? getPreference(atlasViewportPreference) : Promise.resolve(null), [scope]);
   const saved = useAtlasQuery(`${scope}:${fogEpoch}`, load);
   if (saved.data === undefined && !saved.failed) return <View style={[styles.mapFrame, styles.loading]}>
     <ActivityIndicator accessibilityLabel={t.loadingMap} color={palette.gold} />
     <Text style={typography.bodyLight}>{t.loadingMap}</Text>
   </View>;
-  return <DesignThemeProvider overrideReducedMotion={reduced}><AtlasMap {...props} restored={restoreViewport(saved.data)} /></DesignThemeProvider>;
+  return <AtlasMap {...props} restored={restoreViewport(saved.data)} />;
 }
 
-function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscreen, onFullscreen, restored, historical = false, before, since, place, optionsRequest, offlineMap, presentation }: MapProps & { restored?: AtlasViewport }) {
+function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscreen, onFullscreen, restored, historical = false, before, since, place, optionsRequest, offlineMap, presentation, firstDiscoveryAt }: MapProps & { restored?: AtlasViewport }) {
   const { fix, trip, fogUpdate, fogEpoch, scope, lang, t, scenario, appActive, localAtlasOnly, units, gps } = useExploration();
   const navigation = useNavigation();
   const router = useRouter();
@@ -554,16 +552,12 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
       onZoom={changeZoom} onLocate={historical ? undefined : () => { void recenter(); }} onFullscreen={onFullscreen} />
   );
   const traveling = ['vehicle', 'rail', 'airborne'].includes(gps?.motion.activity ?? '');
-  const notice = useMapNotices(trackingView && !historical && scope === 'real', fogEpoch);
   const recent = territorial.event?.awards;
   const awardIds = useMemo(() => recent?.map(({ territory }) => territory), [recent]);
   useMapPresentation(presentation, trackingView && readyKey === mapKey && scope === 'real' && !historical,
     fogEpoch, positionState === 'live', physical.reveal?.revision, awardIds);
   const latestAward = traveling ? undefined : recent?.find(({ kind }) => kind === 'country') ??
     recent?.find(({ kind }) => kind === 'zone') ?? recent?.[0];
-  const awardCount = territorial.event?.awards.length ?? 0;
-  const awardNotice = latestAward && (awardCount === 1
-    ? (lang === 'es' ? latestAward.name_es : latestAward.name_en) : `${awardCount} · ${copy.territories}`);
 
   // Desmuntem la vista nativa quan l'app no és visible. El GPS i SQLite continuen independentment.
   if (!appActive) return <View style={styles.mapFrame} />;
@@ -611,6 +605,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
         <Camera ref={camera} initialViewState={viewState} minZoom={minZoom} maxZoom={maxZoom} />
         <Images images={mapImages} />
         <FogLayers fog={territorial.fog} tint={territorial.tint} reward={territorial.area} edge={edge}
+          firstReveal={firstDiscoveryAt !== undefined && fogUpdate.strokes.some(({ timestamp }) => timestamp === firstDiscoveryAt)}
           reveal={historical || !filters.physical ? undefined : physical.reveal} anchor={anchor} animations={trackingView && effects && !traveling}
           celebration={traveling ? undefined : territorial.celebration} national={latestAward?.kind === 'country'} />
         {filters.physical && <ExplorationOverview bounds={settled.bounds} zoom={viewState.zoom} scope={scope} epoch={fogEpoch}
@@ -739,17 +734,6 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
             {compact && controls}
             {compactLandscape && statusNotice}
           </View>}
-          {!fullscreen && awardNotice && notice.territory && <View pointerEvents="none" style={styles.notice}>
-            <Text accessibilityLiveRegion="polite" style={styles.noticeText}>
-              {latestAward?.kind === 'country' ? words.unlocked : latestAward?.kind === 'zone' ? words.zoneWon : words.regionWon} · {awardNotice}
-            </Text>
-          </View>}
-          {!fullscreen && !traveling && notice.place && <LandmarkNotice place={notice.place} onPress={() => {
-            const place = notice.place;
-            if (!place) return;
-            const country = (JSON.parse(place.territories) as string[]).find((id) => id.startsWith('country:'))?.split(':')[1];
-            router.push({ pathname: '/places', params: { placeId: place.place, country } });
-          }} />}
           {simCenter && !fullscreen && <View style={styles.notice}><Text style={styles.noticeText}>{t.simulationTag}</Text></View>}
           {!compactLandscape && statusNotice}
           {!fullscreen && !mapStatus && footprintPending && <FootprintLoadingNotice label={copy.loadingFootprints} />}
@@ -822,15 +806,6 @@ function FootprintLoadingNotice({ label }: { label: string }) {
   </View> : null;
 }
 
-function LandmarkNotice({ place, onPress }: {
-  place: NonNullable<ReturnType<typeof useMapNotices>['place']>; onPress: () => void;
-}) {
-  const { lang } = useAtlasSession();
-  return <Pressable accessibilityRole="button" style={[styles.notice, styles.newPlace]} onPress={onPress}>
-    <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{experience[lang].landmarkVisited} · {lang === 'es' ? place.name_es : place.name_en}</Text>
-  </Pressable>;
-}
-
 const styles = StyleSheet.create({
   mapFrame: { flex: 1, backgroundColor: atlas.fog },
   loading: { alignItems: 'center', justifyContent: 'center', gap: space.md, backgroundColor: palette.coal },
@@ -851,5 +826,4 @@ const styles = StyleSheet.create({
   noticeText: { ...typography.small, color: palette.ink, flexShrink: 1 },
   noticeAction: { minHeight: dimensions.touch, justifyContent: 'center', paddingHorizontal: space.xs },
   noticeLink: { color: palette.rust, fontWeight: '700', fontSize: 12 },
-  newPlace: { minHeight: dimensions.touch, borderLeftWidth: 3, borderLeftColor: palette.gold },
 });

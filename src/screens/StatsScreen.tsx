@@ -28,6 +28,8 @@ import { useUnlockRevision } from '../unlock/useUnlockRevision';
 import { dayKey, periodRange } from '../utils/calendar';
 import { chartAreas, chartPeriods, chartValue } from '../utils/chartPeriods';
 import { formatArea, formatDuration, formatKilometers, formatNumber } from '../utils/format';
+import { DiscoveryHistory } from './DiscoveryPanel';
+import { discoveryCopy } from '../i18n/discoveries';
 import { PersonalGoals } from './PersonalGoals';
 
 export function StatsScreen() {
@@ -39,6 +41,7 @@ export function StatsScreen() {
   const copy = gamification[lang];
   const [selection, setSelection] = useState(fullCalendar);
   const [goals, showGoals] = useState(false);
+  const [history, showHistory] = useState(false);
   const [measure, setMeasure] = useState(false);
   const now = useProgressDate(visible);
   const { period, offset } = selection;
@@ -167,7 +170,10 @@ export function StatsScreen() {
       <Text style={typography.small}>{level.next ? `${level.next[lang]} · ${showCount(level.remaining)} ${copy.nextXp}` : t.maxRank}</Text>
     </Panel> : total && <Panel><Text style={typography.body}>{copy.pendingExperience}</Text></Panel>}
     <View style={foundation.actions}><Action label={words.optionalGoals} variant="quiet" compact
-      onPress={() => showGoals((visible) => !visible)} /></View>
+      onPress={() => showGoals((visible) => !visible)} />
+      {scope === 'real' && <Action label={discoveryCopy[lang].history} variant="quiet" compact onPress={() => showHistory(true)} />}
+    </View>
+    {history && scope === 'real' && <DiscoveryHistory onClose={() => showHistory(false)} />}
     {goals && <PersonalGoals key={`${scope}:${fogEpoch}`} now={now} visible={visible} />}
   </Page>;
 }

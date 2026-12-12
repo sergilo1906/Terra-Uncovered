@@ -93,3 +93,7 @@ Usar `mapPaletteV2` con océano y agua gris verdosa, vegetación oliva, vías cr
 | Local | 12,5+ | Calles, edificios, senderos y posición con precisión real |
 
 El estilo comparte Noto Sans PBF y teselas de OpenFreeMap. Los rótulos rasterizados que se incluyen en el atlas conservan la serif editorial. El lienzo usa la misma paleta en ambos temas y los nuevos controles y el panel se adaptan al sistema. La recompensa utiliza trama; el sello es sólido en estado preciso y tiene un centro claro en estado aproximado o recordado. [Prototipos](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md) · [Atlas](FASE_38_REDISENO_CARTOGRAFICO.md)
+
+## Primera exploración y regreso
+
+La bienvenida comparte el emblema y la composición editorial con el estudio de fase 37. El mapa conserva las esquinas libres, añade una tarjeta compacta para novedades y solo abre el panel detallado por acción explícita. Los sellos con texto y las etiquetas de procedencia distinguen logros, visitas y desbloqueos. La respuesta visual usa los tokens de movimiento reducido. [Fase 39](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md)

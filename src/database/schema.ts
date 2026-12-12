@@ -2,6 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { spatialKey } from '../utils/spatialTiles';
 import { saveEarnedAchievements } from './achievements';
+import { discoveryPresentationSchema } from './discoveryPresentationSchema';
 import { LocalDataError } from './failures';
 import { migratePassport } from './passportMigration';
 import { progressSchema, restoreProgress } from './progressMigration';
@@ -160,7 +161,7 @@ const landmarkSchema = `
   ) WITHOUT ROWID;
 `;
 
-export const currentSchemaVersion = 15;
+export const currentSchemaVersion = 16;
 
 export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion) {
   await db.execAsync('PRAGMA busy_timeout = 2500; PRAGMA journal_mode = WAL');
@@ -221,5 +222,6 @@ export async function migrate(db: SQLiteDatabase, target = currentSchemaVersion)
       CREATE INDEX territory_strokes_date ON territory_strokes(timestamp);
       PRAGMA user_version = 14`);
     if (target >= 15 && version < 15) await transaction.execAsync(standalonePresenceSchema + 'PRAGMA user_version = 15');
+    if (target >= 16 && version < 16) await transaction.execAsync(discoveryPresentationSchema + 'PRAGMA user_version = 16');
   });
 }

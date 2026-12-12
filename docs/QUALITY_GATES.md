@@ -72,3 +72,7 @@ Comprobar contraste 4,5:1 en pares funcionales de texto y 3:1 en límites releva
 ## Aceptación cartográfica de la fase 38
 
 Comprobar el orden del estilo con y sin conexión, cuatro escalas renderizadas, máscara opaca, trama de recompensa y antimeridiano. Los resultados de Node y MapLibre GL JS avalan sus respectivos escenarios. Para aprobar la experiencia nativa hace falta repetir gestos, transición del GPS, control en pantalla pequeña, Safe Areas, tema y modo offline en Android y iPhone. Revisar la lectura del mismo historial antes y después de actualizar. [Evidencia y protocolo de 15 pasos](FASE_38_REDISENO_CARTOGRAFICO.md)
+
+## Aceptación de la fase 39
+
+Probar el flujo con perfiles limpios y existentes, denegación, precisión reducida, nueva evidencia, cierres durante un aviso, retrasos de escritura y restauración. Mantener separado el progreso de las revisiones. El sistema visual debe respetar texto ampliado y el movimiento reducido. La comprobación de teléfono requiere el protocolo de 16 pasos. [Pruebas y estado](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md)

@@ -806,7 +806,7 @@ test('opens a v7 backup and migrates it without replacing progress or inventing 
     expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'cells_overview_tile'"))
       .toEqual({ name: 'cells_overview_tile' });
     await migrate(old);
-    expect(await backupVersion(old)).toBe(15);
+    expect(await backupVersion(old)).toBe(16);
     expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'unlock_lines_date'"))
       .toEqual({ name: 'unlock_lines_date' });
     expect(await old.getFirstAsync("SELECT name FROM sqlite_schema WHERE name = 'territory_strokes_date'"))
@@ -1178,7 +1178,7 @@ test('preserves a v14 backup and the existing cascade, with valid presence evide
     await old.execAsync('PRAGMA query_only=OFF; PRAGMA trusted_schema=ON');
     await migrate(old);
     await migrate(reference);
-    expect(await backupVersion(old)).toBe(15);
+    expect(await backupVersion(old)).toBe(16);
     expect(await old.getFirstAsync('SELECT paused FROM gps_runtime')).toEqual({ paused: 1 });
     expect(await old.getFirstAsync('SELECT trip_id,linked_trip,timestamp FROM poi_evidence')).toEqual({ trip_id: 1, linked_trip: 1, timestamp: 15 });
     await old.runAsync(`INSERT INTO poi_evidence VALUES(0,23,20,28,-15,5,0,NULL,NULL,NULL)`);
@@ -1386,4 +1386,77 @@ test('groups local discovery notifications, retries a failed delivery and respec
   await notices.enableGpsNotices(false);
   expect(native.dismissNotificationAsync).toHaveBeenCalledWith('terra-uncovered-exploration');
   expect(await notices.gpsNoticesEnabled()).toBe(false);
+});
+
+
+test('publishes the first GPS achievement transactionally and claims its celebration once', async () => {
+  const { readDiscoveries, claimCelebration, reviewDiscoveries } =
+    require('../src/database/discoveryPresentations') as typeof import('../src/database/discoveryPresentations');
+  await eraseProgress('real', true);
+  expect((await readDiscoveries()).total).toBe(0);
+  const trip = await createTrip('foreground');
+  const timestamp = (await activeTrip())!.recordingSince + 1;
+  await recordFixes([{ ...position, accuracy: 80, timestamp }], 'foreground', trip);
+  expect((await readDiscoveries()).total).toBe(0);
+  await recordFixes([{ ...position, timestamp: timestamp + 1 }], 'foreground', trip);
+  const first = await readDiscoveries();
+  expect(first.entries[0]).toMatchObject({ id: 'achievement:firstTitle', announced: 0 });
+  expect(first.area).toBeGreaterThan(0);
+  expect(first.millimeters).toBe(0);
+  const claims = await Promise.all([
+    claimCelebration(first.generation, first.entries[0].id), claimCelebration(first.generation, first.entries[0].id),
+  ]);
+  expect(claims.filter(Boolean)).toHaveLength(1);
+  // Tornar a obrir el lector manté la novetat fins que hi hagi una decisió explícita.
+  expect((await readDiscoveries()).entries[0]).toMatchObject({ id: 'achievement:firstTitle', announced: 1 });
+  await reviewDiscoveries(first);
+  expect(await readDiscoveries()).toMatchObject({ previousArea: first.area, total: 0 });
+  expect((await getStats()).area).toBe(first.area);
+});
+
+test('rejects a stale review after restore and retains late events committed out of order', async () => {
+  const { readDiscoveries, reviewDiscoveries, resetDiscoveryReview, recentDiscoveries } =
+    require('../src/database/discoveryPresentations') as typeof import('../src/database/discoveryPresentations');
+  const { write } = require('../src/database/database') as typeof import('../src/database/database');
+  await expect(write(async (db) => {
+    await db.runAsync("INSERT INTO achievements VALUES ('firstArea',1300)");
+    throw new Error('transaction interrupted');
+  })).rejects.toThrow('interrupted');
+  expect((await readDiscoveries()).total).toBe(0);
+  await write((db) => db.runAsync("INSERT INTO achievements VALUES ('firstKm',1000)"));
+  const old = await readDiscoveries();
+  await write(resetDiscoveryReview);
+  await write((db) => db.runAsync("INSERT INTO achievements VALUES ('firstDay',500)"));
+  await reviewDiscoveries(old, true);
+  const current = await readDiscoveries();
+  expect(current.generation).not.toBe(old.generation);
+  expect(current.entries).toHaveLength(1);
+  expect(current.entries[0]).toMatchObject({ id: 'achievement:firstDay', occurred_at: 500 });
+  await reviewDiscoveries(current, true);
+  expect((await readDiscoveries()).total).toBe(0);
+  expect((await recentDiscoveries()).map(({ id }) => id)).toEqual(['achievement:firstKm', 'achievement:firstDay']);
+});
+
+test('the v15 migration keeps existing progress and only enqueues post-migration facts', async () => {
+  const { openDatabaseAsync } = require('expo-sqlite') as typeof import('expo-sqlite');
+  const { migrate } = require('../src/database/schema') as typeof import('../src/database/schema');
+  const { backupVersion, validateBackup } = require('../src/database/backupValidation') as typeof import('../src/database/backupValidation');
+  const db = await openDatabaseAsync('discoveries-v15.db');
+  const reference = await openDatabaseAsync('discoveries-v15-reference.db');
+  try {
+    await migrate(db, 15);
+    await migrate(reference, 15);
+    await db.runAsync("INSERT INTO achievements VALUES ('firstTitle',1000)");
+    await db.runAsync("INSERT INTO preferences VALUES ('welcomed','true')");
+    expect(await backupVersion(db)).toBe(15);
+    await validateBackup(db, reference);
+    await db.execAsync('PRAGMA query_only=OFF; PRAGMA trusted_schema=ON');
+    await migrate(db);
+    expect(await backupVersion(db)).toBe(16);
+    expect(await db.getAllAsync('SELECT * FROM discovery_presentations')).toEqual([]);
+    expect(await db.getFirstAsync("SELECT value FROM preferences WHERE key='welcomed'")).toEqual({ value: 'true' });
+    expect(await db.getFirstAsync("SELECT unlocked_at FROM achievements WHERE id='firstTitle'")).toEqual({ unlocked_at: 1000 });
+    await db.runAsync("INSERT INTO achievements VALUES ('firstArea',2000)");
+    expect(await db.getFirstAsync('SELECT id FROM discovery_presentations')).toEqual({ id: 'achievement:firstArea' });
+  } finally { await reference.closeAsync(); await db.closeAsync(); }
 });

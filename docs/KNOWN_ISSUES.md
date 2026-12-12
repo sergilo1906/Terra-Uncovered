@@ -30,7 +30,7 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 | ISS-005 | Una primera huella de 40 m corroborada en reposo y las estancias elegibles se guardan sin abrir un viaje. Regresiones SQLite cubiertas. |
 | ISS-006 | La posición visual admite precisión reducida. Evidencia física y permanencia mantienen el límite de 22 m. Regresiones cubiertas. |
 | ISS-007 | Reconciliación y diagnóstico locales preparados. Los cortes informados en iPhone requieren una reproducción con la nueva compilación. Expo ya utiliza cambios significativos en su consumidor nativo. |
-| ISS-008 | El mapa ofrece activar la exploración automática como acción principal y conserva el inicio manual en el panel. El onboarding general sigue en el alcance de la fase 39. |
+| ISS-008 | El mapa ofrece activar la exploración automática como acción principal y conserva el inicio manual en el panel. La fase 39 incorpora permisos progresivos y conserva el flujo existente para expediciones manuales. |
 
 ### ISS-001 · Divergencia entre el código instalado en iPhone (`origin/main` v1.0.2) y el código local auditado (v1.1.1)
 - **Área:** Sincronización Git / Compilación iOS (`origin/main` vs `fase34/instalacion-personal-iphone`).
@@ -139,7 +139,7 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 - **Causa (Confirmada):** Diseño informativo lineal de fase 27 sin experiencia interactiva inmediata de mapa/ubicación.
 - **Reproducción:** Abrir app en instalación limpia.
 - **Impacto:** Fricción inicial y primera impresión fría al caer en un mapa sin posición ni descubrimiento.
-- **Solución propuesta:** Onboarding breve de Fase 39 orientado a ver el mapa real con tu ubicación en < 20 segundos.
+- **Implementación:** Dos páginas, estado intermedio persistido y entrada al mapa con o sin permiso inicial. El objetivo de tiempo y la ubicación física quedan en el protocolo. [Fase 39](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md)
 - **Dependencias:** ISS-004, ISS-005.
 - **Fase responsable:** Fase 39.
 - **Criterio de aceptación:** El usuario comprende el producto, concede ubicación y ve su posición y primera revelación en un flujo fluido.
@@ -163,7 +163,7 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 - **Causa (Confirmada):** Diseño minimalista temporal de fase 27 sin tabla/estado de novedades pendientes por ítem.
 - **Reproducción:** Cerrar la app, volver tras 60 s con un hallazgo o cerrar antes de descartar el resumen.
 - **Impacto:** Poca satisfacción al regresar tras caminar o viajar; posibles omisiones o falta de feedback visual.
-- **Solución propuesta:** Ledger de novedades pendientes descartable y persistente en SQLite (Fase 39).
+- **Implementación:** Bandeja persistente, distinción entre anunciar y revisar, y cursor independiente de la apertura. [Fase 39](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md)
 - **Dependencias:** ISS-005.
 - **Fase responsable:** Fase 39.
 - **Criterio de aceptación:** Cada novedad relevante se muestra una sola vez en un panel compacto y descartable sobre el mapa.

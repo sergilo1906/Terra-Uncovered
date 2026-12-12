@@ -65,12 +65,12 @@ El mapa comunica hitos visuales mediante un contrato opcional que no toca el seg
 
 ## 4. Evolución compatible de SQLite
 
-El esquema vigente es v15. Las migraciones conservan las tablas de progreso y mantienen la importación de copias `.terra` desde v6.
+El esquema vigente es v16. Las migraciones conservan las tablas de progreso y mantienen la importación de copias `.terra` desde v6.
 
 | Fase | Extensión de esquema | Tablas o columnas | Compatibilidad |
 | --- | --- | --- | --- |
 | **F36** | Evidencia geográfica sin expedición, cursor de pausa y diagnóstico local | `poi_evidence`, `poi_candidates`, `geography_pending`, `gps_runtime.detached_path`, `gps_diagnostics` | La migración copia las evidencias v14, conserva el borrado en cascada donde hay expedición y mantiene el formato cifrado de las copias. |
-| **F39** | Ledger de novedades pendientes al regresar | `unseen_discoveries` (`id`, `kind`, `ref_id`, `created_at`, `seen_at`) + flag bienvenida | No altera `cells`, `trips` ni `statistics`. |
+| **F39** | Novedades confirmadas y cursor de revisión | `discovery_presentations`, `discovery_review`, preferencia `welcomeStage` | Los disparadores guardan referencias dentro de la transacción de origen. La restauración cambia la generación y toma un nuevo punto de referencia. |
 | **F41–42** | Procedencia e importación histórica reversible | `import_batches`, `route_points.batch_id` (nullable), `imported_points` | `batch_id IS NULL` = exploración física real existente; borrar lote revierte sin tocar datos reales. |
 | **F43** | Álbumes, recuerdos editoriales y media optimizada | `memories`, `memory_items`, `media_assets` (SHA-256, EXIF, ruta de miniatura local) | `trip_photos` antiguo sigue leyéndose y migrándose de forma transparente. |
 

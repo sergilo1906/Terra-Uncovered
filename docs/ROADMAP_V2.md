@@ -47,12 +47,12 @@ Planificación por fases de calidad comercial. **No se avanza automáticamente a
 ## FASE 39 — Bienvenida, primera exploración y novedades al regresar
 - **Objetivo:** Lograr una primera apertura memorable en < 20 segundos y un regreso gratificante tras cada salida sin bloquear el mapa.
 - **Dependencias:** Fases 36, 37 y 38.
-- **Alcance:** Nuevo onboarding breve (7 pasos: bienvenida -> permiso -> posición real -> primera revelación -> sello inicial honesto -> opt-in automático -> mapa), ledger persistente `unseen_discoveries` en SQLite, panel compacto descartable «Desde tu última visita» (estados A–F).
-- **Sistemas afectados:** `src/screens/WelcomeScreen.tsx`, `src/services/useAtlasBrief.ts`, `src/database/schema.ts` (migración v15), `src/screens/ExploreScreen.tsx`.
-- **Entregables:** Onboarding 2.0, migración v15 y sistema de novedades sin repeticiones.
+- **Alcance:** Dos pasos de bienvenida, mapa disponible con permiso contextual, primera huella, propuesta de fondo voluntaria y resumen descartable con referencias SQLite.
+- **Sistemas afectados:** `src/screens/WelcomeScreen.tsx`, `src/services/useAtlasBrief.ts`, `src/database/schema.ts` (migración v16), `src/screens/ExploreScreen.tsx`.
+- **Entregables:** Bienvenida editorial, migración v16 y novedades revisables. [Informe](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md)
 - **Pruebas:** Flujos Jest/React de primer inicio, permiso denegado, precisión reducida y no repetición tras reinicio.
 - **Criterios de aceptación:** Cero km/m² ficticios en bienvenida; novedades se muestran una sola vez y nunca bloquean el mapa.
-- **Riesgos:** Que el permiso *Siempre* en onboarding genere rechazo si no se explica tras la primera revelación.
+- **Estado:** Integración y validación automatizada. El APK de prueba se verificó en emulador Android. La prueba física en iPhone sigue en el protocolo del informe.
 
 ## FASE 40 — Navegación y pantallas principales
 - **Objetivo:** Implantar la arquitectura de 5 pestañas (`MAPA`, `EXPLORAR`, `RECUERDOS`, `PASAPORTE`, `PERFIL`) y retirar la estructura fragmentada de 4 pestañas.

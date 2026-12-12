@@ -11,6 +11,7 @@ import { progressQuery, saveEarnedAchievements } from './achievements';
 import { keepLegacyCoverage, saveCellVisits, type PendingVisit } from './cellVisits';
 import { DailyTotals } from './daily';
 import { database, withFreshDatabase, write } from './database';
+import { resetDiscoveryReview } from './discoveryPresentations';
 import { PlaceVisits } from './visits';
 import { readSnapshot } from './transaction';
 
@@ -206,6 +207,8 @@ export async function eraseProgress(scope: ExplorationScope, includePreferences 
       DELETE FROM unlock_lines; DELETE FROM unlock_totals; DELETE FROM unlock_dirty; DELETE FROM unlock_awards;
       UPDATE unlock_distance SET trip=0, timestamp=0, millimeters=0 WHERE id=1;
       UPDATE statistics SET cells = 0, area = 0, meters = 0, trips = 0, longest = 0 WHERE id = 1`);
+    await db.execAsync('DELETE FROM discovery_presentations');
+    await resetDiscoveryReview(db);
     if (includePreferences) await db.execAsync('DELETE FROM preferences; DELETE FROM personal_goals; DELETE FROM markers');
     return true;
   }, scope);

@@ -170,10 +170,16 @@ export async function countryVisitKeys(country: string, scope: ExplorationScope)
 
 export async function recentLandmarkEvents(scope: ExplorationScope) {
   if (scope !== 'real') return [];
-  return (await database()).getAllAsync<LandmarkVisit & { discovered_at: number; shown: number }>(`SELECT v.*,e.discovered_at,e.shown
-    FROM poi_events e JOIN poi_visits v ON v.place=e.place ORDER BY e.discovered_at DESC,e.place LIMIT 24`);
+  return (await database()).getAllAsync<LandmarkVisit & { discovered_at: number; shown: number }>(`SELECT v.*,e.discovered_at,
+    CASE WHEN p.announced=1 OR p.reviewed>0 THEN 1 ELSE e.shown END AS shown
+    FROM poi_events e JOIN poi_visits v ON v.place=e.place
+    LEFT JOIN discovery_presentations p ON p.id='place:'||e.place
+    ORDER BY e.discovered_at DESC,e.place LIMIT 24`);
 }
 
 export function markLandmarkEventSeen(place: string) {
-  return write((db) => db.runAsync('UPDATE poi_events SET shown=1 WHERE place=?', place));
+  return write(async (db) => {
+    await db.runAsync('UPDATE poi_events SET shown=1 WHERE place=?', place);
+    await db.runAsync('UPDATE discovery_presentations SET reviewed=1 WHERE id=? AND reviewed=0', `place:${place}`);
+  });
 }

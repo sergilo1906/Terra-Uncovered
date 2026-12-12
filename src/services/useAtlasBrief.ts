@@ -1,61 +1,80 @@
-// En tornar a l'atles només resumim avenços que SQLite ja ha confirmat.
-import { useEffect, useState } from 'react';
-import { AppState } from 'react-native';
-import { discoveriesAfter } from '../database/discoveryLedger';
-import { getPreference, savePreference } from '../database/preferences';
+// L'atles observa el progrés confirmat. Obrir o canviar de pestanya no dona cap premi.
+import { useEffect, useRef, useState } from 'react';
+import { getPreference } from '../database/preferences';
+import { claimCelebration, readDiscoveries, reviewDiscoveries, saveCompletedCollections, trackAtlasOpening, type DiscoveryReview } from '../database/discoveryPresentations';
+import { useLandmarkRevision } from '../landmarks/useLandmarkRevision';
+import { useUnlockRevision } from '../unlock/useUnlockRevision';
+import { discoveryBrief, wantsCelebration } from './discoveryBrief';
+import { completedCollections } from './passportCollections';
+import { useAtlasQuery } from './useAtlasQuery';
 
-const lastOpened = 'lastAtlasVisitAt';
-const firstTraceKey = 'firstTracePending';
-const minimumAway = 90_000;
-type Brief = Awaited<ReturnType<typeof discoveriesAfter>>;
-
-export function useAtlasBrief(enabled: boolean, active: boolean, epoch: number, cells: number) {
-  const [stored, setBrief] = useState<{ epoch: number; value: Brief }>();
-  const [seenFirst, setSeenFirst] = useState(false);
-  const [first, setFirst] = useState<{ epoch: number; pending: boolean }>();
+export function useAtlasBrief(enabled: boolean, active: boolean, focused: boolean, epoch: number, revision: string, traveling: boolean) {
+  const places = useLandmarkRevision();
+  const awards = useUnlockRevision('real');
+  const opened = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [pulse, setPulse] = useState<{ epoch: number; id: string }>();
+  const { data, failed, loading, refresh } = useAtlasQuery(String(epoch), readDiscoveries,
+    `${revision}:${places}:${awards}`, enabled && active && focused);
+  const snapshot = enabled ? data : undefined;
+  const brief = snapshot && discoveryBrief(snapshot);
+  const feature = brief?.featured;
+  const generation = snapshot?.generation;
+  const epochRef = useRef(epoch);
+  const reviewing = useRef(false);
+  const checkedCollections = useRef({ generation: '', entries: new Set<string>() });
 
   useEffect(() => {
-    if (!enabled) return;
-    const listener = AppState.addEventListener('change', (status) => {
-      if (status === 'background') void savePreference(lastOpened, String(Date.now())).catch(() => undefined);
-    });
-    return () => listener.remove();
-  }, [enabled]);
-
-  useEffect(() => {
-    if (!enabled || !active) return;
-    let current = true;
-    async function openAtlas() {
-      const now = Date.now();
-      const start = Number(await getPreference(lastOpened));
-      if (!current) return;
-      if (Number.isSafeInteger(start) && start > 0 && now - start >= minimumAway) {
-        const value = await discoveriesAfter('real', start, now);
-        if (!current) return;
-        setBrief(value.area || value.newMeters || value.places || value.awards ? { epoch, value } : undefined);
-      }
-      if (current) await savePreference(lastOpened, String(now));
-    }
-    void openAtlas().catch(() => undefined);
-    return () => { current = false; };
+    epochRef.current = epoch;
+    if (!active) opened.current = false;
+    if (!enabled || !active || opened.current) return;
+    opened.current = true;
+    void trackAtlasOpening().catch(() => undefined);
   }, [enabled, active, epoch]);
 
-  const hasGround = cells > 0;
   useEffect(() => {
-    if (!enabled || !active || !hasGround || seenFirst) return;
+    if (!active || !focused || traveling || !enabled || !generation || !feature || feature.announced) return;
     let current = true;
-    void getPreference(firstTraceKey).then((flag) => {
-      if (current) setFirst({ epoch, pending: flag === 'true' });
-    }).catch(() => undefined);
+    void (async () => {
+      const [places, territories] = await Promise.all([getPreference('landmarkNotices'), getPreference('territoryNotices')]);
+      if (!current || !wantsCelebration(feature, places === 'true', territories === 'true')) return;
+      if (await claimCelebration(generation, feature.id) && current) setPulse({ epoch, id: feature.id });
+    })().catch(() => undefined);
     return () => { current = false; };
-  }, [enabled, active, hasGround, epoch, seenFirst]);
+  }, [active, focused, traveling, enabled, generation, feature, epoch]);
 
-  return { first: enabled && hasGround && !seenFirst && first?.epoch === epoch && first.pending,
-    brief: stored?.epoch === epoch && enabled ? stored.value : undefined,
-    closeFirst: () => {
-      setSeenFirst(true);
-      void savePreference(firstTraceKey, 'false').catch(() => undefined);
-    },
-    close: () => setBrief(undefined),
-  };
+  useEffect(() => {
+    if (!snapshot || !active || !focused) return;
+    if (checkedCollections.current.generation !== snapshot.generation) {
+      checkedCollections.current = { generation: snapshot.generation, entries: new Set() };
+    }
+    const seen = checkedCollections.current.entries;
+    const visited = snapshot.entries.filter(({ id, kind }) => (kind === 'country' || kind === 'place') && !seen.has(id));
+    if (!visited.length) return;
+    for (const { id } of visited) seen.add(id);
+    void completedCollections(visited).then((groups) => groups.length ? saveCompletedCollections(snapshot.generation, groups) : false)
+      .then((changed) => { if (changed) refresh(); })
+      .catch(() => { for (const { id } of visited) seen.delete(id); });
+  }, [active, focused, snapshot, refresh]);
+
+  useEffect(() => {
+    if (!pulse) return;
+    const complete = setTimeout(() => setPulse(undefined), 1_000);
+    return () => clearTimeout(complete);
+  }, [pulse]);
+
+  async function review(reviewed: DiscoveryReview, discard: boolean) {
+    if (reviewing.current) return false;
+    reviewing.current = true;
+    setBusy(true);
+    try {
+      await reviewDiscoveries(reviewed, discard);
+      if (epochRef.current === epoch) refresh();
+      return true;
+    } catch { return false; }
+    finally { reviewing.current = false; setBusy(false); }
+  }
+
+  return { snapshot, brief, busy, review, failed, loading, refresh,
+    pulse: pulse?.epoch === epoch && pulse.id === feature?.id ? pulse.id : undefined };
 }

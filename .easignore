@@ -5,7 +5,7 @@ node_modules/
 dist/
 coverage/
 /studio/
-/docs/capturas-fase37/
+/docs/capturas-fase*/
 android/
 ios/
 *.log

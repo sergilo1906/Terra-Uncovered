@@ -6,21 +6,37 @@ import { FieldIcon } from '../components/FieldIcon';
 import { atlasTabBar, dimensions, foundation, motion, palette, radius, shadow, space, typography } from '../components/theme';
 import { Action, ErrorBanner, Panel } from '../components/ui';
 import { useReducedMotion } from '../components/useReducedMotion';
+import { discoveryCopy } from '../i18n/discoveries';
 import { fieldTrips } from '../i18n/passport';
-import { experience } from '../i18n/experience';
 import { gpsWords } from '../i18n/gps';
 import { useTrackingState } from '../location/status';
 import { atlas } from '../maps/atlasPalette';
 import { ExplorationMap } from '../maps/ExplorationMap';
+import type { AtlasPresentation } from '../maps/mapPresentation';
 import { useAtlasSession, useExploration } from '../services/ExplorationProvider';
 import { useAtlasBrief } from '../services/useAtlasBrief';
 import type { Fix } from '../types/exploration';
-import { formatArea, formatDistance, formatKilometers, formatNumber } from '../utils/format';
+import { DiscoveryPanel } from './DiscoveryPanel';
+import { formatArea, formatDistance } from '../utils/format';
 import { mapRoutePlace, routeCountry, routeText } from '../utils/routeParams';
 
 export function ExploreScreen() {
-  const { scope } = useAtlasSession();
+  const { scope, appActive, fogEpoch, welcomed } = useAtlasSession();
+  const { stats, gps, journalRevision, unlockedBadges } = useExploration();
+  const [focused, setFocused] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const traveling = ['vehicle', 'rail', 'airborne'].includes(gps?.motion.activity ?? '');
+  const discoveries = useAtlasBrief(scope === 'real' && welcomed, appActive, focused, fogEpoch,
+    `${stats.area}:${gps?.pending}:${journalRevision}:${unlockedBadges.length}`, traveling || fullscreen);
+  const refreshDiscoveries = discoveries.refresh;
+  const presentation = useMemo<AtlasPresentation>(() => ({
+    // El mapa pot avisar quan la petjada visible ja s'ha compost. Tornem a llegir els fets confirmats.
+    onEvent(event) { if (event.kind === 'physical-reveal') refreshDiscoveries(); },
+  }), [refreshDiscoveries]);
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
   const navigation = useNavigation();
   const router = useRouter();
   const { placeLat, placeLon, placeFocus, placeZoom, territoryId, markerId, atlasOptions, offlineMap,
@@ -63,18 +79,20 @@ export function ExploreScreen() {
         recordBack={recordId ? returnToRecord : undefined} highlightPlace={!!recordId && recordKind === 'place'}
         offlineMap={routeText(offlineMap)}
         onFullscreen={() => setFullscreen((value) => !value)}
-        optionsRequest={routeText(atlasOptions)}
-        footer={(position, share, sharing) => <ExpeditionPanel position={position} share={share} sharing={sharing} />} />
+        optionsRequest={routeText(atlasOptions)} presentation={presentation} firstDiscoveryAt={discoveries.brief?.first?.occurred_at}
+        footer={(position, share, sharing) => <ExpeditionPanel position={position} share={share} sharing={sharing}
+          discoveries={discoveries} showDiscoveries={focused && appActive && !traveling && scope === 'real'} />} />
     </View>
   );
 }
 
-function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; share: () => void; sharing: boolean }) {
+function ExpeditionPanel({ position, share, sharing, discoveries, showDiscoveries }: {
+  position: Fix | null; share: () => void; sharing: boolean; discoveries: ReturnType<typeof useAtlasBrief>; showDiscoveries: boolean;
+}) {
   const { t, lang, units, stats, trip, busy, trackingPaused, startTrip, stopTrip, pauseTrip, resumeTrip,
-    scope, gps, automatic, appActive, fogEpoch, welcomed, changeAutomatic, pauseExpedition, retryTracking } = useExploration();
+    scope, gps, automatic, appActive, progressReady, error, changeAutomatic, pauseExpedition, retryTracking } = useExploration();
   const router = useRouter();
   const words = fieldTrips[lang];
-  const copy = experience[lang];
   const reduced = useReducedMotion();
   const { width, height, fontScale } = useWindowDimensions();
   const stacked = width / fontScale < 310;
@@ -82,7 +100,6 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
   const [showDetails, setShowDetails] = useState(false);
   const [transition] = useState(() => new Animated.Value(0));
   const simulated = scope === 'simulation';
-  const { first, brief, closeFirst, close } = useAtlasBrief(!simulated && welcomed, appActive, fogEpoch, stats.cells);
 
   function toggle() {
     const next = !expanded;
@@ -97,7 +114,9 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
     }).start(({ finished }) => { if (finished && !next) setShowDetails(false); });
   }
 
-  const area = formatArea(stats.area, lang, units);
+  // El mapa ja presenta els avisos del sensor amb l'acció corresponent; evitem un segon avís igual.
+  const mapShowsLocationIssue = error === 'foregroundDenied' || error === 'gpsDisabled' || error === 'gpsApproximate';
+  const area = progressReady ? formatArea(stats.area, lang, units) : t.loadingRecords;
   const wordsGps = gpsWords[lang];
   const desired = automatic || !!trip;
   const state = useTrackingState(gps, desired && !simulated, trackingPaused, appActive);
@@ -110,45 +129,32 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
     : trip?.pausedAt != null && automatic ? wordsGps.expeditionPaused
       : state === 'stopped' ? t.staleFix : state === 'searching' ? t.awaitingFix
       : (trip?.mode ?? (gps?.profile === 'foreground' ? 'foreground' : 'background')) === 'foreground' ? t.foregroundHint : t.backgroundHint;
+  const firstExploration = progressReady && stats.cells === 0;
   const tripLabel = simulated ? (trip ? t.simulationStop : t.simulationStart) : trip ? t.expeditionFinish
-    : automatic ? (trackingPaused ? t.resumeShort : t.pauseShort) : wordsGps.startAutomatic;
-  const traveling = ['vehicle', 'rail', 'airborne'].includes(gps?.motion.activity ?? '');
-  const briefCopy = first ? copy.firstRevealBody : brief ? [
-    brief.newMeters > 0 ? `${copy.newDistance} ${formatKilometers(brief.newMeters, lang, units)}` : '',
-    brief.area > 0 ? `${copy.physical} ${formatArea(brief.area, lang, units)}` : '',
-    brief.places ? `${copy.places} ${formatNumber(brief.places, lang)}` : '',
-    brief.awards ? `${copy.rewardsEarned} ${formatNumber(brief.awards, lang)}` : '',
-  ].filter(Boolean).join(' · ') : '';
-  const briefPanel = !traveling && (first || brief) ? <>
-    <Text accessibilityRole="header" style={typography.subheading}>{first ? copy.firstReveal : copy.sinceLast}</Text>
-    <Text style={typography.body}>{briefCopy}</Text>
-    <View style={foundation.actions}>
-      {!first && <Action label={copy.seeDiscoveries} compact secondary onPress={() => { close(); router.navigate('/progress'); }} />}
-      <Action label={first ? t.close : copy.dismiss} compact secondary onPress={first ? closeFirst : close} />
-    </View>
-  </> : null;
+    : automatic ? (trackingPaused ? t.resumeShort : t.pauseShort) : firstExploration ? discoveryCopy[lang].startHere : wordsGps.startAutomatic;
 
   return (
     <View style={[styles.footer, width >= 660 && styles.wideFooter]} pointerEvents="box-none">
-      <ErrorBanner />
-      {briefPanel && !expanded && height >= 610 && fontScale <= 1.55 && <Panel style={styles.brief}>{briefPanel}</Panel>}
+      {!mapShowsLocationIssue && <ErrorBanner />}
+      <DiscoveryPanel model={discoveries} enabled={showDiscoveries} compact={expanded || height < 610 || fontScale > 1.55}
+        showQuiet={expanded} />
       <View style={styles.sheet}>
         <View style={[styles.sheetTop, stacked && styles.stacked]}>
           <Pressable onPress={toggle} accessibilityRole="button" accessibilityState={{ expanded }}
-            accessibilityLabel={`${expanded ? t.panelClose : t.panelOpen} · ${status} · ${t.area} ${area}${first ? ` · ${copy.firstReveal}` : ''}`}
+            accessibilityLabel={`${expanded ? t.panelClose : t.panelOpen} · ${status} · ${t.area} ${area}`}
             style={({ pressed }) => [styles.summaryButton, pressed && foundation.pressed]}>
             <View style={styles.readout}>
               <View style={styles.status}>
                 <View style={[styles.dot, active && styles.dotActive, trackingPaused && styles.dotPaused]} />
                 <Text style={styles.statusCopy}>{status}{active && accuracy ? ` · ${accuracy}` : ''}</Text>
               </View>
-              <Text style={styles.area}>{area} <Text style={styles.areaLabel}>{t.locatedArea.toLowerCase()}</Text></Text>
+              <Text style={styles.area}>{area}{progressReady && <Text style={styles.areaLabel}> {t.locatedArea.toLowerCase()}</Text>}</Text>
             </View>
             <FieldIcon name="chevron" flip={expanded} color={palette.gold} size={18} />
           </Pressable>
           <Action label={tripLabel} disabled={busy} onPress={trip ? async () => {
             if (await stopTrip()) router.push({ pathname: '/summary/[id]', params: { id: String(trip.id) } });
-          } : simulated ? startTrip : automatic ? (trackingPaused ? resumeTrip : pauseTrip) : () => changeAutomatic(true)} compact />
+          } : simulated ? startTrip : automatic ? (trackingPaused ? resumeTrip : pauseTrip) : () => changeAutomatic(true, firstExploration ? 'foreground' : undefined)} compact />
         </View>
         {showDetails && (
           <Animated.View accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'}
@@ -165,7 +171,6 @@ function ExpeditionPanel({ position, share, sharing }: { position: Fix | null; s
                 {!simulated && (position || gps?.last_received) && <Text style={typography.small}>
                   {wordsGps.received} · {new Date(position?.timestamp ?? gps!.last_received!).toLocaleTimeString(lang)}
                 </Text>}
-                {briefPanel}
                 <View style={foundation.actions}>
                   {!automatic && !simulated && !trip && <Action compact secondary label={t.expeditionStart} disabled={busy} onPress={startTrip} />}
                   {!simulated && <Action compact secondary label={wordsGps.details} onPress={() => router.push({ pathname: '/settings', params: { gps: '1' } })} />}
@@ -190,7 +195,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: atlas.fog },
   footer: { width: '100%', maxWidth: 575, alignSelf: 'center', gap: space.sm },
   wideFooter: { alignSelf: 'flex-end' },
-  brief: { padding: space.md, gap: space.xs, borderLeftColor: palette.gold, borderLeftWidth: 3 },
   sheet: { backgroundColor: palette.coal, borderColor: palette.darkBorder, borderWidth: 1,
     borderRadius: radius.sheet, padding: space.sm, gap: space.sm, boxShadow: shadow.sheet },
   sheetTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

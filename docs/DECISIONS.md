@@ -107,3 +107,7 @@ La fase 37 selecciona cartografía de atlas, serif editorial y controles nativos
 ## ADR-014 · Un atlas compartido y oclusión visual por capas
 
 Se conserva MapLibre Native con un estilo vectorial común y variantes de fuentes para red, mundo local y paquetes regionales. Un solo sombreado 2D por encima del velo y por debajo de océanos y referencias aporta contexto con elevación real. La máscara opaca y su borde difuminado utilizan las geometrías de exploración existentes. La trama de premio se dibuja fuera de terreno físico. La tipografía del mapa usa los glifos de OpenFreeMap para evitar otro servicio remoto. Se evita duplicar motores, incorporar shaders, descargar elevación o almacenar máscaras ráster. Registros, firma y radio físico mantienen sus contratos. [Decisión y validación](FASE_38_REDISENO_CARTOGRAFICO.md)
+
+## ADR-015 · Presentación confirmada en SQLite
+
+La v16 guarda referencias de novedades dentro de la transacción que confirma su hecho. Se separan apertura, reclamo de animación y revisión. Una sola fila de referencia compara superficie y distancia única sin duplicar métricas. La importación cambia la generación de los avisos y la UI no puede confirmar una revisión de una base anterior. [Fase 39](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md)

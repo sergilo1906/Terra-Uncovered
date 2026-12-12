@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { backupApplicationId, backupVersion, validateBackup } from '../database/backupValidation';
 import { database, queueDatabaseUse } from '../database/database';
 import { directoryPickerCancelled, LocalDataError, localDataFailure } from '../database/failures';
+import { resetDiscoveryReview } from '../database/discoveryPresentations';
 import { currentSchemaVersion, migrate } from '../database/schema';
 import { restoreSnapshot } from '../database/restore';
 import { decryptBackup, encryptedHeaderBytes, encryptedPayloadSize, encryptedSize, encryptBackup, hasEncryptedHeader,
@@ -267,6 +268,7 @@ async function restoreValidatedFile(folder: Directory, staged: File, confirm: (s
       DELETE FROM preferences WHERE key IN ('localGpsNoticesSince', 'lastAtlasVisitAt')
         OR (key='firstTracePending' AND EXISTS (SELECT 1 FROM cells));
       PRAGMA application_id=0`);
+    await resetDiscoveryReview(source);
     await assertIntegrity(source);
     const details = await backupSummary(source, version);
     const live = await database();

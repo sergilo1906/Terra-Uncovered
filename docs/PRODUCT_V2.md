@@ -84,12 +84,7 @@ No es un rastreador deportivo genérico ni una hoja de cálculo de kilómetros: 
 
 ## 5. Primera apertura (Onboarding breve — Fase 39)
 
-1. **Bienvenida visual (Pantalla 1):** Ilustración de atlas vivo + lema *«El mapa de tu vida»* + 3 líneas claras + botón principal **Comenzar** (y acceso secundario discreto a *Restaurar copia .terra* para usuarios que cambian de móvil).
-2. **Solicitud contextual (Pantalla 2):** Explicación honesta (*«Necesitamos tu ubicación para mostrarte dónde estás y empezar a revelar tu mapa. Tus rutas nunca salen de tu teléfono»*) -> **Permitir ubicación**.
-3. **Localización e impacto inicial (Transición directa al Mapa):** El mapa vuela suavemente a la ciudad/calle real del usuario, disipa suavemente la niebla en el primer radio de 40 m válido y muestra una tarjeta de **Primer descubrimiento** (o sello de bienvenida si no hay fix preciso todavía).
-4. **Exploración automática voluntaria (Lámina inferior breve):** *«¿Quieres que tu mapa se descubra solo mientras caminas o viajas?»* -> **Activar exploración automática** (lanza flujo de permiso *Siempre*) o **Ahora no** (permite usar la app en primer plano).
-5. **Acceso inmediato al mapa:** La lámina se cierra y el usuario ya está operando el mapa real.
-6. **Importación histórica diferida:** Tras la primera sesión (o desde *Recuerdos* / *Perfil*), una tarjeta opcional invita a *«Recuperar viajes pasados desde tus fotos o rutas»* sin bloquear nunca la primera exploración.
+La bienvenida ofrece una página de identidad y una explicación breve de ubicación. El segundo paso se conserva al salir. Se puede abrir el atlas sin ubicación o solicitar captura mientras la aplicación está abierta. La primera huella confirmada activa «Primeros pasos» y permite elegir si se autoriza el fondo. Las copias se importan desde Ajustes. Los perfiles existentes abren directamente el mapa. [Flujo de fase 39](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md)
 
 ---
 
@@ -97,13 +92,13 @@ No es un rastreador deportivo genérico ni una hoja de cálculo de kilómetros: 
 
 ### Principios de diseño
 - **No bloqueante:** Nunca lanza un modal a pantalla completa que tape el mapa al abrir. Se presenta como un **panel compacto descartable** en la zona inferior/superior del mapa (máximo ~28 % de altura) o una píldora colapsada.
-- **Sin repeticiones:** Cada evento nuevo en SQLite (celdas/superficie acumulada desde corte, visita a ciudad/monumento, desbloqueo territorial, logro, expedición cerrada, sugerencia fotográfica) registra su estado de visualización (`seen_at` / cursor persistido en SQLite). Cerrar y reabrir la app no vuelve a celebrar lo ya visto.
+- **Sin repeticiones:** Cada evento nuevo en SQLite (celdas/superficie acumulada desde corte, visita a ciudad/monumento, desbloqueo territorial, logro, expedición cerrada) registra el estado de anuncio y revisión en SQLite. Cerrar y reabrir la app no vuelve a celebrar lo ya visto.
 
 ### Estados diferenciados
 
 | Caso | Comportamiento visual | Acción principal |
 | --- | --- | --- |
-| **A. Existen nuevos descubrimientos** | Tarjeta compacta cálida con mini-resumen visual (ej. `+18.400 m² · 1,2 km nuevos · 1 monumento · 3 fotos sugeridas`). | *Ver resumen / Recuerdos* o *Descartar* (deslizar / cerrar). |
+| **A. Existen nuevos descubrimientos** | Tarjeta compacta cálida con mini-resumen visual (ej. `+18.400 m² · 1,2 km nuevos · 1 monumento`). | *Ver descubrimientos* o *Descartar* (deslizar / cerrar). |
 | **B. No existen novedades** | Sin tarjeta invasiva; el mapa abre limpio directamente en la posición actual. | — |
 | **C. Evidencias pendientes** | Píldora sutil en cabecera/panel: *«Procesando N ubicaciones recientes…»* que actualiza al terminar el drenaje de cola. | Automático; desaparece al completar. |
 | **D. Seguimiento pausado** | Indicador claro en el control de estado del mapa: *«Exploración en pausa»*. | Botón en 1 toque: *Reanudar*. |
