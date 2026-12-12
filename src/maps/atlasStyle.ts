@@ -2,8 +2,8 @@
 import type { LayerSpecification, LineLayerSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import type { Language } from '../i18n/strings';
-import { atlasGround, atlasInk } from './atlasDetail';
-import { atlasGlyphs, countryNames, detailNames } from './atlasLabels';
+import { atlasGround, atlasInk, atlasRelief } from './atlasDetail';
+import { atlasGlyphs, detailNames, referenceNames } from './atlasLabels';
 import { atlas } from './atlasPalette';
 
 const vector = 'openfreemap';
@@ -22,7 +22,7 @@ export const atlasCredits = [
   { label: 'Natural Earth', url: 'https://www.naturalearthdata.com/about/terms-of-use/' },
 ];
 
-export const onlineFogAnchor = 'atlas-world-water';
+export const onlineFogAnchor = 'atlas-atmosphere-end';
 export const offlineFogAnchor = 'atlas-world-water';
 export const atlasInkAnchor = 'atlas-ink-end';
 export const atlasReferenceAnchor = 'atlas-reference-end';
@@ -47,16 +47,21 @@ export function atlasBoundaries(local: boolean): LineLayerSpecification[] {
     'line-color': atlas.ink, 'line-width': 0.72, 'line-opacity': 0.66,
   } }];
   return [
-    { id: 'atlas-world-engraving', type: 'line', source: 'world', maxzoom: 5.5, paint: {
-      'line-color': '#5B5140', 'line-width': ['interpolate', ['linear'], ['zoom'], 0, 0.65, 5, 0.92], 'line-opacity': 0.71,
+    { id: 'atlas-world-engraving', type: 'line', source: 'world', maxzoom: 6, paint: {
+      'line-color': '#5B5140', 'line-width': ['interpolate', ['linear'], ['zoom'], 0, 0.65, 5, 0.92],
+      'line-opacity': ['interpolate', ['linear'], ['zoom'], 4.8, 0.71, 6, 0],
     } },
-    { id: 'atlas-country-borders', type: 'line', source: vector, 'source-layer': 'boundary', minzoom: 5.5, maxzoom: 12,
+    { id: 'atlas-country-borders', type: 'line', source: vector, 'source-layer': 'boundary', minzoom: 4.8, maxzoom: 12,
       filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1], ['!=', ['get', 'disputed'], 1]],
       paint: { 'line-color': atlas.frontier, 'line-width': ['interpolate', ['linear'], ['zoom'], 5.5, 0.61, 9, 0.99],
-        'line-opacity': 0.73, 'line-dasharray': [3.4, 1.9] } },
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 4.8, 0, 6, 0.73, 11, 0.73, 12, 0], 'line-dasharray': [3.4, 1.9] } },
     { id: 'atlas-disputed-borders', type: 'line', source: vector, 'source-layer': 'boundary', minzoom: 5.5, maxzoom: 12,
       filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1], ['==', ['get', 'disputed'], 1]],
       paint: { 'line-color': atlas.frontier, 'line-width': 0.8, 'line-opacity': 0.64, 'line-dasharray': [1, 2.8] } },
+    { id: 'atlas-region-borders', type: 'line', source: vector, 'source-layer': 'boundary', minzoom: 5.8, maxzoom: 11,
+      filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1], ['!=', ['get', 'disputed'], 1]],
+      paint: { 'line-color': atlas.frontier, 'line-width': 0.77, 'line-dasharray': [1.5, 2.5],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 5.8, 0, 7.3, 0.65, 9.5, 0.65, 11, 0] } },
   ];
 }
 
@@ -113,8 +118,10 @@ export function makeAtlasStyle(language: Language, managedLayers = false): Style
       ...atlasGround(vector),
       paperGrain,
       ...atlasInk(vector),
-      ...managedLayers ? [anchor(atlasInkAnchor)] : atlasDetailedLabels(language),
+      ...(managedLayers ? [anchor(atlasInkAnchor)] : atlasDetailedLabels(language)),
       // La màscara opaca s'insereix aquí. A sobre es dibuixen només referències generals.
+      anchor(onlineFogAnchor),
+      atlasRelief,
       worldWater,
       { id: 'atlas-unknown-ocean', type: 'fill', source: vector, 'source-layer': 'water', minzoom: 5.5,
         filter: ['==', ['get', 'class'], 'ocean'], paint: { 'fill-color': atlas.water } },
@@ -123,11 +130,11 @@ export function makeAtlasStyle(language: Language, managedLayers = false): Style
           'line-color': '#556866', 'line-width': ['interpolate', ['linear'], ['zoom'], 5.5, 0.7, 10, 1.08],
           'line-opacity': 0.58,
         } },
-      ...(managedLayers ? [] : [...atlasBoundaries(false), atlasCountryLabels(language)]),
+      ...(managedLayers ? [] : [...atlasBoundaries(false), ...atlasReferenceLabels(language)]),
       anchor(atlasReferenceAnchor),
     ],
   };
 }
 
 export const atlasDetailedLabels = (language: Language) => detailNames(language, vector);
-export const atlasCountryLabels = (language: Language) => countryNames(language, vector);
+export const atlasReferenceLabels = (language: Language) => referenceNames(language, vector);

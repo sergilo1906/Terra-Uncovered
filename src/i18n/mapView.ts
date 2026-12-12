@@ -1,7 +1,7 @@
 // Textos dels controls que només canvien la presentació del mapa.
 export const mapViewWords = {
   es: {
-    options: 'Vista del atlas', exploration: 'Exploración', physical: 'Recorrido real', territories: 'Territorios',
+    options: 'Vista del atlas', findPlace: 'Buscar lugares', exploration: 'Exploración', physical: 'Recorrido real', territories: 'Territorios',
     unknown: 'Por descubrir', awarded: 'Desbloqueado', explored: 'Recorrido físicamente',
     overviewLegend: 'Los puntos dorados señalan terreno recorrido a escala mundial.',
     places: 'Lugares en el mapa', known: 'En zonas reveladas', pending: 'Incluir pendientes', hidden: 'Ocultar',
@@ -15,10 +15,10 @@ export const mapViewWords = {
     today: 'Hoy', lastWeek: 'Últimos 7 días', lastMonth: 'Último mes', lastYear: 'Último año',
     firstMonth: 'Mi primer mes', gpsAvailable: 'GPS disponible', selection: 'Territorio seleccionado',
     official: 'Frontera oficial', zone: 'Zona de exploración', gpsSeal: 'Posición GPS',
-    legendToggle: 'Ver leyenda', legendClose: 'Ocultar leyenda',
+    legendToggle: 'Ver leyenda', legendClose: 'Ocultar leyenda', loadingFootprints: 'Preparando terreno descubierto…',
   },
   en: {
-    options: 'Atlas view', exploration: 'Exploration', physical: 'GPS tracks', territories: 'Territories',
+    options: 'Atlas view', findPlace: 'Find places', exploration: 'Exploration', physical: 'GPS tracks', territories: 'Territories',
     unknown: 'Uncharted', awarded: 'Unlocked', explored: 'Physically explored',
     overviewLegend: 'Gold points mark explored ground when zoomed out.',
     places: 'Places on the map', known: 'In revealed areas', pending: 'Include pending', hidden: 'Hide',
@@ -32,6 +32,6 @@ export const mapViewWords = {
     today: 'Today', lastWeek: 'Last 7 days', lastMonth: 'Past month', lastYear: 'Past year',
     firstMonth: 'My first month', gpsAvailable: 'GPS available', selection: 'Selected territory',
     official: 'Official boundary', zone: 'Exploration zone', gpsSeal: 'GPS position',
-    legendToggle: 'Show legend', legendClose: 'Hide legend',
+    legendToggle: 'Show legend', legendClose: 'Hide legend', loadingFootprints: 'Preparing explored terrain…',
   },
 };

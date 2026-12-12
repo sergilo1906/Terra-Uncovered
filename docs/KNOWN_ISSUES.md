@@ -189,7 +189,7 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 - **Causa (Confirmada):** Capas básicas de MapLibre de fase 25 sin tratamiento atmosférico multinivel ni jerarquía visual diferenciada para escalas mundial/nacional/regional/local.
 - **Impacto:** Abrir el mapa por primera vez o en una ciudad nueva resulta visualmente apagado.
 - **Solución propuesta:** Rediseño cartográfico en 4 escalas con niebla orgánica, relieve real integrado y transiciones suaves manteniendo intacta la contabilidad H3 (Fase 38).
-- **Fase responsable:** Fase 38.
+- **Fase responsable:** Fase 38. Resuelta en el estilo y revisada en capturas cartográficas. Pendiente comprobar la transición y los efectos sobre el mapa nativo en teléfonos. [Evidencia](FASE_38_REDISENO_CARTOGRAFICO.md)
 - **Criterio de aceptación:** Mapa atractivo incluso con 0 % explorado y transición orgánica clara entre niebla, territorio premiado y huella recorrida.
 
 ### ISS-014 · Barra de atribuciones del mapa invasiva y controles flotantes recargados
@@ -198,7 +198,7 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 - **Evidencia:** Captura real `06-mapa-parcial.png`.
 - **Causa (Confirmada):** Chip textual completo permanente en lugar de icono/botón compacto de atribuciones.
 - **Impacto:** Ruido visual sobre el mapa y pérdida de superficie cartográfica útil.
-- **Solución propuesta:** Botón compacto `ⓘ` (cumpliendo requisitos de atribución al tocar) y HUD flotante estilizado (Fase 38).
+- **Implementación:** Iconos compactos de búsqueda y capas, panel editorial y atribución visible con enlaces. Queda por medir el área útil con Safe Areas, fuentes grandes y el panel inferior. [Evidencia](FASE_38_REDISENO_CARTOGRAFICO.md)
 - **Fase responsable:** Fase 38.
 - **Criterio de aceptación:** >85 % de área cartográfica despejada en reposo manteniendo acceso legal a todas las licencias.
 
@@ -240,6 +240,7 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 - **Impacto:** Posibles caídas de FPS o retardo al entrar a zonas urbanas muy exploradas tras años de uso.
 - **Solución propuesta:** Caché binaria/simplificación adaptativa por zoom, optimización de teselas y perfilado real en dispositivo (Fase 38 y Fase 49).
 - **Fase responsable:** Fases 38, 49.
+- **Evidencia de fase 38:** La consulta urbana fría en el banco sintético superó 300 ms con 100.000 y 1.000.000 celdas. La carga incremental y la medición del render nativo son pruebas distintas. [Banco reproducido](FASE_38_REDISENO_CARTOGRAFICO.md)
 - **Criterio de aceptación:** Mapa cercano a 60 FPS en dispositivo de referencia y carga inicial de vista < 300 ms con historial denso.
 
 ### ISS-019 · Cobertura desigual de lugares emblemáticos y ciudades en catálogos mundiales

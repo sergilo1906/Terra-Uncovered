@@ -136,6 +136,12 @@ test('clips the antimeridian without drawing a feather on either tile edge', () 
     expect(lines[0].geometry.coordinates.slice(1).every(([lng], i) => lng !== edge || lines[0].geometry.coordinates[i][0] !== edge)).toBe(true);
   }
   expect(discoveredTerrain(bounds, [], [stroke])).toEqual([]);
+  const toEast = { latitude: 1, longitude: 179.999 };
+  const toWest = { latitude: 1, longitude: -179.999 };
+  const world = collection(featuresFor(discoveredTerrain(worldBounds, [], [{ ...stroke, from: toEast, to: toWest }])));
+  expect(contains(world, 179.9999, 1)).toBe(true);
+  expect(contains(world, -179.9999, 1)).toBe(true);
+  expect(contains(world, 0, 1)).toBe(false);
 });
 
 test('animates only the newly opened strip and leaves exact replays unchanged', async () => {

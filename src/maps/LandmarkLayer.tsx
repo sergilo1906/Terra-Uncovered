@@ -21,7 +21,7 @@ export const landmarkImages = Object.fromEntries(Object.entries(landmarkIcons).m
 
 export function LandmarkLayer({ view, onCluster, filters }: {
   view: Viewport;
-  onCluster: (center: [number, number], zoom: number) => void;
+  onCluster: (center: [number, number], expansion: Promise<number>) => void;
   filters: AtlasFilters;
 }) {
   const router = useRouter();
@@ -75,8 +75,8 @@ export function LandmarkLayer({ view, onCluster, filters }: {
         if (point?.geometry.type !== 'Point') return;
         const [lon, lat] = point.geometry.coordinates;
         if (point.properties?.cluster) {
-          void source.current?.getClusterExpansionZoom(Number(point.properties.cluster_id))
-            .then((zoom) => onCluster([lon, lat], zoom)).catch(() => undefined);
+          const expansion = source.current?.getClusterExpansionZoom(Number(point.properties.cluster_id));
+          if (expansion) onCluster([lon, lat], expansion);
         } else if (typeof point.properties?.id === 'string' && typeof point.properties.country === 'string') {
           openPlace(point.properties.id, point.properties.country);
         }

@@ -68,3 +68,7 @@ El protocolo general sigue pendiente para el iPhone del propietario. La fase 36 
 ## Aceptación de la biblioteca 2.0
 
 Comprobar contraste 4,5:1 en pares funcionales de texto y 3:1 en límites relevantes, objetivos táctiles de 48 dp, flujos operables, Safe Areas y movimiento reducido. Revisar ambos temas y texto ampliado. Las capturas son evidencia de la plataforma, ventana y estado inspeccionados. Mantener pendiente VoiceOver, TalkBack con lector activo y validación física donde no se hayan ejecutado. [Estudio de la fase 37](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)
+
+## Aceptación cartográfica de la fase 38
+
+Comprobar el orden del estilo con y sin conexión, cuatro escalas renderizadas, máscara opaca, trama de recompensa y antimeridiano. Los resultados de Node y MapLibre GL JS avalan sus respectivos escenarios. Para aprobar la experiencia nativa hace falta repetir gestos, transición del GPS, control en pantalla pequeña, Safe Areas, tema y modo offline en Android y iPhone. Revisar la lectura del mismo historial antes y después de actualizar. [Evidencia y protocolo de 15 pasos](FASE_38_REDISENO_CARTOGRAFICO.md)

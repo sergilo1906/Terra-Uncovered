@@ -16,6 +16,13 @@ export function validMapPosition(fix: Fix) {
     (fix.accuracy == null || (Number.isFinite(fix.accuracy) && fix.accuracy >= 0));
 }
 
+// L'accés aproximat mai es presenta com un senyal precís, encara que la mostra sigui recent.
+export function positionAppearance(fix: Fix | null, stale: boolean, approximate: boolean) {
+  if (!fix || !validMapPosition(fix)) return 'unavailable';
+  if (stale) return 'remembered';
+  return approximate || fix.accuracy == null || fix.accuracy > MAX_GPS_ACCURACY_METERS ? 'approximate' : 'live';
+}
+
 export function courseFromFixes(previous: Fix | undefined, next: Fix) {
   if (!previous || !validMapPosition(previous) || !validMapPosition(next) ||
     previous.accuracy == null || next.accuracy == null ||
@@ -29,7 +36,7 @@ export function courseFromFixes(previous: Fix | undefined, next: Fix) {
 
 export function accuracyCircle(fix: Fix) {
   if (!validMapPosition(fix) || fix.accuracy == null ||
-    fix.accuracy <= 0 || fix.accuracy > 1_000) return;
+    fix.accuracy <= 0 || fix.accuracy > 100_000) return;
   const vertices = Array.from({ length: 40 }, (_, index) => {
     const point = destination(fix, fix.accuracy!, index * Math.PI / 20);
     return [fix.longitude + wrapLongitude(point.longitude - fix.longitude), point.latitude] as [number, number];

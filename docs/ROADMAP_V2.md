@@ -42,6 +42,7 @@ Planificación por fases de calidad comercial. **No se avanza automáticamente a
 - **Pruebas:** Pruebas de geometría/antimeridiano/offline MBTiles + comprobación visual de las 4 escalas en dispositivo real.
 - **Criterios de aceptación:** Mapa atractivo al 0 %, > 85 % de área despejada, separación nítida huella vs premio vs niebla, cero inflación matemática H3.
 - **Riesgos:** Coste de `polygon-clipping` o capas complejas degradando FPS en zooms medios.
+- **Estado:** Integración local y comprobaciones automatizadas. La validación cartográfica y las pruebas físicas se registran en el informe. El contrato de eventos queda disponible para la Fase 39. [Evidencia de la fase 38](FASE_38_REDISENO_CARTOGRAFICO.md)
 
 ## FASE 39 — Bienvenida, primera exploración y novedades al regresar
 - **Objetivo:** Lograr una primera apertura memorable en < 20 segundos y un regreso gratificante tras cada salida sin bloquear el mapa.

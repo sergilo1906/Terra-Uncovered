@@ -11,7 +11,6 @@ import { ShareAtlasDialog, type AtlasShareMode } from '../components/ShareAtlasD
 import { getMarker, listMarkers } from '../database/atlasRepository';
 import { passportLedger, postcardCountries } from '../database/discoveryLedger';
 import { getPreference, savePreference } from '../database/preferences';
-import { MAX_GPS_ACCURACY_METERS } from '../exploration/config';
 import { territoryEntry } from '../geography/catalog';
 import { locateTerritories } from '../geography/locate';
 import { experience } from '../i18n/experience';
@@ -26,8 +25,13 @@ import { useAtlasQuery } from '../services/useAtlasQuery';
 import { continentName } from '../services/discoverAtlas';
 import { shareAtlasImage, shareTerritoryImage } from '../services/shareAtlas';
 import type { Bounds, Coordinate, Fix, SavedMarker } from '../types/exploration';
-import { distanceMeters, MERCATOR_LIMIT, wrapLongitude } from '../utils/geo';
+import { distanceMeters, wrapLongitude } from '../utils/geo';
 import { AtlasAttribution, AtlasControls, AtlasScale } from './AtlasHud';
+import { DesignThemeProvider } from '../design/ThemeContext';
+import { IconButton } from '../components/v2/Primitives';
+import { atlasCameraCenter, canFollowPosition, locationZoom } from './atlasCamera';
+import { atlasTitleFont } from './atlasLabels';
+import { AtlasPositionLayer } from './AtlasPositionLayer';
 import { AtlasOptions } from './AtlasOptions';
 import { atlas, atlasImages } from './atlasPalette';
 import { makeAtlasStyle, makeLocalAtlasStyle, makeRegionalAtlasStyle, offlineFogAnchor, onlineFogAnchor } from './atlasStyle';
@@ -46,10 +50,12 @@ import { MarkerBook, markerColors, type MarkerSelection } from './MarkerBook';
 import { useAtlasMode } from './useAtlasMode';
 import { useFog } from './useFog';
 import { useMapNotices } from './useMapNotices';
+import type { AtlasPresentation } from './mapPresentation';
+import { useMapPresentation } from './useMapPresentation';
 import { useTerritoryFog } from './useTerritoryFog';
 import { useReducedMotion } from '../components/useReducedMotion';
 import { recordBeta } from '../services/betaMetrics';
-import { accuracyCircle, courseFromFixes, positionMaxAge, validMapPosition } from './positionOverlay';
+import { courseFromFixes, positionAppearance, positionMaxAge, validMapPosition } from './positionOverlay';
 import { TerritorySheet } from './TerritorySheet';
 import { atlasFrontiers, atlasTerritoryAt, loadRewardGeometry, outlineBounds, territoryOutline } from './unlockGeometry';
 import { type AtlasArea, type AtlasViewport, atlasViewportPreference, canReuseAtlasArea, degreesFromNorth, discoveryBounds, flatMapBounds,
@@ -71,6 +77,7 @@ interface MapProps {
   place?: Coordinate & { key: string; zoom?: number; territory?: string; markerId?: number };
   optionsRequest?: string;
   offlineMap?: string;
+  presentation?: AtlasPresentation;
 }
 
 const emptyMap = composePhysicalFog([]);
@@ -81,16 +88,17 @@ const onlineStyle = makeAtlasStyle('en', true);
 
 export function ExplorationMap(props: MapProps) {
   const { scope, fogEpoch, t } = useAtlasSession();
+  const reduced = useReducedMotion();
   const load = useCallback(() => scope === 'real' ? getPreference(atlasViewportPreference) : Promise.resolve(null), [scope]);
   const saved = useAtlasQuery(`${scope}:${fogEpoch}`, load);
   if (saved.data === undefined && !saved.failed) return <View style={[styles.mapFrame, styles.loading]}>
     <ActivityIndicator accessibilityLabel={t.loadingMap} color={palette.gold} />
     <Text style={typography.bodyLight}>{t.loadingMap}</Text>
   </View>;
-  return <AtlasMap {...props} restored={restoreViewport(saved.data)} />;
+  return <DesignThemeProvider overrideReducedMotion={reduced}><AtlasMap {...props} restored={restoreViewport(saved.data)} /></DesignThemeProvider>;
 }
 
-function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscreen, onFullscreen, restored, historical = false, before, since, place, optionsRequest, offlineMap }: MapProps & { restored?: AtlasViewport }) {
+function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscreen, onFullscreen, restored, historical = false, before, since, place, optionsRequest, offlineMap, presentation }: MapProps & { restored?: AtlasViewport }) {
   const { fix, trip, fogUpdate, fogEpoch, scope, lang, t, scenario, appActive, localAtlasOnly, units, gps } = useExploration();
   const navigation = useNavigation();
   const router = useRouter();
@@ -131,7 +139,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
   const [focused, setFocused] = useState(false);
   useFocusEffect(useCallback(() => {
     setFocused(true);
-    return () => setFocused(false);
+    return () => { tap.current++; setFocused(false); };
   }, []));
   useFocusEffect(useCallback(() => {
     if (scope !== 'real' || historical) return;
@@ -210,6 +218,8 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
     simulated && debugBlocks && since === undefined);
   const earlier = useFog(visible.bounds, visible.zoom, scope, fogEpoch, fogUpdate, since, trackingView && filters.physical && since !== undefined);
   const fogFailed = physical.failed || (since !== undefined && earlier.failed);
+  const footprintPending = trackingView && filters.physical && visible.zoom >= 10.5 && !fogFailed &&
+    (!physical.loaded || (since !== undefined && !earlier.loaded));
   const { fog, edge } = useMemo(() => {
     if (!filters.physical) return emptyMap;
     if (since === undefined) return physical;
@@ -314,10 +324,9 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
       cameraTouched.current = true;
       saveOnSettle.current = true;
     }
-    const next = {
-      center: [position.longitude, Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, position.latitude))] as [number, number],
-      zoom: zoom ?? Math.max(viewport.current.zoom, 15.75),
-    };
+    const center = atlasCameraCenter(position, viewport.current.center[0]);
+    if (!center) return;
+    const next = { center, zoom: zoomStep(zoom ?? Math.max(viewport.current.zoom, 15.75), 0) };
     if (reduced) camera.current.jumpTo(next);
     else camera.current.flyTo({ ...next, duration: 620 });
   }, [reduced]);
@@ -367,25 +376,26 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
     initialPosition.current = source;
     if (initialPosition.current === 'live' && viewport.current.zoom >= 13 &&
       distanceMeters({ longitude: viewport.current.center[0], latitude: viewport.current.center[1] }, fix) < 12) return;
-    flyToFix(fix, precision > 1_000 ? 10 : precision > 100 ? 12 : 15.75, true);
+    flyToFix(fix, locationZoom(fix.accuracy, viewport.current.zoom, visual.access === 'approximate', source === 'cached'), true);
   }, [visual, flyToFix, historical, mapKey, place, readyKey, restored, trackingView]);
 
   useEffect(() => {
-    if (!trackingView || readyKey !== mapKey || cameraMode === 'free' || !currentPosition || stalePosition ||
-      currentPosition.accuracy == null || currentPosition.accuracy > MAX_GPS_ACCURACY_METERS) {
+    if (!trackingView || readyKey !== mapKey || cameraMode === 'free' || !currentPosition ||
+      !canFollowPosition(currentPosition, stalePosition, visual.access === 'approximate')) {
       followedFix.current = undefined;
       return;
     }
     const last = followedFix.current;
     const heading = cameraMode === 'course' ? bearing : undefined;
-    if (last && distanceMeters(last.fix, currentPosition) < Math.max(4, currentPosition.accuracy * 0.4) &&
+    if (last && distanceMeters(last.fix, currentPosition) < Math.max(4, (currentPosition.accuracy ?? 0) * 0.4) &&
       (heading === undefined || last.bearing !== undefined && Math.abs(degreesFromNorth(heading - last.bearing)) < 8)) return;
     followedFix.current = { fix: currentPosition, bearing: heading };
-    const center: [number, number] = [currentPosition.longitude, Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, currentPosition.latitude))];
+    const center = atlasCameraCenter(currentPosition, viewport.current.center[0]);
+    if (!center) return;
     const options = { center, ...(heading === undefined ? {} : { bearing: heading }) };
     if (reduced) camera.current?.jumpTo(options);
     else camera.current?.easeTo({ ...options, duration: 420 });
-  }, [trackingView, cameraMode, currentPosition, bearing, stalePosition, readyKey, mapKey, reduced]);
+  }, [trackingView, cameraMode, currentPosition, bearing, stalePosition, visual.access, readyKey, mapKey, reduced]);
 
   async function recenter() {
     if (locatingRef.current) return;
@@ -404,9 +414,8 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
       if (request !== tap.current || !navigation.isFocused()) return;
       if ('issue' in result) return;
       if (validMapPosition(result.fix)) {
-        const precision = result.fix.accuracy ?? Infinity;
-        const zoom = precision > 1_000 ? 10 : precision > 100 ? 12 : Math.max(viewport.current.zoom, 15);
-        flyToFix(result.fix, zoom);
+        const remembered = result.source === 'cached' || Date.now() - result.fix.timestamp >= positionMaxAge;
+        flyToFix(result.fix, locationZoom(result.fix.accuracy, viewport.current.zoom, visual.access === 'approximate', remembered));
       } else setLocationError('noPosition');
     } catch {
       if (request === tap.current && navigation.isFocused()) setLocationError('noPosition');
@@ -475,6 +484,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
 
   function changeZoom(step: number) {
     if (!camera.current) return;
+    tap.current++;
     cameraTouched.current = true;
     const now = Date.now();
     const pending = zoomTarget.current;
@@ -485,18 +495,15 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
   }
 
   function returnNorth() {
+    tap.current++;
     cameraTouched.current = true;
     setCameraMode((current) => current === 'course' ? 'follow' : current);
     saveOnSettle.current = true;
     camera.current?.setStop({ bearing: 0, duration: reduced ? 0 : 320, easing: 'ease' });
   }
 
-  const marker = useMemo<Feature<Point> | undefined>(() => currentPosition ? {
-    type: 'Feature',
-    properties: { stale: stalePosition, bearing: bearing ?? 0, directed: bearing !== undefined },
-    geometry: { type: 'Point', coordinates: [currentPosition.longitude, currentPosition.latitude] },
-  } : undefined, [currentPosition, stalePosition, bearing]);
-  const accuracy = useMemo(() => currentPosition && !stalePosition ? accuracyCircle(currentPosition) : undefined, [currentPosition, stalePosition]);
+  const approximate = !simulated && visual.access === 'approximate';
+  const positionState = positionAppearance(currentPosition, stalePosition, approximate);
   const visualNotice = historical || simulated || !focused ? null
     : visual.access === 'gpsDisabled' ? t.gpsDisabled
       : visual.access === 'foregroundDenied' ? t.foregroundDenied
@@ -509,7 +516,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
   function inspectTerritory(point: Coordinate, zoom: number, fromGps = false, accuracy = 0) {
     const request = ++tap.current;
     void atlasTerritoryAt(point, zoom, accuracy).then((id) => {
-      if (request !== tap.current) return;
+      if (request !== tap.current || !navigation.isFocused()) return;
       if (id) {
         showTerritory({ id, fromGps });
         if (!fromGps) setSelectedTerritory(id);
@@ -549,6 +556,9 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
   const traveling = ['vehicle', 'rail', 'airborne'].includes(gps?.motion.activity ?? '');
   const notice = useMapNotices(trackingView && !historical && scope === 'real', fogEpoch);
   const recent = territorial.event?.awards;
+  const awardIds = useMemo(() => recent?.map(({ territory }) => territory), [recent]);
+  useMapPresentation(presentation, trackingView && readyKey === mapKey && scope === 'real' && !historical,
+    fogEpoch, positionState === 'live', physical.reveal?.revision, awardIds);
   const latestAward = traveling ? undefined : recent?.find(({ kind }) => kind === 'country') ??
     recent?.find(({ kind }) => kind === 'zone') ?? recent?.[0];
   const awardCount = territorial.event?.awards.length ?? 0;
@@ -585,7 +595,12 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
           else if (local) setLocalMapError(mapKey);
           else setFailed(true);
         }}
-        onRegionWillChange={({ nativeEvent }) => { if (nativeEvent.userInteraction) tap.current++; }}
+        onRegionWillChange={({ nativeEvent }) => {
+          if (!nativeEvent.userInteraction) return;
+          tap.current++;
+          cameraTouched.current = true;
+          setCameraMode('free');
+        }}
         onRegionIsChanging={({ nativeEvent }) => updateViewport(nativeEvent, false)}
         onRegionDidChange={({ nativeEvent }) => updateViewport(nativeEvent, true)}
         onPress={historical || fullscreen || display === 'physical' ? undefined : ({ nativeEvent: { lngLat: [longitude, latitude] } }) =>
@@ -600,7 +615,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
           celebration={traveling ? undefined : territorial.celebration} national={latestAward?.kind === 'country'} />
         {filters.physical && <ExplorationOverview bounds={settled.bounds} zoom={viewState.zoom} scope={scope} epoch={fogEpoch}
           revision={fogUpdate.revision} before={before} since={since} active={trackingView} fallback={visible.zoom >= 10.5 && !physical.loaded} />}
-        {readyKey === mapKey && <AtlasReferenceLayers basic={basic} vectorLabels={!basic && !archive} lang={lang} frontiers={filters.frontiers} />}
+        {readyKey === mapKey && <AtlasReferenceLayers basic={basic} vectorLabels={!basic && !archive} lang={lang} frontiers={filters.frontiers} capitals={filters.capitals} />}
         <WorldLabels band={worldLabelBand(viewState.zoom)} lang={lang} />
         {display === 'territories' && filters.frontiers && !!frontiers.data?.features.length && <GeoJSONSource id="atlas-frontiers" data={frontiers.data}
           onPress={historical || fullscreen ? undefined : (event) => {
@@ -619,17 +634,20 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
             paint={{ 'line-color': atlas.frontier, 'line-width': 1.65, 'line-dasharray': [2.8, 1.8] }} />
           {!basic && !archive && <Layer id="atlas-frontier-labels" type="symbol" minzoom={5} maxzoom={11}
             filter={['!=', ['get', 'kind'], 'country']} layout={{
-              'text-field': ['get', 'name'], 'text-font': ['Noto Serif Bold'],
+              'text-field': ['get', 'name'], 'text-font': atlasTitleFont,
               'text-size': 11, 'text-letter-spacing': 0.08, 'text-max-width': 10,
             }} paint={{ 'text-color': atlas.ink, 'text-halo-color': atlas.light, 'text-halo-width': 0.9 }} />}
         </GeoJSONSource>}
         {!historical && focused && placesView && display !== 'physical' &&
           (filters.capitals || filters.confirmedPlaces || filters.pendingPlaces) && <LandmarkLayer view={placesView}
           filters={filters}
-          onCluster={(center, zoom) => {
-            setCameraMode('free');
-            saveOnSettle.current = true;
-            camera.current?.setStop({ center, zoom: Math.min(zoom, maxZoom), duration: reduced ? 0 : 350, easing: 'ease' });
+          onCluster={(center, expansion) => {
+            const request = ++tap.current;
+            void expansion.then((zoom) => {
+              if (request !== tap.current || !navigation.isFocused()) return;
+              setCameraMode('free');
+              flyToFix({ longitude: center[0], latitude: center[1] }, zoom);
+            }).catch(() => undefined);
           }} />}
         {display !== 'physical' && filters.personalPins && savedPoints.features.length > 0 && (
           <GeoJSONSource ref={markerSource} id="atlas-markers" data={savedPoints} cluster clusterRadius={32} clusterMaxZoom={17} onPress={(event) => {
@@ -638,7 +656,9 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
             const cluster = point?.properties?.cluster_id;
             if (typeof cluster === 'number' && point.geometry.type === 'Point') {
               const [longitude, latitude] = point.geometry.coordinates;
+              const request = ++tap.current;
               void markerSource.current?.getClusterExpansionZoom(cluster).then((zoom) => {
+                if (request !== tap.current || !navigation.isFocused()) return;
                 setCameraMode('free');
                 flyToFix({ longitude, latitude }, Math.min(maxZoom, zoom));
               }).catch(() => undefined);
@@ -653,7 +673,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
               'circle-stroke-color': atlas.gold, 'circle-stroke-width': 1.5,
             }} />
             {!basic && !archive && <Layer id="atlas-marker-counts" type="symbol" filter={['has', 'point_count']} layout={{
-              'text-field': ['to-string', ['get', 'point_count_abbreviated']], 'text-font': ['Noto Serif Bold'], 'text-size': 10,
+              'text-field': ['to-string', ['get', 'point_count_abbreviated']], 'text-font': atlasTitleFont, 'text-size': 10,
               'text-allow-overlap': true,
             }} paint={{ 'text-color': atlas.light }} />}
             <Layer id="atlas-marker-seals" type="circle" filter={['!', ['has', 'point_count']]} paint={{ 'circle-color': ['get', 'color'], 'circle-radius': 5,
@@ -672,25 +692,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
             'circle-stroke-color': atlas.ink, 'circle-stroke-width': 2,
           }} />
         </GeoJSONSource>}
-        {accuracy && <GeoJSONSource id="atlas-gps-accuracy-source" data={accuracy}>
-          <Layer id="atlas-gps-accuracy-wash" type="fill" minzoom={13}
-            paint={{ 'fill-color': atlas.red, 'fill-opacity': 0.12 }} />
-          <Layer id="atlas-gps-accuracy-ring" type="line" minzoom={13}
-            paint={{ 'line-color': atlas.red, 'line-opacity': 0.65, 'line-width': 1.1, 'line-dasharray': [2, 3] }} />
-        </GeoJSONSource>}
-        {marker && (
-          <GeoJSONSource id="exploration-position" data={marker}>
-            <Layer type="circle" id="atlas-gps-seal" paint={{ 'circle-color': ['case', ['get', 'stale'], atlas.fogDeep, atlas.red], 'circle-radius': 6,
-              'circle-opacity': ['case', ['get', 'stale'], 0.45, 1], 'circle-stroke-color': atlas.light, 'circle-stroke-width': 2 }} />
-            <Layer type="symbol" id="atlas-gps-mark" filter={['==', ['get', 'stale'], false]} layout={{
-              'icon-image': 'atlas-location', 'icon-size': 0.43, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-            }} />
-            <Layer type="symbol" id="atlas-gps-course" filter={['get', 'directed']} layout={{
-              'icon-image': 'atlas-course', 'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map',
-              'icon-size': 0.72, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-            }} />
-          </GeoJSONSource>
-        )}
+        <AtlasPositionLayer fix={currentPosition} stale={stalePosition} approximate={approximate} bearing={bearing} />
       </Map>
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
         {!fullscreen && <View pointerEvents="none" style={[styles.statusInset, { height: safe.top }]} />}
@@ -698,17 +700,20 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
           {!fullscreen && <View onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
             {header ?? <FieldHeader map back={recordBack} backLabel={t.backToRecord} title={mapTitle?.name ?? words.world} detail={
               `${mapTitle?.selected ? words.selected : words.viewing} · ${stalePosition ? gpsCopy.lastKnown :
-                currentPosition ? cameraMode === 'free' ? copy.gpsAvailable : copy[cameraMode] : words.unknownLocation}`
+                positionState === 'approximate' ? t.gpsApproximate : currentPosition ? cameraMode === 'free' ? copy.gpsAvailable : copy[cameraMode] : words.unknownLocation}`
             } />}
           </View>}
           {!fullscreen && <View pointerEvents="box-none" style={[styles.viewTools, compact && styles.compactTools, compactLandscape && styles.wideTools]}>
-            <AtlasOptions compact={compact} mode={display} setMode={(value) => updateDisplay(value, value === 'physical' ? { ...filters, physical: true } : filters)}
+            <AtlasOptions mode={display} setMode={(value) => updateDisplay(value, value === 'physical' ? { ...filters, physical: true } : filters)}
             filters={filters} setFilter={(key, value) => updateDisplay(display, { ...filters, [key]: value })}
             camera={cameraMode} setCamera={historical ? undefined : (value) => {
+              if (value === 'free') tap.current++;
               cameraTouched.current = true;
               setCameraMode(value);
               if (value !== 'free' && (!currentPosition || stalePosition)) void recenter();
-              else if (value !== 'free' && currentPosition && viewport.current.zoom < 10) flyToFix(currentPosition, 12);
+              else if (value !== 'free' && currentPosition && viewport.current.zoom < 10) {
+                flyToFix(currentPosition, locationZoom(currentPosition.accuracy, viewport.current.zoom, approximate));
+              }
             }} effects={effects} setEffects={(value) => {
               setEffects(value);
               if (scope === 'real') void savePreference(mapEffectsPreference, String(value)).catch(() => undefined);
@@ -730,6 +735,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
                   camera.current?.setStop({ center, zoom, duration: reduced ? 0 : 500, easing: 'ease' });
                 }} />;
             } : undefined} />
+            {!historical && <IconButton icon="search" label={copy.findPlace} onPress={() => router.push('/discover')} floating />}
             {compact && controls}
             {compactLandscape && statusNotice}
           </View>}
@@ -746,6 +752,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
           }} />}
           {simCenter && !fullscreen && <View style={styles.notice}><Text style={styles.noticeText}>{t.simulationTag}</Text></View>}
           {!compactLandscape && statusNotice}
+          {!fullscreen && !mapStatus && footprintPending && <FootprintLoadingNotice label={copy.loadingFootprints} />}
           {!fullscreen && (locationError || visualNotice || fogFailed || territorial.failed) && (
             <View style={styles.notice}>
               <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{locationError ? t[locationError] : visualNotice ?? t.databaseError}</Text>
@@ -789,16 +796,30 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
         share={(chosen) => { void exportPostcard(chosen); }} />}
       {markerBook && <MarkerBook selection={markerBook} onChange={markers.refresh} close={() => setMarkerBook(undefined)} show={(position) => {
           setMarkerBook(undefined);
+          tap.current++;
           setCameraMode('free');
           flyToFix(position);
         }} />}
       {territory && !historical && <TerritorySheet key={territory.id} {...territory} close={() => showTerritory(undefined)}
         fit={(bounds) => {
+          tap.current++;
           setCameraMode('free');
           fitTerritory(bounds);
         }} />}
     </View>
   );
+}
+
+function FootprintLoadingNotice({ label }: { label: string }) {
+  const [visible, show] = useState(false);
+  useEffect(() => {
+    // Deixem que les lectures curtes acabin sense anunciar un estat transitori.
+    const timer = setTimeout(() => show(true), 650);
+    return () => clearTimeout(timer);
+  }, []);
+  return visible ? <View pointerEvents="none" style={styles.notice}>
+    <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{label}</Text>
+  </View> : null;
 }
 
 function LandmarkNotice({ place, onPress }: {

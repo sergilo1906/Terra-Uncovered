@@ -127,6 +127,7 @@ export function Toggle({ label, value, onChange, disabled }: { label: string; va
   const { colors } = useDesignTheme();
   return <View style={styles.row}><Type style={styles.flex}>{label}</Type>
     <Switch accessibilityLabel={label} trackColor={{ true: colors.interactive, false: colors.controlBorder }}
+      thumbColor={disabled ? colors.textDisabled : value ? colors.selectionText : colors.textPrimary}
       value={value} onValueChange={onChange} disabled={disabled} /></View>;
 }
 

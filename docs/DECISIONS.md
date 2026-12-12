@@ -103,3 +103,7 @@ Registro único y cronológico de decisiones relevantes para **Terra Uncovered 2
 ## ADR-013 · Atlas editorial premium y estudio independiente
 
 La fase 37 selecciona cartografía de atlas, serif editorial y controles nativos, con una barra integrada como solución inicial. El estudio se ejecuta desde `studio/` con datos de muestra. La navegación del producto se integra en la fase 40. [Comparativa y componentes](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)
+
+## ADR-014 · Un atlas compartido y oclusión visual por capas
+
+Se conserva MapLibre Native con un estilo vectorial común y variantes de fuentes para red, mundo local y paquetes regionales. Un solo sombreado 2D por encima del velo y por debajo de océanos y referencias aporta contexto con elevación real. La máscara opaca y su borde difuminado utilizan las geometrías de exploración existentes. La trama de premio se dibuja fuera de terreno físico. La tipografía del mapa usa los glifos de OpenFreeMap para evitar otro servicio remoto. Se evita duplicar motores, incorporar shaders, descargar elevación o almacenar máscaras ráster. Registros, firma y radio físico mantienen sus contratos. [Decisión y validación](FASE_38_REDISENO_CARTOGRAFICO.md)

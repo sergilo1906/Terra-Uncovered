@@ -139,8 +139,15 @@ export function discoveredTerrain(bounds: Bounds, legacyCells: string[], strokes
     const key = `${from?.latitude}:${from?.longitude}:${to.latitude}:${to.longitude}:${radius}`;
     if (seenStrokes.has(key)) continue;
     seenStrokes.add(key);
-    const shape = strokePolygon(stroke, reference);
+    // Fem servir el punt final com a àncora perquè un segment curt a 180° no esdevingui una línia mundial.
+    const anchor = reference + wrapLongitude(to.longitude - reference);
+    const shape = strokePolygon(stroke, anchor);
     if (ringBoundsOverlap(shape[0], bounds)) shapes.push(shape);
+    if (bounds.east - bounds.west > 180 && Math.abs(anchor - reference) > 90) {
+      const shift = anchor < reference ? 360 : -360;
+      const wrapped: Polygon = shape.map((ring) => ring.map(([x, y]) => [x + shift, y]));
+      if (ringBoundsOverlap(wrapped[0], bounds)) shapes.push(wrapped);
+    }
   }
   return strokes.length && shapes.length ? intersection(subject, mergePolygonsInBatches(snapTerrain(shapes))) : shapes;
 }

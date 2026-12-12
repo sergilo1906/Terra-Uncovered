@@ -81,9 +81,9 @@ Los tokens viven en `src/design/tokens.ts`. El proveedor admite tema del sistema
 
 `Primitives.tsx` agrupa texto, botones, controles de icono flotantes, badges, tarjetas, separadores, filas, progreso lineal y circular, formularios y selección. `Surfaces.tsx` ofrece panel o diálogo, aviso, esqueleto, estados, sello, recuerdo, descubrimiento y logro. Los componentes condicionales utilizan roles, etiquetas y estados de accesibilidad. Los colores decorativos y las superficies de control tienen tokens distintos. Las opciones de reducción del sistema prevalecen. Los movimientos se realizan mediante opacidad y traslado breve con controlador nativo. La biblioteca deja la háptica a los eventos importantes del producto, configurables por el usuario.
 
-## Cartografía para la fase 38
+## Cartografía de la fase 38
 
-Usar `mapPaletteV2` con océano y agua gris verdosa, vegetación oliva, vías crema con borde tierra, edificaciones marrón claro, tinta con halo claro y terracota para la posición. Diferenciar desconocido por oclusión, recompensa por borde e icono, huella por apertura física y recuerdo histórico por pictograma, contorno y procedencia. Prioridad en pantalla para posición y marcadores seleccionados.
+Usar `mapPaletteV2` con océano y agua gris verdosa, vegetación oliva, vías crema con borde tierra, edificaciones marrón claro, tinta con halo claro y terracota para la posición. Diferenciar desconocido por oclusión, recompensa por trama diagonal y sepia, huella por apertura física y recuerdo histórico por pictograma, contorno y procedencia. Prioridad en pantalla para posición y marcadores seleccionados.
 
 | Escala | Zoom inicial | Jerarquía |
 | --- | --- | --- |
@@ -92,4 +92,4 @@ Usar `mapPaletteV2` con océano y agua gris verdosa, vegetación oliva, vías cr
 | Regional | 7–12,5 | Pueblos y ciudades por rango, carreteras, ríos, monumentos relevantes y recorridos resumidos |
 | Local | 12,5+ | Calles, edificios, senderos y posición con precisión real |
 
-Los cortes son orientativos. Ajustar opacidad y densidad en los límites tras comprobar MapLibre. Los glifos cartográficos tienen su propio proveedor. El relieve geográfico requiere datos reales y licencia. Mantener el atlas mundial local y los paquetes autorizados. Preservar el render incremental, la cámara libre cuando hay gesto y el marcador aunque falte detalle. [Prototipos](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)
+El estilo comparte Noto Sans PBF y teselas de OpenFreeMap. Los rótulos rasterizados que se incluyen en el atlas conservan la serif editorial. El lienzo usa la misma paleta en ambos temas y los nuevos controles y el panel se adaptan al sistema. La recompensa utiliza trama; el sello es sólido en estado preciso y tiene un centro claro en estado aproximado o recordado. [Prototipos](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md) · [Atlas](FASE_38_REDISENO_CARTOGRAFICO.md)

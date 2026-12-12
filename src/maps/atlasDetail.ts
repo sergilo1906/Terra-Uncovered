@@ -1,6 +1,8 @@
 // Dibuixa les capes de relleu, aigua i camins del mapa vectorial.
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification } from '@maplibre/maplibre-gl-style-spec';
+import { mapPaletteV2 } from '../design/tokens';
 import { atlas } from './atlasPalette';
+import { atlasZoom } from './atlasScales';
 
 const major = ['motorway', 'trunk', 'primary'];
 const regional = ['secondary', 'tertiary'];
@@ -11,8 +13,8 @@ const round = { 'line-join': 'round', 'line-cap': 'round' } as const;
 function roads(source: string): LayerSpecification[] {
   const groups = [
     { id: 'main', classes: major, minzoom: 5, sizes: [[5, 0.62], [10, 1.62], [14, 3.9], [18, 13.2]] },
-    { id: 'regional', classes: regional, minzoom: 8, sizes: [[8, 0.56], [12, 1.55], [15, 3.5], [18, 9]] },
-    { id: 'local', classes: local, minzoom: 12, sizes: [[12, 0.58], [14, 1.6], [16, 3.8], [19, 10.5]] },
+    { id: 'regional', classes: regional, minzoom: atlasZoom.regional, sizes: [[7, 0.56], [12, 1.55], [15, 3.5], [18, 9]] },
+    { id: 'local', classes: local, minzoom: atlasZoom.local, sizes: [[12.5, 0.58], [14, 1.6], [16, 3.8], [19, 10.5]] },
   ];
   return groups.flatMap(({ id, classes, minzoom, sizes }): LayerSpecification[] => {
     const width: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], ...sizes.flat()];
@@ -43,15 +45,21 @@ export function atlasGround(source: string): LayerSpecification[] {
     { id: 'atlas-parks', type: 'fill', source, 'source-layer': 'park', minzoom: 8.5, paint: {
       'fill-color': atlas.green, 'fill-opacity': 0.54, 'fill-outline-color': '#828369',
     } },
-    { id: 'atlas-relief', type: 'hillshade', source: 'relief', minzoom: 5.5, maxzoom: 17, paint: {
-      'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 5.5, 0.16, 9, 0.61, 12, 0.48, 15, 0.22, 17, 0],
-      'hillshade-illumination-anchor': 'map', 'hillshade-illumination-direction': 315,
-      'hillshade-shadow-color': '#705841', 'hillshade-highlight-color': atlas.light, 'hillshade-accent-color': atlas.relief,
-    } },
     { id: 'atlas-water', type: 'fill', source, 'source-layer': 'water', minzoom: 5,
-      paint: { 'fill-color': atlas.water } },
+      paint: { 'fill-color': ['match', ['get', 'class'], 'ocean', atlas.water, atlas.lake] } },
   ];
 }
+
+// Un únic ombrejat real dona context fins i tot sota la boira; s'esvaeix abans del detall de carrer.
+export const atlasRelief: LayerSpecification = {
+  id: 'atlas-relief', type: 'hillshade', source: 'relief', minzoom: atlasZoom.national, maxzoom: 15,
+  paint: {
+    'hillshade-exaggeration': ['interpolate', ['linear'], ['zoom'], 3.5, 0, 7, 0.16, 9.5, 0.21, 12.5, 0.10, 15, 0],
+    'hillshade-illumination-anchor': 'map', 'hillshade-illumination-direction': 315,
+    'hillshade-shadow-color': mapPaletteV2.reliefShadow, 'hillshade-highlight-color': mapPaletteV2.reliefHighlight,
+    'hillshade-accent-color': atlas.relief,
+  },
+};
 
 export function atlasInk(source: string): LayerSpecification[] {
   return [

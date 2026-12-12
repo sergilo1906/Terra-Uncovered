@@ -48,18 +48,20 @@ El mapa pasa de una capa gris uniforme a un **Atlas Cartográfico Clásico con a
 
 | Escala | Rango Zoom | Elementos visibles y jerarquía | Comportamiento de la niebla y marcas |
 | --- | --- | --- | --- |
-| **1. MUNDIAL** | `0 – 4.4` | Continentes, océanos con tono sereno (`#78939B`), silueta de países, rótulos mayores y puntos/clusters de presencia global. | La niebla cubre el mundo con textura sutil de atlas antiguo dejando entrever geografía/relieve base suave; los países visitados/desbloqueados brillan en tono cálido pergamino/oro. |
-| **2. NACIONAL** | `4.5 – 7.9` | Regiones, fronteras oficiales vs zonas de juego, ciudades principales, relieve continental (`Mapzen` hillshade) y grandes ríos/lagos. | Territorios desbloqueados muestran su silueta tintada suave; corredores de viajes principales visibles como trazos finos. |
-| **3. REGIONAL** | `8.0 – 12.9` | Localidades, relieve topográfico detallado, carreteras primarias/secundarias, parques, costas y monumentos emblemáticos. | La niebla adquiere profundidad atmosférica; las áreas exploradas revelan el mapa físico detallado con bordes orgánicos suaves. |
-| **4. LOCAL** | `13.0 – 20.0` | Calles, senderos, edificios, ríos/arroyos, marcadores personales, pines de fotos/recuerdos, posición precisa y halo GPS. | Revelación total al detalle de calle en el corredor de 40 m con **transición difuminada orgánica** (cero hexágonos visibles), animación suave al caminar y huella física claramente distinguible de premios territoriales. |
+| **1. MUNDIAL** | `0 – 3.5` | Continentes, océanos con tono sereno (`#78939B`), silueta de países, rótulos mayores y puntos/clusters de presencia global. | La niebla cubre el mundo con textura sutil de atlas antiguo dejando entrever geografía/relieve base suave; los países visitados/desbloqueados brillan en tono cálido pergamino/oro. |
+| **2. NACIONAL** | `3.5 – 7` | Regiones, fronteras oficiales vs zonas de juego, ciudades principales, relieve continental (`Mapzen` hillshade) y grandes ríos/lagos. | Territorios desbloqueados muestran su silueta tintada suave; corredores de viajes principales visibles como trazos finos. |
+| **3. REGIONAL** | `7 – 12.5` | Localidades, relieve topográfico detallado, carreteras primarias/secundarias, parques, costas y monumentos emblemáticos. | La niebla adquiere profundidad atmosférica; las áreas exploradas revelan el mapa físico detallado con bordes orgánicos suaves. |
+| **4. LOCAL** | `12.5 – 20.0` | Calles, senderos, edificios, ríos/arroyos, marcadores personales, posición precisa y halo GPS. | Revelación total al detalle de calle en el corredor de 40 m con **transición difuminada orgánica** (cero hexágonos visibles), animación suave al caminar y huella física claramente distinguible de premios territoriales. |
 
 ### Reglas cartográficas y offline
-- **Atractivo al 0 %:** Incluso sin haber explorado nada, el mapa mantiene relieve continental/oceánico suave y proporciones equilibradas (no un muro gris muerto).
-- **Controles compactos:** Cabecera flotante ligera, brújula discreta (visible al rotar o compacta), zoom/ubicación con gestos naturales (pellizco, rotación, doble toque), atribución colapsada en `ⓘ`.
+- **Atractivo al 0 %:** Incluso sin haber explorado nada, el mapa mantiene costas, océanos despejados y relieve terrestre general donde hay DEM.
+- **Controles compactos:** Cabecera flotante ligera, brújula discreta (visible al rotar o compacta), zoom/ubicación con gestos naturales (pellizco, rotación, doble toque), atribución visible con enlaces y panel temático de capas.
 - **Offline y caché:** Conservar MBTiles regionales (`mbtiles://`), límite de caché ambiental de 32 MiB y degradación automática transparente a Natural Earth local sin recargar la cámara abruptamente.
-- **Honestidad visual vs matemática:** La suavización del borde y la niebla orgánica nunca añaden m² ni XP ni simulan polígonos no pisados (`H3` res. 13 sigue siendo la única fuente contable).
+- **Honestidad visual vs matemática:** La suavización del borde y la niebla orgánica nunca añaden m² ni XP ni simulan polígonos no pisados (H3 res. 13 y evidencias GPS mantienen sus funciones actuales).
 
 ---
+
+El mapa comunica hitos visuales mediante un contrato opcional que no toca el seguimiento. La composición y las restricciones por proveedor se describen en la fase 38. [Atlas cartográfico](FASE_38_REDISENO_CARTOGRAFICO.md)
 
 ## 4. Evolución compatible de SQLite
 

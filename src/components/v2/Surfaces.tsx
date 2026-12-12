@@ -62,7 +62,8 @@ export function Overlay({ children, title, closeLabel, onClose, sheet = false }:
     animation.start();
     return () => animation.stop();
   }, [entry, reducedMotion, sheet]);
-  return <NativeModal transparent visible animationType="none" onRequestClose={onClose} onShow={() => {
+  return <NativeModal transparent visible animationType="none" supportedOrientations={['portrait', 'landscape-left', 'landscape-right']}
+    onRequestClose={onClose} onShow={() => {
     const node = findNodeHandle(heading.current);
     if (node) AccessibilityInfo.setAccessibilityFocus(node);
   }}>

@@ -1,7 +1,7 @@
 // Comprova l'estil cartogràfic i les operacions dels controls del mapa.
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
-import { atlasBoundaries, atlasCountryLabels, atlasDetailedLabels, atlasInkAnchor, atlasReferenceAnchor,
-  makeAtlasStyle, makeLocalAtlasStyle, offlineFogAnchor, onlineFogAnchor } from '../src/maps/atlasStyle';
+import { atlasBoundaries, atlasReferenceLabels, atlasDetailedLabels, atlasInkAnchor, atlasReferenceAnchor,
+  makeAtlasStyle, makeLocalAtlasStyle, makeRegionalAtlasStyle, offlineFogAnchor, onlineFogAnchor } from '../src/maps/atlasStyle';
 import { worldLabelBand, worldLabelImages, worldLabelPositions } from '../src/maps/atlasWorld';
 import { type AtlasArea, atlasScale, canReuseAtlasArea, degreesFromNorth, discoveryBounds, flatMapBounds, restoreViewport, saveableViewport,
   zoomStep } from '../src/maps/viewport';
@@ -23,12 +23,17 @@ test('validates both localized vector styles and the bundled world overview', ()
   expect(Object.values(localAtlas.sources).every(({ type }) => type === 'geojson')).toBe(true);
 });
 
-test('places the real relief and detailed labels under the fog and world references above it', () => {
+test('places broad relief and essential geography above the fog and detail below it', () => {
   const style = makeAtlasStyle('es');
   const index = (id: string) => style.layers.findIndex((layer) => layer.id === id);
   const fog = index(onlineFogAnchor);
   expect(style.sources.relief).toMatchObject({ type: 'raster-dem', encoding: 'terrarium' });
-  expect(fog).toBeGreaterThan(index('atlas-relief'));
+  expect(index('atlas-relief')).toBeGreaterThan(fog);
+  expect(index('atlas-relief')).toBeLessThan(index('atlas-unknown-ocean'));
+  expect(index('atlas-capital-names')).toBeGreaterThan(fog);
+  expect(index('atlas-region-names')).toBeGreaterThan(fog);
+  expect(fog).toBeGreaterThan(index('atlas-cities'));
+  expect(fog).toBeGreaterThan(index('atlas-buildings'));
   expect(fog).toBeGreaterThan(index('atlas-peaks'));
   expect(fog).toBeGreaterThan(index('atlas-points-of-interest'));
   expect(fog).toBeLessThan(index('atlas-unknown-ocean'));
@@ -58,12 +63,25 @@ test('switches language and frontiers through layers and keeps the physical mask
   expect(layers).not.toContain(detail[0].id);
   expect(layers).not.toContain(borders[0].id);
   const displayed = [...managed.layers];
-  displayed.splice(layers.indexOf(atlasReferenceAnchor), 0, ...borders, atlasCountryLabels('es'));
+  displayed.splice(layers.indexOf(atlasReferenceAnchor), 0, ...borders, ...atlasReferenceLabels('es'));
   displayed.splice(layers.indexOf(atlasInkAnchor), 0, ...detail);
   expect(validateStyleMin({ ...managed, layers: displayed })).toEqual([]);
   expect(managed.layers.find(({ id }) => id === 'atlas-unknown-ocean')?.maxzoom).toBeUndefined();
-  expect(borders.find(({ id }) => id === 'atlas-world-engraving')?.maxzoom)
-    .toBe(borders.find(({ id }) => id === 'atlas-country-borders')?.minzoom);
+  const lastWorldBorder = borders.find(({ id }) => id === 'atlas-world-engraving')?.maxzoom ?? 0;
+  const firstVectorBorder = borders.find(({ id }) => id === 'atlas-country-borders')?.minzoom ?? 0;
+  expect(lastWorldBorder).toBeGreaterThan(firstVectorBorder);
+  expect(managed.glyphs).toMatch(/^https:\/\/tiles\.openfreemap\.org\//);
+});
+
+test('keeps installed region detail and fog available without a network source', () => {
+  const localRegion = makeRegionalAtlasStyle('es', 'file:///local/region.mbtiles');
+  expect(JSON.stringify(localRegion)).not.toMatch(/https?:\/\//);
+  expect(localRegion.glyphs).toBeUndefined();
+  expect(localRegion.sources.relief).toBeUndefined();
+  expect(localRegion.sources.openfreemap).toMatchObject({ url: 'mbtiles:///local/region.mbtiles' });
+  expect(localRegion.layers.some(({ id }) => id === onlineFogAnchor)).toBe(true);
+  expect(localRegion.layers.some(({ id }) => id === 'atlas-buildings')).toBe(true);
+  expect(localRegion.layers.every(({ type }) => type !== 'symbol' && type !== 'hillshade')).toBe(true);
 });
 
 test('restores a saved viewpoint, normalizes wraparound, and ignores invalid preferences', () => {

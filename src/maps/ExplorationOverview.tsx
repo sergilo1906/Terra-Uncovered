@@ -1,7 +1,7 @@
 // A distància només indiquem llocs amb progrés. Les carreteres continuen sota la màscara.
 import { GeoJSONSource, Layer } from '@maplibre/maplibre-react-native';
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
-import { useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { database } from '../database/database';
 import { readOverviewPoints, readOverviewSegments } from '../database/fogCells';
 import { useAtlasQuery } from '../services/useAtlasQuery';
@@ -11,14 +11,15 @@ import { atlas } from './atlasPalette';
 import { hasFogDetail } from './fogTiles';
 import { splitCrossing } from './journeyGeometry';
 
-export function ExplorationOverview({ bounds, zoom, scope, epoch, revision, before, since, active, fallback }: {
+export const ExplorationOverview = memo(function ExplorationOverview({ bounds, zoom, scope, epoch, revision, before, since, active, fallback }: {
   bounds: Bounds; zoom: number; scope: ExplorationScope; epoch: number; revision: number; before?: number; since?: number; active: boolean;
   fallback: boolean;
 }) {
   const distant = !hasFogDetail(zoom) || fallback;
   const segmentsVisible = zoom >= 5 && since === undefined;
-  const keys = useMemo(() => distant ? fogPlan(bounds, Math.min(zoom, 12)).flatMap(childTiles).map(({ key }) => key).join(',') : '',
-    [bounds, zoom, distant]);
+  const level = Math.min(Math.floor(zoom), 12);
+  const keys = useMemo(() => distant ? fogPlan(bounds, level).flatMap(childTiles).map(({ key }) => key).join(',') : '',
+    [bounds, level, distant]);
   const load = useCallback(async (): Promise<FeatureCollection<Point | LineString> | undefined> => {
     if (!active || !keys) return;
     const db = await database(scope);
@@ -48,4 +49,4 @@ export function ExplorationOverview({ bounds, zoom, scope, epoch, revision, befo
       'circle-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.9, 10.5, 0.53],
     }} />
   </GeoJSONSource>;
-}
+});

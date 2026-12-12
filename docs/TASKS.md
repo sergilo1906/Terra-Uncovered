@@ -62,3 +62,9 @@ Ver alcance, dependencias y criterios de aceptación completos en [ROADMAP_V2.md
 Codex trabaja en fase37/sistema-de-diseno-y-prototipos sobre tokens, componentes, recursos de marca, estudio aislado, pruebas y documentación.
 
 La biblioteca y el estudio de la fase 37 están en su rama local. La fase 38 se prepara sobre estas piezas y el commit local de GPS de la fase 36. La validación física queda registrada en los protocolos correspondientes.
+
+## Fase 38 integrada
+
+Codex integró las fases 36 y 37 en `fase38/rediseno-cartografico`. La composición del atlas, la niebla y los controles quedan en esta rama. El informe centraliza las evidencias del mapa, el trabajo pendiente en dispositivos y el protocolo de conservación. [Fase 38](FASE_38_REDISENO_CARTOGRAFICO.md)
+
+La fase 39 espera su instrucción independiente. El mapa ofrece un consumidor opcional de hitos visuales.
