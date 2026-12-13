@@ -38,11 +38,11 @@ Registro único y cronológico de decisiones relevantes para **Terra Uncovered 2
 
 ## ADR-005 · Nueva navegación principal de 5 pestañas
 
-- **Estado:** Aceptada para Fase 40.
-- **Contexto:** Las 4 pestañas actuales (`Mapa`, `Explorar`, `Pasaporte`, `Progreso`) entierran `Diario`, `Fotos` y `Ajustes`, duplican estadísticas entre `Pasaporte` y `Progreso` y transmiten un tono administrativo.
-- **Decisión:** Migrar en Fase 40 a 5 pestañas principales: **MAPA**, **EXPLORAR**, **RECUERDOS**, **PASAPORTE**, **PERFIL**. `Recuerdos` asciende a primer nivel unificando diario, cámara, galería, álbumes e historial; `Perfil` absorbe estadísticas personales, rango/XP, récords, preferencias y ajustes (eliminando el icono huérfano superior derecho de perfil/ajustes).
+- **Estado:** Implementada en el prompt 01. Validación de gestos y disposición nativa pendiente.
+- **Contexto:** En la fase 39, el diario estaba dentro de Progreso y los ajustes solo tenían accesos contextuales.
+- **Decisión:** Mantener el navegador actual con cinco destinos principales. Recuerdos reutiliza la lista del diario y abre las fichas en el Stack para preservar el editor y el retorno. Perfil reutiliza estadísticas. Explorar aloja el editor de metas existente. La cámara y los álbumes se incorporarán en sus prompts.
 - **Alternativas descartadas:** Mantener 4 pestañas con el diario oculto bajo Progreso, o separar Ajustes en una sexta pestaña.
-- **Consecuencias:** Cada pilar del producto tiene un hogar claro; las rutas antiguas (`/journal`, `/stats`, `/settings`) se mantendrán como redirecciones o alias compatibles durante la transición.
+- **Consecuencias:** Se conservan los enlaces anteriores, incluidos los que pasan un viaje o una sección de ajustes. [Contrato de navegación](ARCHITECTURE_V2.md#navegación-principal)
 
 ## ADR-006 · Ajuste de contraste de la paleta 2.0 (Oliva y Océano)
 

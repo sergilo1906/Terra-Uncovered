@@ -77,7 +77,7 @@ export function HistoryScreen() {
   return <ExplorationMap historical before={before} since={since} compact={width < 355 || height < 610 || width / fontScale < 275}
     fullscreen={fullscreen} onFullscreen={() => setFullscreen((value) => !value)}
     header={<FieldHeader map title={words.historicalMap} detail={compare ? ui.now : undefined} profile={false}
-      back={() => { if (closeOverlay()) return; if (router.canGoBack()) router.back(); else router.replace('/progress'); }} />}
+      back={() => { if (closeOverlay()) return; if (router.canGoBack()) router.back(); else router.replace('/memories'); }} />}
     footer={(_, share, sharing) => <View style={{ maxWidth: 525, width: '100%', alignSelf: 'center' }}>
       <Panel style={{ padding: space.md }}>
         <View style={foundation.actions}>

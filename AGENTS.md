@@ -1,60 +1,37 @@
-# AGENTS.md — Terra Uncovered 2.0
+# Terra Uncovered 2.0
 
-Contrato operativo compartido para todos los agentes que trabajen en **Terra Uncovered** (Codex, Gemini y colaboradores futuros). No dupliques aquí especificaciones completas; consulta los documentos canónicos en `docs/`.
+Codex es el único agente implementador. El prompt vigente define el alcance. [TASKS.md](docs/TASKS.md) indica dónde retomar y [ROADMAP_V2.md](docs/ROADMAP_V2.md) ordena los prompts.
 
-## 1. Documentación canónica (fuente única de verdad)
+## Desarrollo y uso del contexto
 
-| Documento | Propósito |
+- Prioriza calidad comercial, experiencia de usuario, accesibilidad y coherencia visual. Implementa cambios incrementales y reutiliza rutas, pantallas y servicios existentes.
+- Lee el estado de Git y solo los archivos y secciones relacionados con la tarea. Consulta informes históricos si aportan evidencia específica. Mantén breves el tablero operativo y la respuesta.
+- Conserva las modificaciones ajenas y trabaja en una rama dedicada. Evita operaciones destructivas de Git, incluidas `reset --hard`, `clean -fd` y `push --force`. Publica código, compilaciones o artefactos únicamente por petición explícita.
+- Si hay un bloqueo real, registra su causa y qué queda pendiente. Continúa con el trabajo que pueda verificarse de forma independiente. Espera la instrucción del propietario para iniciar el siguiente prompt.
+
+## Código y continuidad de datos
+
+- Usa nombres claros, comentarios nuevos en catalán natural e interfaz ES/EN. Respeta las capas del proyecto y la biblioteca visual. Mantén el estudio de diseño fuera del punto de entrada de producción.
+- Conserva todo el progreso y las preferencias. Las migraciones SQLite son incrementales e idempotentes y se prueban sobre datos anteriores. Mantén las copias cifradas `.terra` de esquema v6 en adelante, las exportaciones GPX/GeoJSON, los 52 identificadores de logros y los diez rangos.
+- Separa exploración física acreditada, desbloqueos, visitas y recuerdos históricos. Las simulaciones de desarrollo permanecen aisladas del progreso real. Las cifras, las evidencias GPS y las recompensas deben proceder de datos comprobables. Los cambios visuales respetan las métricas y el radio físico establecido.
+- Conserva Android e iOS, el identificador `app.terrauncovered.mobile` y la compatibilidad con el equipo de firma existente. Mantén el [procedimiento gratuito de instalación personal](docs/INSTALAR_IPHONE_GRATIS.md), con `.github/workflows/ios-personal.yml` y Sideloadly. Las actualizaciones se prueban sin desinstalar ni borrar datos.
+- Mantén el producto local y privado. Introduce dependencias o código nativo solo ante una necesidad concreta y registra la justificación en un ADR. Evita servicios de pago, cuentas obligatorias y seguimiento publicitario.
+
+## Validación
+
+- Usa los scripts de Windows del repositorio y ejecuta pruebas proporcionales al riesgo. Comprueba las rutas existentes cuando cambie la navegación, las migraciones cuando cambien los datos y la configuración de distribución cuando se toque código nativo.
+- Ejecuta `node scripts/check-release.cjs`, `npm.cmd run typecheck`, `npm.cmd run lint` y `npm.cmd test -- --runInBand` en los cierres que lo soliciten. Reserva la compilación y validación física completas para los hitos del roadmap, salvo necesidad técnica justificada.
+- Distingue implementación, validación automatizada, visual y física. Registra el entorno y los resultados observados. Una comprobación de código o de emulador cubre ese entorno.
+
+## Documentos canónicos
+
+| Documento | Contenido |
 | --- | --- |
-| [PRODUCT_V2.md](docs/PRODUCT_V2.md) | Visión «El mapa de tu vida», 5 pilares, ciclo principal, onboarding, novedades, 5 pestañas, fotos, importación histórica, diario y gamificación. |
-| [ARCHITECTURE_V2.md](docs/ARCHITECTURE_V2.md) | Límites técnicos, arquitectura GPS de 5 capas, plan de Fase 36, cartografía en 4 escalas, evolución SQLite compatible y rendimiento. |
-| [DESIGN_SYSTEM_V2.md](docs/DESIGN_SYSTEM_V2.md) | Paleta 2.0 evaluada (contrastes WCAG), tipografía, iconografía, texturas, componentes, movimiento reducido y modos claro/oscuro. |
-| [ROADMAP_V2.md](docs/ROADMAP_V2.md) | Planificación oficial de las Fases 35 a 50 con alcance, dependencias, entregables y criterios de aceptación. |
-| [TASKS.md](docs/TASKS.md) | Tablero operativo de tareas activas, preparación de la fase siguiente y bloqueos de coordinación. |
-| [DECISIONS.md](docs/DECISIONS.md) | Registro único de decisiones de arquitectura y producto (ADR) y alternativas descartadas. |
-| [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Registro único de incidencias (P0–P3) con evidencia, causa confirmada/probable y fase responsable. |
-| [QUALITY_GATES.md](docs/QUALITY_GATES.md) | Matriz de calidad de 100 puntos, reglas de veto y protocolo de pruebas en iPhone real. |
-| [FASE_35_AUDITORIA_Y_REPLANTEAMIENTO.md](docs/FASE_35_AUDITORIA_Y_REPLANTEAMIENTO.md) | Auditoría de partida: sincronización Git, versión instalada vs código actual, inventario A–F y líneas base medidas. |
-
-Documentación histórica de referencia (fases 12–34): [PLAN_MAESTRO_100_BLOQUES.md](docs/PLAN_MAESTRO_100_BLOQUES.md), [FASE_33_AUDITORIA_INTEGRAL.md](docs/FASE_33_AUDITORIA_INTEGRAL.md), [SEGURIDAD-Y-PRIVACIDAD.md](docs/SEGURIDAD-Y-PRIVACIDAD.md), [INSTALAR_IPHONE_GRATIS.md](docs/INSTALAR_IPHONE_GRATIS.md).
-
-## 2. Reglas innegociables de preservación de datos
-
-1. **Identificadores nativos:** Conservar `app.terrauncovered.mobile` (`ios.bundleIdentifier` y `android.package` en `app.json`) y la compatibilidad de firma y actualización.
-2. **Base de datos y progreso:** Nunca eliminar ni invalidar datos existentes (`cells`, `trips`, `route_points`, `territory_strokes`, `statistics`, `daily_exploration`, `visited_places`, `place_visits`, `expedition_archive`, `achievements`, `markers`, `personal_goals`, `preferences`, `trip_photos`, `geography_*`, `poi_*`, `unlock_*`). Toda evolución del esquema SQLite (actualmente **v16**) debe usar migraciones incrementales idempotentes en `src/database/schema.ts` y pruebas en `tests/persistence.test.ts`.
-3. **Copias `.terra` y exportaciones:** Mantener compatibilidad de importación con copias v6+ cifradas con AES-256-GCM (`src/services/localBackup.ts`) y exportaciones GPX/GeoJSON (`src/services/routeFormats.ts`).
-4. **Honestidad geográfica y gamificación:** No inventar kilómetros, superficie física ni trazados entre puntos desconectados; separar siempre exploración física confirmada, recompensa territorial, visita declarada y recuerdo histórico importado. Conservar los 52 IDs de logros y los 10 rangos.
-5. **No desinstalar ni borrar datos** en dispositivos del propietario ni ejecutar `git reset --hard`, `git clean -fd` o `git push --force`.
-
-## 3. Convenciones de código y arquitectura
-
-- **Comentarios nuevos en catalán natural**, claros y centrados en el *porqué* (manteniendo la coherencia con `src/` y `app/`).
-- **Textos de interfaz** en `src/i18n/` con paridad estricta `es` / `en` y sin texto suelto en JSX.
-- **Separación de capas:** UI (`app/`, `src/screens/`, `src/components/`) no accede a SQLite ni a `expo-location` directamente; pasa por `src/services/` y `src/database/`. El motor geográfico puro (`src/exploration/`, `src/geography/`, `src/unlock/`) no importa React Native ni Expo.
-- **Aislamiento de simulación:** La base de simulación (`scope === 'simulation'`) y sus rutas de desarrollo deben quedar estrictamente aisladas de `real` y excluidas de producción (`__DEV__`).
-- **Dependencias:** No añadir paquetes npm ni módulos nativos Swift/Kotlin sin un ADR en `docs/DECISIONS.md` que justifique por qué no basta la arquitectura Expo/RN existente.
-- **Cambios nativos (`app.json`, `plugins/`, código Swift/Kotlin):** Todo cambio nativo requiere validar `node scripts/check-release.cjs`, revisar impacto en `.github/workflows/ios-personal.yml` (compilación gratuita en GitHub Actions + firma Sideloadly) y no introducir servicios o capacidades de pago.
-
-## 4. Flujo multiagente y control de ramas
-
-- **Interfaz 2.0:** Usar los tokens de `src/design/`, los componentes de `src/components/v2/` y las reglas de [DESIGN_SYSTEM_V2.md](docs/DESIGN_SYSTEM_V2.md). Documentar excepciones de paleta, tipografía, iconos o navegación en un ADR. Mantener el estudio fuera del punto de entrada de producción.
-
-- **Rama por fase:** Trabajar en ramas dedicadas (`fase36/...`, `fase37/...`), sin sobrescribir la historia compartida.
-- **Coordinación entre Codex y Gemini:**
-  - En las fases actuales en cola, **Codex** ejecuta la implementación principal; **Gemini** actúa en revisión cruzada, diseño, especificación y verificación cuando se incorpore.
-  - Dos agentes **no** deben editar simultáneamente los mismos archivos. Antes de editar un módulo compartido, registrar la propiedad temporal en `docs/TASKS.md`.
-  - No ejecutar una fase siguiente sin recibir su instrucción explícita.
-- **Revisión cruzada:** Todo cambio no trivial debe contrastarse contra `docs/KNOWN_ISSUES.md`, `docs/QUALITY_GATES.md` y la regla de preservación de datos.
-
-## 5. Seguridad, privacidad y pruebas obligatorias
-
-- **Local-first y privacidad:** Sin cuentas obligatorias, sin telemetría oculta, sin publicidad, sin servidores propios. Las coordenadas del usuario nunca salen del dispositivo salvo exportación explícita del usuario.
-- **Verificación mínima tras cambios de código (Windows):**
-  ```powershell
-  . .\scripts\windows-env.ps1
-  node scripts/check-release.cjs
-  npm.cmd run typecheck
-  npm.cmd run lint
-  npm.cmd test
-  ```
-- **Honestidad en los reportes:** Distinguir siempre entre comprobaciones ejecutadas en Node/Jest/emulador y verificaciones pendientes en iPhone real. Nunca inventar mediciones ni dar por probadas capacidades nativas iOS sin evidencia física.
+| [PRODUCT_V2.md](docs/PRODUCT_V2.md) | Visión y comportamiento del producto |
+| [ARCHITECTURE_V2.md](docs/ARCHITECTURE_V2.md) | Arquitectura y contratos técnicos |
+| [DESIGN_SYSTEM_V2.md](docs/DESIGN_SYSTEM_V2.md) | Identidad, componentes y UX/UI |
+| [ROADMAP_V2.md](docs/ROADMAP_V2.md) | Secuencia e hitos |
+| [QUALITY_GATES.md](docs/QUALITY_GATES.md) | Pruebas y criterios de aceptación |
+| [TASKS.md](docs/TASKS.md) | Estado operativo y próximo prompt |
+| [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Incidencias abiertas y evidencia |
+| [DECISIONS.md](docs/DECISIONS.md) | Decisiones técnicas y de producto |

@@ -1,4 +1,4 @@
-// Manté l'URL històric /explore per al mapa i concentra la navegació en quatre pestanyes.
+// Manté l'URL històric del mapa i ordena les cinc seccions principals.
 import { Tabs } from 'expo-router';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { FieldIcon, type FieldIconName } from '../../src/components/FieldIcon';
@@ -9,10 +9,13 @@ import { useAtlasSession } from '../../src/services/ExplorationProvider';
 
 export const unstable_settings = { initialRouteName: 'explore' };
 
-const tabs: { route: string; title: 'map' | 'discover' | 'passport' | 'progress'; icon: FieldIconName }[] = [
-  { route: 'explore', title: 'map', icon: 'map' }, { route: 'discover', title: 'discover', icon: 'sun' },
-  { route: 'passport', title: 'passport', icon: 'globe' }, { route: 'progress', title: 'progress', icon: 'stats' },
-];
+const tabs = [
+  { route: 'explore', title: 'map', icon: 'map' },
+  { route: 'discover', title: 'discover', icon: 'sun' },
+  { route: 'memories', title: 'memories', icon: 'journal' },
+  { route: 'passport', title: 'passport', icon: 'globe' },
+  { route: 'profile', title: 'profile', icon: 'profile' },
+] as const satisfies readonly { route: string; title: keyof typeof experience['en']; icon: FieldIconName }[];
 
 export default function FieldLayout() {
   const { lang } = useAtlasSession();
@@ -20,8 +23,8 @@ export default function FieldLayout() {
   const { width, fontScale } = useWindowDimensions();
   const reduced = useReducedMotion();
   const available = width / Math.max(fontScale, 1);
-  // Reservem amplada per als quatre noms. Si no hi caben, cada icona conserva la seva etiqueta accessible.
-  const showLabels = available >= 240;
+  // La barra té cinc columnes. En espais petits mantenim el nom per al lector de pantalla.
+  const showLabels = available >= 300;
   return (
     <Tabs backBehavior="history" screenOptions={{ headerShown: false, animation: reduced ? 'none' : 'fade',
         freezeOnBlur: true,

@@ -18,11 +18,13 @@ import { useLandmarkRevision } from '../landmarks/useLandmarkRevision';
 import { atlasCoordinates, discoverNearby, landmarkPosition, searchAtlas, type TerritoryProgress } from '../services/discoverAtlas';
 import { useAtlasSession } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
+import { useProgressDate } from '../services/useProgressDate';
 import { useDiscoveryLocation } from '../services/useDiscoveryLocation';
 import { useUnlockRevision } from '../unlock/useUnlockRevision';
 import { catalogName } from '../utils/catalogNames';
 import { formatDistance } from '../utils/format';
 import { distanceMeters } from '../utils/geo';
+import { PersonalGoals } from './PersonalGoals';
 
 export function DiscoverScreen() {
   const { lang, t, scope, fogEpoch, units } = useAtlasSession();
@@ -35,9 +37,12 @@ export function DiscoverScreen() {
   const awards = useUnlockRevision(scope, true);
   const visits = useLandmarkRevision();
   const [term, setTerm] = useState('');
+  const [goalsOpen, setGoalsOpen] = useState(false);
   const [stableTerm, setStableTerm] = useState('');
   const normalized = catalogName(term);
   const searching = normalized.length >= 2;
+  const goalsVisible = visible && goalsOpen && !searching;
+  const now = useProgressDate(goalsVisible);
   const load = useCallback((current: () => boolean) => discoverNearby(scope, position, current), [position, scope]);
   const suggestions = useAtlasQuery(`${scope}:${fogEpoch}:${position ? `${position.latitude.toFixed(3)},${position.longitude.toFixed(3)}` : ''}`,
     load, `${awards}:${visits}`, visible && !searching);
@@ -128,6 +133,10 @@ export function DiscoverScreen() {
           <Action label={words.download} compact secondary onPress={() => catalogs(list.nation?.country)} /></Panel>}
       </View>
       {list && territoryGoals(words.nextTerritory, list.recommendations, true)}
+      <View style={styles.chapter}>
+        <Action label={words.optionalGoals} icon="chevron" secondary compact onPress={() => setGoalsOpen((open) => !open)} />
+        {goalsOpen && <PersonalGoals key={`${scope}:${fogEpoch}`} now={now} visible={goalsVisible} />}
+      </View>
       {list && position && <View style={styles.chapter}><SectionHeading title={words.near} detail={copy.nearbyOnly} />
         {list.near.length ? <Panel style={styles.rows}>{list.near.map((place) => landmarkRow(place, true))}</Panel>
           : <Text style={typography.bodyLight}>{placeWords.noPlaces}</Text>}</View>}

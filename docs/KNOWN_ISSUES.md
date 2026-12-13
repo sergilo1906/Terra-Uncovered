@@ -146,12 +146,12 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 
 ### ISS-010 · Navegación fragmentada y recuerdos fotográficos enterrados bajo 4 niveles de profundidad
 - **Área:** Navegación y Recuerdos (`app/(field)/_layout.tsx`, `src/screens/StatsScreen.tsx`, `src/screens/JournalScreen.tsx`, `src/screens/JourneyPhotos.tsx`).
-- **Descripción:** La barra inferior tiene 4 pestañas (`Mapa`, `Explorar`, `Pasaporte`, `Progreso`); `Diario` está escondido dentro de `Progreso`, y las `Fotos` están escondidas al final de la ficha de una expedición individual dentro de `Diario`. No existe captura de cámara (`cameraPermission: false` en `app.json`) ni importación de galería con EXIF (`exif: false` en `JourneyPhotos.tsx`).
-- **Evidencia:** `app/(field)/_layout.tsx`, `StatsScreen.tsx#L108`, `JourneyPhotos.tsx#L28`, `app.json#L77`.
+- **Descripción:** La fase 39 ocultaba el diario dentro de Progreso. El prompt 01 lo situó en Recuerdos y mantuvo las fotos en la ficha de cada expedición. No existe captura de cámara (`cameraPermission: false` en `app.json`) ni importación de galería con EXIF (`exif: false` en `JourneyPhotos.tsx`).
+- **Evidencia:** `app/(field)/_layout.tsx`, `src/screens/JournalScreen.tsx`, `src/screens/JourneyPhotos.tsx` y `app.json`.
 - **Causa (Confirmada):** Modelo centrado en expediciones GPS heredado de fases tempranas.
 - **Reproducción:** Intentar añadir o ver una foto de un viaje desde la pantalla inicial.
 - **Impacto:** Los recuerdos y fotografías apenas tienen presencia; la app no transmite "El mapa de tu vida".
-- **Solución propuesta:** Nueva navegación de 5 pestañas con `RECUERDOS` en el tab bar (Fase 40), importación histórica EXIF (Fase 41) y cámara/álbumes/diario (Fase 43).
+- **Solución propuesta:** Recuerdos ya está en la barra inferior. La importación histórica, la cámara y los álbumes siguen en los bloques 3 y 4. La comprobación de la navegación en dispositivo queda para el hito 08.
 - **Dependencias:** Ninguna.
 - **Fase responsable:** Fases 40, 41, 43.
 - **Criterio de aceptación:** Acceso en 1 toque a Recuerdos, captura de foto desde la app, álbumes cronológicos y mapa de recuerdos.

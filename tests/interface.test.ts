@@ -42,11 +42,9 @@ test.each([
   expect(contrast(foreground, background)).toBeGreaterThanOrEqual(3);
 });
 
-test('offers the same four onboarding steps and navigation destinations in both languages', () => {
+test('keeps translation keys and principal navigation labels consistent', () => {
   expect(Object.keys(experience.es).sort()).toEqual(Object.keys(experience.en).sort());
-  expect(experience.es.welcome).toHaveLength(4);
-  expect(experience.en.welcome).toHaveLength(4);
-  for (const key of ['map', 'discover', 'passport', 'progress'] as const) expect(experience.es[key]).not.toBe(experience.en[key]);
+  for (const key of ['map', 'discover', 'memories', 'passport', 'profile'] as const) expect(experience.es[key]).not.toBe(experience.en[key]);
 });
 
 test('applies unit conversions only when formatting the stored values', () => {

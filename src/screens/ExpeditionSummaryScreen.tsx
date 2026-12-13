@@ -56,7 +56,7 @@ export function ExpeditionSummaryScreen() {
       },
     }]);
   }
-  const back = () => { if (router.canGoBack()) router.back(); else router.replace('/progress'); };
+  const back = () => { if (router.canGoBack()) router.back(); else router.replace('/memories'); };
   return <Page title={words.expeditionSummary} subtitle={trip && formatDate(trip.startedAt, lang)} standalone profile={false} back={back}>
     {!trip || !record ? record === null ? <EmptyState icon="journal" message={words.expeditionUnavailable} />
       : <ReadState loading={t.loadingRecords} failed={query.failed ? t.databaseError : undefined}

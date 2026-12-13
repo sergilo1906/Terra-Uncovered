@@ -49,6 +49,7 @@ function Routes() {
         <Stack.Screen name="journal" />
         <Stack.Screen name="achievements" />
         <Stack.Screen name="stats" />
+        <Stack.Screen name="progress" />
         <Stack.Screen name="history" />
         <Stack.Screen name="places" />
         <Stack.Screen name="territories" />

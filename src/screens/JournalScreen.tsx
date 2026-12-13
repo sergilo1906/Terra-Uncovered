@@ -1,11 +1,11 @@
 // Presenta els viatges, els recorreguts i les notes que l'usuari hi ha desat.
-import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useNavigation, useRouter } from 'expo-router';
 import { type ComponentRef, memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, FlatList, type ListRenderItemInfo, Modal, Pressable, StyleSheet, Text, type TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AtlasInput, atlasFields } from '../components/AtlasFields';
 import { CalendarFilter, fullCalendar } from '../components/CalendarFilter';
-import { Ledger, ReadState, SectionHeading } from '../components/Editorial';
+import { EntryRow, Ledger, ReadState, SectionHeading } from '../components/Editorial';
 import { ExpeditionFinds } from '../components/ExpeditionFinds';
 import { FieldIcon } from '../components/FieldIcon';
 import { RoutePreview } from '../components/RoutePreview';
@@ -36,12 +36,11 @@ import { JourneyPhotos } from './JourneyPhotos';
 const firstPage: JournalCursor[] = [];
 
 export function JournalScreen() {
-  const { t, lang, trip, journalRevision, scope, fogEpoch, stats } = useExploration();
+  const { t, lang, trip, journalRevision, scope, fogEpoch, stats, appActive } = useExploration();
   const words = fieldTrips[lang];
   const copy = experience[lang];
   const router = useRouter();
-  const { openTrip } = useLocalSearchParams<{ openTrip?: string }>();
-  const [selection, setSelection] = useState<{ scope: string; epoch: number; id: number }>();
+  const focused = useIsFocused() && appActive;
   const [calendar, setCalendar] = useState(fullCalendar);
   const [now, setNow] = useState(Date.now);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -54,57 +53,37 @@ export function JournalScreen() {
   const cursor = pages.at(-1);
   const range = calendar.period === 'all' ? undefined : periodRange(calendar.period, now, calendar.offset);
   const loadCountries = useCallback(() => listPassport(scope), [scope]);
-  const countries = useAtlasQuery(`${scope}:${fogEpoch}`, loadCountries, stats.countries);
+  const countries = useAtlasQuery(`${scope}:${fogEpoch}`, loadCountries, stats.countries, focused && (countryOpen || !!country));
   const start = range?.start.getTime();
   const end = range?.end.getTime();
   const loadPage = useCallback(() => readJournalPage(scope, country,
     start === undefined || end === undefined ? undefined : [start, end], cursor), [scope, country, start, end, cursor]);
   const page = useAtlasQuery(`${scope}:${fogEpoch}:${country}:${start}:${cursor?.id}`, loadPage,
-    `${journalRevision}:${stats.trips}:${trip?.id}:${country ? trip?.meters : ''}`);
+    `${journalRevision}:${stats.trips}:${trip?.id}:${country ? trip?.meters : ''}`, focused);
   const visible = page.data?.trips ?? [];
   const filterCountry = countries.data?.find((place) => place.kind === 'country' && place.id === country);
-  const openId = routeRecordId(openTrip);
-  const hasLink = openTrip !== undefined && openTrip !== '';
-  const loadLinked = useCallback(() => openId === undefined ? Promise.resolve(null) : getFinishedTrip(openId, scope),
-    [openId, scope]);
-  const direct = useAtlasQuery(`${scope}:${fogEpoch}:${openId ?? ''}`, loadLinked, journalRevision, hasLink);
-  const selected = (selection?.scope === scope && selection.epoch === fogEpoch
-    ? (trip?.id === selection.id ? trip : visible.find((item) => item.id === selection.id)) : undefined) ?? (hasLink ? direct.data : undefined);
-  const closeEntry = useCallback(() => {
-    setSelection(undefined);
-    if (openTrip) router.setParams({ openTrip: '' });
-  }, [openTrip, router]);
-  const openEntry = useCallback((id: number) => setSelection({ scope, epoch: fogEpoch, id }), [scope, fogEpoch]);
+  // Obrim la fitxa a la pila per mantenir els filtres i protegir les notes mentre editem.
+  const openEntry = useCallback((id: number) => {
+    router.push({ pathname: '/journal', params: { openTrip: String(id), edit: '0' } });
+  }, [router]);
   const render = useCallback(({ item }: ListRenderItemInfo<JournalTrip>) => <JourneyLeaf trip={item} open={openEntry} />, [openEntry]);
-  const hasEntry = !!selected;
-  useFocusEffect(useCallback(() => {
-    setNow(Date.now());
-    if (hasEntry || !hasLink) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      closeEntry();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [hasEntry, hasLink, closeEntry]));
-  if (selected) return <JourneyEntry trip={selected} back={closeEntry} startEditing={!!openTrip} />;
-  if (hasLink) return <Page title={copy.journal} standalone profile={false} back={closeEntry}>
-    {direct.data === null ? <EmptyState icon="journal" message={words.expeditionUnavailable}
-      action={{ label: t.backToJournal, onPress: closeEntry }} /> :
-      <ReadState loading={t.loadingRecords} failed={direct.failed ? t.databaseError : undefined}
-        retry={{ label: t.retry, onPress: direct.refresh }} />}
-  </Page>;
+  useFocusEffect(useCallback(() => { setNow(Date.now()); }, []));
   return (
-    <Page title={copy.journal} standalone profile={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/progress'); }} scroll={false}>
+    <Page title={copy.memories} subtitle={copy.journal} profile={false} scroll={false}>
       <FlatList data={visible} keyExtractor={(trip) => String(trip.id)} initialNumToRender={4}
         contentContainerStyle={[foundation.column, foundation.pageContent]}
-        ListHeaderComponent={<Panel style={styles.filter}>
-          <Action compact secondary icon="chevron" label={words.journalFilters} onPress={() => setFilterOpen((value) => !value)} />
-          {filterOpen && <>
-            <CalendarFilter selection={calendar} change={(value) => { setPages([]); setCalendar(value); }} now={now} label={words.journalFilters} />
-            <Action compact secondary icon="globe" label={filterCountry ? (lang === 'es' ? filterCountry.nameEs : filterCountry.nameEn) : words.allCountries}
-              onPress={() => setCountryOpen(true)} />
-          </>}
-        </Panel>}
+        ListHeaderComponent={<>
+          <EntryRow dark title={copy.history} onPress={() => router.push('/history')}
+            icon={<FieldIcon name="map" color={palette.gold} />} />
+          <Panel style={styles.filter}>
+            <Action compact secondary icon="chevron" label={words.journalFilters} onPress={() => setFilterOpen((value) => !value)} />
+            {filterOpen && <>
+              <CalendarFilter selection={calendar} change={(value) => { setPages([]); setCalendar(value); }} now={now} label={words.journalFilters} />
+              <Action compact secondary icon="globe" label={filterCountry ? (lang === 'es' ? filterCountry.nameEs : filterCountry.nameEn) : words.allCountries}
+                onPress={() => setCountryOpen(true)} />
+            </>}
+          </Panel>
+        </>}
         ListEmptyComponent={!page.data ? <ReadState loading={t.loadingRecords} failed={page.failed ? t.databaseError : undefined}
           retry={{ label: t.retry, onPress: page.refresh }} /> : calendar.period !== 'all' || country ? <EmptyState icon="journal" message={words.noJourneysMatch} />
           : <EmptyState icon="journal" title={t.journalEmptyTitle} message={t.emptyJournal}
@@ -133,6 +112,34 @@ export function JournalScreen() {
       </Modal>}
     </Page>
   );
+}
+
+// Un enllaç antic amb openTrip segueix obrint les notes de l'expedició.
+export function JournalEntryScreen({ openTrip, edit }: { openTrip: unknown; edit?: unknown }) {
+  const { t, lang, trip, scope, fogEpoch, journalRevision } = useExploration();
+  const router = useRouter();
+  const id = routeRecordId(openTrip);
+  const active = id !== undefined && trip?.id === id ? trip : undefined;
+  const load = useCallback(() => id === undefined ? Promise.resolve(null) : getFinishedTrip(id, scope), [id, scope]);
+  const record = useAtlasQuery(`${scope}:${fogEpoch}:${id ?? ''}`, load, journalRevision, id !== undefined && !active);
+  const selected = active ?? record.data;
+  const back = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/memories');
+  }, [router]);
+  const hasEntry = !!selected;
+  useFocusEffect(useCallback(() => {
+    if (hasEntry) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
+    return () => subscription.remove();
+  }, [back, hasEntry]));
+  if (selected) return <JourneyEntry key={`${scope}:${fogEpoch}:${selected.id}`} trip={selected} back={back} startEditing={edit !== '0'} />;
+  return <Page title={experience[lang].journal} standalone profile={false} back={back}>
+    {id === undefined || record.data === null ? <EmptyState icon="journal" message={fieldTrips[lang].expeditionUnavailable}
+      action={{ label: t.backToJournal, onPress: back }} /> :
+      <ReadState loading={t.loadingRecords} failed={record.failed ? t.databaseError : undefined}
+        retry={{ label: t.retry, onPress: record.refresh }} />}
+  </Page>;
 }
 
 function elapsed(trip: Trip) {

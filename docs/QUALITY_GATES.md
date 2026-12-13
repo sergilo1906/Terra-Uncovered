@@ -4,7 +4,7 @@
 
 Esta matriz evalúa la madurez comercial de **Terra Uncovered 2.0**. **No se asigna una puntuación numérica actual sin mediciones reales en dispositivo físico.**
 
-| Categoría | Peso | Criterios verificables para obtener la puntuación completa | Estado actual (Fase 35) |
+| Categoría | Peso | Criterios verificables para obtener la puntuación completa | Línea base histórica (fase 35) |
 | --- | ---: | --- | --- |
 | **1. GPS y fiabilidad** | **20** | Ubicación inicial visible < 3 s con permiso; centrado automático correcto; seguimiento automático estable en caminata (1 km) y vehículo con pantalla bloqueada; recuperación tras pérdida de señal/avión; separación estricta entre muestra visual (> 22 m) y física (`<= 22 m`); cero falsos recorridos en reposo. | **Parcial / Fallos P1 confirmados (`ISS-002`..`ISS-007`) y pendiente de iPhone físico.** |
 | **2. Conservación de datos** | **15** | Cero pérdidas de celdas, rutas, visitas, fotos o logros tras actualizaciones (`app.terrauncovered.mobile`), reinicios, disco lleno o cierre forzado; copias `.terra` AES-256-GCM exportables y restaurables entre dispositivos; migraciones SQLite WAL verificadas. | **Medido en laboratorio (Android/Jest ok en v14); pendiente transferencia iPhone real.** |
@@ -72,6 +72,10 @@ Comprobar contraste 4,5:1 en pares funcionales de texto y 3:1 en límites releva
 ## Aceptación cartográfica de la fase 38
 
 Comprobar el orden del estilo con y sin conexión, cuatro escalas renderizadas, máscara opaca, trama de recompensa y antimeridiano. Los resultados de Node y MapLibre GL JS avalan sus respectivos escenarios. Para aprobar la experiencia nativa hace falta repetir gestos, transición del GPS, control en pantalla pequeña, Safe Areas, tema y modo offline en Android y iPhone. Revisar la lectura del mismo historial antes y después de actualizar. [Evidencia y protocolo de 15 pasos](FASE_38_REDISENO_CARTOGRAFICO.md)
+
+## Aceptación de navegación en el hito 08
+
+Comprobar las cinco pestañas en Android y iPhone, con texto ampliado y en las dos orientaciones. Desde Explorar, abrir metas, buscar y volver al mapa. Desde Recuerdos, abrir una expedición, sus notas y sus fotos, y regresar sin perder el filtro. Comprobar el gesto Atrás de iOS, el botón de Android, el retorno a la ficha desde el mapa y los accesos a Perfil y Ajustes. Abrir además `/journal?openTrip=<id>`, `/progress` y `/stats`. Registrar resultados por plataforma.
 
 ## Aceptación de la fase 39
 

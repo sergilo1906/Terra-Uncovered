@@ -85,7 +85,7 @@ export function AchievementsScreen() {
     (category === 'all' || category === metric) && (status === 'all' || (status === 'earned' ? earned.has(id) : !earned.has(id))));
   if (status === 'remaining') visible.sort((a, b) => proximity(b) - proximity(a) || a.id.localeCompare(b.id));
   return (
-    <Page title={copy.awards} standalone profile={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/progress'); }} scroll={false}>
+    <Page title={copy.awards} standalone profile={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/profile'); }} scroll={false}>
       <FlatList data={visible} keyExtractor={(badge) => badge.id} initialNumToRender={5}
         contentContainerStyle={[foundation.column, styles.content]}
         ListHeaderComponent={(

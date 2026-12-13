@@ -7,7 +7,7 @@ import { AreaChart } from '../components/AreaChart';
 import { CalendarFilter, fullCalendar } from '../components/CalendarFilter';
 import { AtlasStamp, EntryRow, Ledger, ReadState, SectionHeading } from '../components/Editorial';
 import { FieldIcon } from '../components/FieldIcon';
-import { foundation, palette, space, typography } from '../components/theme';
+import { palette, space, typography } from '../components/theme';
 import { Action, Page, Panel } from '../components/ui';
 import { getDailyAreas } from '../database/atlasRepository';
 import { progressQuery } from '../database/achievements';
@@ -30,7 +30,6 @@ import { chartAreas, chartPeriods, chartValue } from '../utils/chartPeriods';
 import { formatArea, formatDuration, formatKilometers, formatNumber } from '../utils/format';
 import { DiscoveryHistory } from './DiscoveryPanel';
 import { discoveryCopy } from '../i18n/discoveries';
-import { PersonalGoals } from './PersonalGoals';
 
 export function StatsScreen() {
   const { t, lang, units, scope, fogEpoch, appActive } = useAtlasSession();
@@ -40,7 +39,6 @@ export function StatsScreen() {
   const words = experience[lang];
   const copy = gamification[lang];
   const [selection, setSelection] = useState(fullCalendar);
-  const [goals, showGoals] = useState(false);
   const [history, showHistory] = useState(false);
   const [measure, setMeasure] = useState(false);
   const now = useProgressDate(visible);
@@ -95,7 +93,7 @@ export function StatsScreen() {
   const level = total && validExperienceArea(total.area) ? explorationLevel(total.area) : null;
   const showCount = (count: number) => formatNumber(count, lang);
 
-  return <Page title={words.progress}>
+  return <Page title={words.profile} profile={false}>
     <View style={styles.overview}>
       <Text style={typography.metadata}>{words.physical}</Text>
       {stats ? <>
@@ -108,12 +106,10 @@ export function StatsScreen() {
         retry={{ label: t.retry, onPress: () => { refresh(); window.refresh(); } }} />}
     </View>
     <View style={styles.index}>
-      <EntryRow dark title={words.journal} onPress={() => router.push('/journal')}
-        icon={<FieldIcon name="journal" color={palette.gold} />} />
       <EntryRow dark title={words.awards} onPress={() => router.push('/achievements')}
         icon={<FieldIcon name="badge" color={palette.gold} />} />
-      <EntryRow dark title={words.history} onPress={() => router.push('/history')}
-        icon={<FieldIcon name="map" color={palette.gold} />} />
+      <EntryRow dark title={words.settings} onPress={() => router.push('/settings')}
+        icon={<FieldIcon name="profile" color={palette.gold} />} />
     </View>
     <View style={styles.chapter}>
       <SectionHeading title={words.records} />
@@ -169,12 +165,8 @@ export function StatsScreen() {
       <AtlasProgress label={t.rank} value={level.progress} />
       <Text style={typography.small}>{level.next ? `${level.next[lang]} · ${showCount(level.remaining)} ${copy.nextXp}` : t.maxRank}</Text>
     </Panel> : total && <Panel><Text style={typography.body}>{copy.pendingExperience}</Text></Panel>}
-    <View style={foundation.actions}><Action label={words.optionalGoals} variant="quiet" compact
-      onPress={() => showGoals((visible) => !visible)} />
-      {scope === 'real' && <Action label={discoveryCopy[lang].history} variant="quiet" compact onPress={() => showHistory(true)} />}
-    </View>
+    {scope === 'real' && <Action label={discoveryCopy[lang].history} variant="quiet" compact onPress={() => showHistory(true)} />}
     {history && scope === 'real' && <DiscoveryHistory onClose={() => showHistory(false)} />}
-    {goals && <PersonalGoals key={`${scope}:${fogEpoch}`} now={now} visible={visible} />}
   </Page>;
 }
 

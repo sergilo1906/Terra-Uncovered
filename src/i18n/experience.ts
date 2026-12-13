@@ -1,7 +1,7 @@
 // Textos del recorregut principal. Els noms del catàleg mantenen la forma original.
 export const experience = {
   es: {
-    map: 'Mapa', discover: 'Explorar', passport: 'Pasaporte', progress: 'Progreso', settings: 'Ajustes',
+    map: 'Mapa', discover: 'Explorar', memories: 'Recuerdos', passport: 'Pasaporte', profile: 'Perfil', settings: 'Ajustes',
     skip: 'Omitir introducción', next: 'Continuar', openMap: 'Entrar al mapa', step: 'Paso',
     welcome: [
       ['El mapa de tu vida.', 'Tu atlas empieza cubierto de niebla. Cada lugar que recorres deja una huella que guardamos en este teléfono.'],
@@ -65,7 +65,7 @@ export const experience = {
     now: 'Ahora', comparison: 'Comparar con la fecha actual', originalDate: 'Volver a la fecha elegida',
   },
   en: {
-    map: 'Map', discover: 'Explore', passport: 'Passport', progress: 'Progress', settings: 'Settings',
+    map: 'Map', discover: 'Explore', memories: 'Memories', passport: 'Passport', profile: 'Profile', settings: 'Settings',
     skip: 'Skip introduction', next: 'Continue', openMap: 'Open the map', step: 'Step',
     welcome: [
       ['The map of your life.', 'Your atlas begins in fog. Each place you travel through leaves a trace saved on this phone.'],

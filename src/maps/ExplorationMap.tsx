@@ -730,7 +730,7 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
                   camera.current?.setStop({ center, zoom, duration: reduced ? 0 : 500, easing: 'ease' });
                 }} />;
             } : undefined} />
-            {!historical && <IconButton icon="search" label={copy.findPlace} onPress={() => router.push('/discover')} floating />}
+            {!historical && <IconButton icon="search" label={copy.findPlace} onPress={() => router.navigate('/discover')} floating />}
             {compact && controls}
             {compactLandscape && statusNotice}
           </View>}

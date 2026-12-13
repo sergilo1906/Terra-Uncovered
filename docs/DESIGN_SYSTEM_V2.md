@@ -2,7 +2,7 @@
 
 ## 1. Dirección gráfica e identidad visual
 
-**Concepto:** *Atlas cartográfico clásico unido a una interfaz móvil contemporánea, cálida y serena.*
+**Concepto:** *Atlas cartográfico de identidad editorial e interfaz contemporánea, accesible y cálida.* El mapa conserva la mayor parte del espacio. Los controles y las tarjetas aparecen cuando ayudan a la tarea. Los recuerdos dan protagonismo a la fotografía y a su lugar, y los sellos acompañan hitos comprobables con una presencia discreta.
 
 - **Regla de oro:** El estilo antiguo (papel pergamino, texturas sutiles, serif editorial, sellos de tinta y grabado) se reserva a la **cartografía, ilustraciones, pasaporte, sellos y recuerdos**. Los **controles funcionales** (botones, formularios, selectores, barras de navegación, láminas inferiores, mensajes de estado) deben ser **modernos, limpios, táctiles y sin pesadez administrativa**.
 - **Logotipo y firma:** Evolucionar la brújula actual (`compass.png`) hacia un emblema vectorial nítido (estrella cartográfica de 4/8 puntas inscrita en aro fino) emparejado con el wordmark en serif editorial (`Terra Uncovered`), con variantes para fondo oscuro, papel claro y monocromo adaptativo.
@@ -65,7 +65,7 @@ Se evaluaron matemáticamente los 8 colores base propuestos mediante luminancia 
 
 La Fase 37 ejecutará este sistema construyendo:
 1. Nuevo fichero de tokens semánticos `src/design/tokens.ts` (claro/oscuro + contraste verificado en Jest).
-2. Librería de componentes UI 2.0 en `src/components/v2/` (sin romper aún las pantallas antiguas hasta Fase 40, permitiendo transición gradual sin regresiones).
+2. Librería de componentes UI 2.0 en `src/components/v2/` para migrar vistas de forma gradual.
 3. Galería/playground interno (solo `__DEV__`) o snapshots de componentes para validar claro, oscuro, texto 200 % y accesibilidad VoiceOver/TalkBack antes de rediseñar las pantallas en Fases 38–47.
 
 ## Contratos de la biblioteca

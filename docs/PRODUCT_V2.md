@@ -4,7 +4,7 @@
 
 **Terra Uncovered 2.0** transforma los desplazamientos autorizados del día a día y los viajes excepcionales en un **atlas vivo, privado y emocional**: descubre progresivamente el mundo real bajo la niebla y conserva las fotografías, rutas y recuerdos asociados a cada lugar visitado.
 
-No es un rastreador deportivo genérico ni una hoja de cálculo de kilómetros: es un **diario cartográfico personal** diseñado para resultar valioso tanto en el trayecto cotidiano de tu barrio como en un viaje al extranjero, acumulando significado a lo largo de los años.
+El mapa personal es el centro de la experiencia. Los recuerdos geográficos son el segundo pilar. La exploración automática autorizada funciona de forma independiente de las expediciones manuales. La interfaz contemporánea, accesible y de identidad cartográfica editorial revela la información a medida que se necesita. La gamificación celebra hitos comprobables. La huella física, los desbloqueos y los recuerdos históricos conservan su propia procedencia. El acabado visual respeta las métricas y el radio físico.
 
 ### Los cinco pilares
 
@@ -34,7 +34,7 @@ No es un rastreador deportivo genérico ni una hoja de cálculo de kilómetros: 
 
 ### Evolución de la experiencia en el tiempo
 
-- **Primera apertura (Minuto 1):** Comprensión inmediata, ubicación real centrada al instante, primera zona descubierta y primer sello de bienvenida.
+- **Primera apertura (Minuto 1):** Comprensión inmediata, ubicación real centrada al instante, primera zona acreditada y logro Primeros pasos.
 - **Experiencia cotidiana (Días 1–30):** El usuario vive su vida con la exploración automática activa; al abrir la app tras un paseo o desvío descubre la niebla retirada, lugares cercanos y resúmenes breves sin fricción.
 - **Experiencia a varios años (Años 1–5+):** El valor se desplaza de los metros diarios hacia la **memoria geográfica**: el atlas muestra su historia vital, viajes pasados, álbumes por año/país, evolución temporal en Historial y colecciones completadas.
 
@@ -71,12 +71,12 @@ No es un rastreador deportivo genérico ni una hoja de cálculo de kilómetros: 
 | **3. Autorización** | Solicitud contextual clara de ubicación *Durante el uso* (precisa) explicando que los datos quedan en el teléfono. | **Denegado:** acceso libre al mapa mundial/exploración manual y aviso no intrusivo para reintentar en Ajustes. **Ubicación desactivada:** enlace directo a Ajustes del sistema. |
 | **4. Posición real** | El mapa abre centrado en la ubicación real (caché rápida del SO refinada al instante por GPS), con icono de posición claro. | **Ubicación imprecisa (> 22 m / aproximada):** muestra posición y halo de incertidumbre con aviso honesto (*«Precisión reducida: necesaria ubicación precisa para revelar niebla»*). **Sin Internet:** carga instantánea del atlas local Natural Earth / MBTiles descargados. |
 | **5. Primera zona** | Con fix preciso válido (`<= 22 m`), el círculo de 40 m se revela suavemente bajo el usuario al instante (sin esperar a caminar 100 m ni abrir viaje manual). | Si aún no hay señal precisa en interiores, mantiene posición aproximada en espera y revela automáticamente en cuanto llega el primer fix preciso. |
-| **6. Recompensa inicial** | Celebra la apertura con el **Sello de Bienvenida / Primer Horizonte** (claramente diferenciado de kilómetros físicos; 0 m² inventados) o el primer descubrimiento real si hubo fix preciso. | **Cero datos ficticios:** si no hay fix preciso, no otorga ni 1 m² ni 1 XP físico. |
+| **6. Recompensa inicial** | Celebra la primera superficie acreditada con **Primeros pasos**. | **Cero datos ficticios:** si no hay fix preciso, no otorga ni 1 m² ni 1 XP físico. |
 | **7. Activación automática** | Tarjeta/paso limpio para activar **Exploración automática** (solicitando permiso *Siempre* con explicación transparente de uso con pantalla bloqueada). | Si el usuario elige *Solo cuando abro la app* o rechaza *Siempre*, mantiene exploración en primer plano sin bloquear la app. |
 | **8. Vida cotidiana** | El usuario cierra/bloquea el teléfono y continúa su vida. No requiere iniciar ni detener nada manualmente. | Si el usuario quiere grabar o etiquetar una salida concreta, puede hacerlo opcionalmente sin romper la captura automática. |
-| **9. Registro en fondo** | El motor de Fase 36 captura muestras que el SO entrega, persiste en cola WAL, valida evidencias y agrupa tramos coherentes. | Tras cierre forzado por el usuario o suspensión agresiva de iOS, reanuda al despertar o abrir y drena cola sin duplicar ni perder datos. |
-| **10. Regreso y novedades** | Al volver tras ausencia o nuevos hallazgos, aparece un panel compacto y descartable sobre el mapa con lo descubierto desde la última apertura. | Si no hay novedades, si está pausado o sin permisos, muestra estado discreto o no interrumpe el mapa. |
-| **11. Recuerdos y fotos** | El usuario añade fotos desde cámara/galería o acepta sugerencias automáticas vinculadas a los lugares donde estuvo ese día. | Si deniega galería o solo da acceso limitado, permite elegir fotos concretas sin error. |
+| **9. Registro en fondo** | El motor de Fase 36 captura muestras que el SO entrega, persiste en cola WAL, valida evidencias y agrupa tramos coherentes. | Tras un cierre forzado o una suspensión, el registro depende de que el sistema vuelva a entregar muestras. Al abrir la app se revisa el estado y se procesa la cola local pendiente. |
+| **10. Regreso y novedades** | Al volver tras ausencia o nuevos hallazgos, aparece un panel compacto y descartable sobre el mapa con lo descubierto desde la última revisión efectiva. | Si no hay novedades, si está pausado o sin permisos, muestra estado discreto o no interrumpe el mapa. |
+| **11. Recuerdos y fotos** | El usuario añade fotos de la galería a una expedición. La cámara y las sugerencias pertenecen al plan de evolución de Recuerdos. | Si deniega galería o solo da acceso limitado, permite elegir fotos concretas sin error. |
 | **12. Descubrir nuevos lugares** | En la pestaña *Explorar* ve rincones cercanos por descubrir, lugares emblemáticos y próximos territorios a su alcance. | Con cobertura parcial o sin red, usa paquetes locales e informa honestamente de la disponibilidad. |
 | **13. Continuidad** | Repite el ciclo de forma orgánica, construyendo pasaporte, álbumes y mapa histórico a lo largo de los años. | Cambio de móvil cubierto por copia cifrada `.terra` portable. |
 
@@ -107,37 +107,17 @@ La bienvenida ofrece una página de identidad y una explicación breve de ubicac
 
 ---
 
-## 7. Nueva arquitectura de navegación (5 pestañas — Fase 40)
+## 7. Navegación principal
 
-La fase 37 permite recorrer las cinco pestañas y comparar una barra integrada con una flotante. La barra integrada es la referencia de implementación. La cámara, la importación y la bienvenida del estudio utilizan datos de muestra. [Flujos y acceso al estudio](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)
+| Pestaña | Responsabilidad actual |
+| --- | --- |
+| **Mapa** | Atlas personal, ubicación, huella, controles, marcadores y novedades. |
+| **Explorar** | Buscador, lugares cercanos y sugeridos, fichas territoriales y metas personales. |
+| **Recuerdos** | Diario de expediciones, fotos y notas de cada viaje, filtros y mapa histórico. |
+| **Pasaporte** | Territorios, visitas, sellos y colecciones. |
+| **Perfil** | Progresión, estadísticas, logros y acceso a ajustes. |
 
-### Evaluación frente a las 4 pestañas actuales
-Las 4 pestañas actuales (`Mapa`, `Explorar`, `Pasaporte`, `Progreso`) esconden `Diario` y `Fotos` dentro de `Progreso`, duplican contadores entre `Pasaporte` y `Progreso`, y dejan `Ajustes` aislado en un icono superior derecho presente en todas las pantallas.
-
-La estructura de **5 pestañas** alinea la navegación directamente con los 5 pilares del producto y elimina rutas redundantes:
-
-| Pestaña | Contenido principal | Qué absorbe / sustituye |
-| --- | --- | --- |
-| **1. MAPA** (`/explore`) | Mapa vivo, niebla orgánica, ubicación, controles compactos, panel de novedades/estado, marcadores, filtros de vista y atlas personal. | Mantiene `/explore`, integrando mejor la ficha territorial y el libro de marcadores. |
-| **2. EXPLORAR** (`/discover`) | Buscador unificado, lugares cercanos con distancia real, recomendaciones alcanzables, territorios y objetivos por descubrir. | Evoluciona `DiscoverScreen`, `TerritoriesScreen` y `LandmarksScreen`. |
-| **3. RECUERDOS** (`/memories`) | **Novedad troncal:** Diario cronológico, cámara rápida, álbumes de viaje, galería de fotos geolocalizadas, notas, calendario y acceso al historial cartográfico. | Sube a primer nivel `JournalScreen`, `JourneyPhotos`, `ExpeditionSummaryScreen` e `HistoryScreen`. |
-| **4. PASAPORTE** (`/passport`) | Portada editorial del viajero, países y regiones visitados/desbloqueados, sellos visuales, colecciones temáticas y vitrina de logros. | Une `PassportScreen` y `AchievementsScreen` bajo un solo hogar coleccionista. |
-| **5. PERFIL** (`/profile`) | Rango y nivel (XP), estadísticas limpias, récords personales, objetivos voluntarios, mapas offline, catálogos, copias `.terra`, privacidad y preferencias. | Absorbe el antiguo `StatsScreen` (solo la parte personal) + `SettingsScreen` + icono superior huérfano. |
-
-### Mapa de rutas secundarias, modales y accesos rápidos
-
-- **Rutas principales (Tabs):** `/(tabs)/map`, `/(tabs)/discover`, `/(tabs)/memories`, `/(tabs)/passport`, `/(tabs)/profile` (conservando aliases/redirecciones de `/explore`, `/journal`, `/stats`, `/settings` para compatibilidad).
-- **Rutas secundarias (Stack):**
-  - Desde **Explorar / Mapa / Pasaporte:** `/territory/[id]`, `/place/[id]`, `/collection/[id]`.
-  - Desde **Recuerdos:** `/memory/[id]` (ficha de viaje/recuerdo), `/memories/calendar`, `/memories/history` (mapa histórico temporal), `/memories/import` (importador de fotos/GPX/Timeline).
-  - Desde **Pasaporte:** `/achievements` (catálogo completo de los 52 logros).
-  - Desde **Perfil:** `/settings/tracking`, `/settings/offline-maps`, `/settings/catalogs`, `/settings/backups`, `/settings/privacy`.
-- **Modales:**
-  - Captura rápida de fotografía (desde botón contextual en Mapa o Recuerdos).
-  - Creador/Editor de marcador personal.
-  - Selector/Diálogo de exportación (Postal del atlas, GPX, GeoJSON, copia `.terra`).
-  - Lámina inferior de territorio/lugar al tocar el mapa.
-- **Retorno y botón Atrás:** Todo salto cruzado (ej. *Desde ficha de lugar -> Ver en mapa*, *Desde foto -> Abrir en mapa*, *Desde panel de novedades -> Ver recuerdo*) conserva un enlace explícito de retorno y respeta el gesto atrás nativo de iOS y `BackHandler` de Android sin crear bucles.
+Los destinos de detalle conservan el regreso a la sección de origen. La arquitectura recoge las rutas y los enlaces compatibles. Cámara, álbumes, recuerdos independientes e importación histórica forman parte de la evolución de Recuerdos.
 
 ---
 
