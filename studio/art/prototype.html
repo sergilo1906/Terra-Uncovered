@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Terra Uncovered · Prototipo</title>
+  <link rel="stylesheet" href="direction.css">
+  <link rel="stylesheet" href="prototype.css">
+  <script defer src="prototype.js"></script>
+</head>
+<body class="prototype">
+  <div class="workspace">
+    <header class="lab"><a href="direction.html" id="board-link">← Estudio</a>
+      <span id="lab-label">Prototipo · Datos de muestra</span>
+      <button type="button" class="quiet" data-action="scenario" id="scenario-button">Escenarios</button>
+    </header>
+    <div class="device">
+      <main id="screen" class="screen" tabindex="-1"></main>
+      <nav id="tabs" class="tabs" aria-label="Navegación principal"></nav>
+    </div>
+  </div>
+  <dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-frame">
+      <header class="sheet-header"><h2 id="sheet-title" tabindex="-1"></h2><button class="round" data-action="close" id="close-sheet" type="button"></button></header>
+      <div id="sheet-content" class="sheet-content"></div>
+    </div>
+  </dialog>
+  <div id="announcement" class="visually-hidden" role="status"></div>
+  <noscript>Activa JavaScript para navegar por el prototipo. Enable JavaScript to explore the prototype.</noscript>
+</body>
+</html>

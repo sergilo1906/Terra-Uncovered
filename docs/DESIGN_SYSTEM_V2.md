@@ -89,4 +89,26 @@ La lámina se abre directamente en un navegador desde `studio/art/direction.html
 
 **Comprobaciones del tablero.** Chrome abrió los recursos locales y se comprobó navegación por anclas, foco de teclado, cambio de tema y selector de estados. A 320 px con tamaño raíz al 200 %, el documento no tuvo desbordamiento horizontal. Los 42 pares cromáticos calculados superaron sus umbrales, con mínimos de 4,67:1 para texto y 3,54:1 para bordes de control. [Comparativa clara](capturas-direccion-v2/01-comparativa-clara.jpg) · [Muestras en oscuro](capturas-direccion-v2/02-sistema-oscuro.jpg) · [Comparativa a 320 px](capturas-direccion-v2/03-comparativa-320.jpg).
 
-Las propuestas se validarán en los prototipos del prompt 04, la biblioteca del 05 y el hito nativo 08 según [QUALITY_GATES.md](QUALITY_GATES.md). Prioridades de validación: cinco pestañas, 320 dp y texto al 200 %, ambos temas, controles superpuestos al mapa, VoiceOver/TalkBack y movimiento reducido.
+La validación continúa en los prototipos del prompt 04, la biblioteca del 05 y el hito nativo 08 según [QUALITY_GATES.md](QUALITY_GATES.md). Prioridades de validación: cinco pestañas, 320 dp y texto al 200 %, ambos temas, controles superpuestos al mapa, VoiceOver/TalkBack y movimiento reducido.
+
+## Prototipo móvil de alta fidelidad
+
+[Abrir el prototipo](../studio/art/prototype.html) desde el navegador, sin instalar dependencias. Se reutilizan la paleta, los recursos y el acceso del estudio gráfico. **Escenarios** permite alternar ES/EN, claro/oscuro, movimiento reducido, datos vacíos, conexión, estados GPS y los recorridos de primera apertura, regreso y recompensa. Las interacciones son locales a la sesión. La cartografía por escala es ilustrativa. Cámara, permisos, importación y GPS representan flujos sin invocar APIs del dispositivo. La selección de un lugar conserva la consulta y vuelve a su ficha.
+
+| Pantalla | Contrato de composición e interacción |
+| --- | --- |
+| Mapa | Cabecera compacta con nombre y superficie, controles de orientación y ubicación en la misma columna, escala y atribución junto a la hoja. La línea de novedades abre detalle al tocar. Cerrar conserva la novedad y revisar la retira del mapa. Un solo estado GPS con su acción en hoja, separado de la disponibilidad de cartografía. La capa de huella, la trama y el marcador histórico usan signos propios. |
+| Explorar | Búsqueda en primer lugar. Una recomendación editorial con foto y el resto como filas. En la ficha se ve primero el lugar y la acción para localizarlo. Los datos de procedencia se despliegan al pedirlos. |
+| Recuerdos | Selección de fechas, lugares, álbumes y mapa. La cronología usa portada fotográfica y una fila de ruta para la expedición sin foto. La ficha desplaza como contenido normal y abre el mapa explícitamente. Cámara en cabecera, importación como acción secundaria. |
+| Pasaporte | Portada de un sello con procedencia y fecha, seguida de una colección con avance legible. Visita, desbloqueo, histórico y pendiente tienen silueta, contorno y etiqueta. La celebración abre Pasaporte cuando el usuario decide. |
+| Perfil | Rango e identidad en un bloque. Superficie primero, distancia y territorios después. Un filtro temporal cambia el gráfico. Logros, estadísticas y ajustes se consultan en detalle. |
+
+**Componentes para el prompt 05.** Consolidar la barra de cinco destinos con variante normal y dos filas para texto ampliado. Extraer de las primitivas existentes los contratos de acción, control flotante, fila, selección, búsqueda, estado vacío y hoja con foco restaurado. Las superficies específicas son la hoja contextual del mapa, la portada fotográfica con ruta de respaldo, el sello con procedencia y el gráfico con descripción equivalente para lector. Al integrar en React Native, conservar la adaptación a escala de fuente y áreas seguras. Las hojas se abren mediante controles explícitos y no dependen de un gesto de arrastre.
+
+### Capturas y alcance de validación
+
+- Pantallas principales: [Mapa regional](capturas-prototipo-v2/01-mapa-regional.jpg), [Explorar](capturas-prototipo-v2/02-explorar.jpg), [Recuerdos](capturas-prototipo-v2/03-recuerdos.jpg), [Pasaporte](capturas-prototipo-v2/04-pasaporte.jpg), [Perfil](capturas-prototipo-v2/05-perfil.jpg).
+- Interacciones y estados: [ficha de lugar](capturas-prototipo-v2/06-ficha-de-lugar.jpg), [sello en oscuro](capturas-prototipo-v2/07-sello-oscuro.jpg), [recuerdos vacíos](capturas-prototipo-v2/08-recuerdos-vacio-oscuro.jpg), [bienvenida](capturas-prototipo-v2/09-bienvenida.jpg), [primera huella](capturas-prototipo-v2/10-primera-huella.jpg), [mapa sin conexión y GPS impreciso](capturas-prototipo-v2/11-mapa-compacto-offline.jpg).
+- Adaptabilidad: [Perfil grande en inglés con áreas seguras emuladas](capturas-prototipo-v2/12-perfil-grande-oscuro.jpg), [mundial](capturas-prototipo-v2/13-escala-mundial.jpg), [nacional](capturas-prototipo-v2/14-escala-nacional.jpg), [local](capturas-prototipo-v2/15-escala-local.jpg) y [texto al 200 %](capturas-prototipo-v2/16-texto-ampliado.jpg).
+
+Capturas y pruebas en Chromium a 320, 390 y 430 px en vertical y 844 × 390 px en horizontal. Se verificaron retorno con consulta conservada, foco al cerrar con Escape, superposición de hojas, orden de navegación y áreas seguras mediante insets de navegador. La validación en React Native, lectores nativos, gestos y uso en teléfonos se reserva para los hitos de integración. ISS-025 sigue en el registro del mapa.

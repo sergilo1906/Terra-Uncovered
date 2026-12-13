@@ -1,11 +1,11 @@
 # Estado operativo
 
-## PROMPT 03/50 · Dirección artística definitiva
+## PROMPT 04/50 · Prototipos de alta fidelidad
 
-- La [dirección artística](DESIGN_SYSTEM_V2.md) adopta el Atlas editorial contemporáneo. El [tablero de fase 37](../studio/art/direction.html) compara las tres propuestas y muestra la elegida en claro y oscuro.
-- Evidencia del tablero en Chrome: tres capturas, foco de teclado, controles de tema y estado, y 320 px con texto al 200 % sin desbordamiento horizontal. Pasaron 42 pares de contraste, `check-release` y 38 pruebas de interfaz.
-- La [auditoría del prompt 02](UX_AUDIT_V2.md) conserva los recorridos y hallazgos observados. ISS-025 y la validación física siguen pendientes para el hito 08. Este prompt acota sus cambios al estudio y la documentación.
+- [Prototipo navegable](../studio/art/prototype.html) con cinco pantallas, cuatro escalas, hojas, fichas, estados de primera apertura, regreso, sello, ausencia de conexión y GPS. ES/EN, claro/oscuro y movimiento reducido.
+- [Composición, componentes y 16 capturas](DESIGN_SYSTEM_V2.md#prototipo-móvil-de-alta-fidelidad). Verificación en Chromium en tres tamaños verticales y uno horizontal, con áreas seguras emuladas y texto al 200 %. Controles del repositorio y 47 pruebas dirigidas superados.
+- Los cambios corresponden al estudio y la documentación. La integración, pruebas nativas e ISS-025 siguen en el plan del hito 08.
 
 ## Siguiente prompt
 
-**PROMPT 04/50 — Prototipos de alta fidelidad de las cinco pantallas principales.**
+**PROMPT 05/50 — Sistema de diseño definitivo y componentes reutilizables.**
