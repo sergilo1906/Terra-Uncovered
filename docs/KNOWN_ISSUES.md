@@ -9,7 +9,7 @@ Registro centralizado de incidencias de **Terra Uncovered 2.0**. Cada problema c
 | Prioridad | Criterio | Cantidad |
 | --- | --- | ---: |
 | **P0** | Fallo crítico, pérdida de datos, corrupción, bloqueo de arranque o inutilización principal | 2 |
-| **P1** | GPS, ubicación inicial, exploración, navegación o funcionalidad troncal defectuosa | 9 |
+| **P1** | GPS, ubicación inicial, exploración, navegación o funcionalidad troncal defectuosa | 10 |
 | **P2** | UX/UI, diseño visual, rendimiento, accesibilidad o funciones secundarias | 10 |
 | **P3** | Refinamientos estéticos y detalles menores | 3 |
 
@@ -170,6 +170,11 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 
 ---
 
+### ISS-025 · El mapa interrumpe el recorrido al cambiar la capa de rumbo GPS
+
+- **Estado vigente:** Reproducido en Android API 36 al reconectar y simular movimiento. «Reintentar» recuperó el mapa y mostró el progreso de prueba conservado. La verificación en iPhone está pendiente.
+- **Seguimiento:** El [hallazgo UX-00](UX_AUDIT_V2.md#hallazgos-priorizados) registra la traza, la causa en las capas GPS y el criterio de regresión.
+
 ## Incidencias P2 — UX/UI, Cartografía, Rendimiento y Accesibilidad
 
 ### ISS-012 · Pantallas `Progreso` y `Pasaporte` con aspecto administrativo de hoja de cálculo y métricas duplicadas
@@ -198,7 +203,7 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 - **Evidencia:** Captura real `06-mapa-parcial.png`.
 - **Causa (Confirmada):** Chip textual completo permanente en lugar de icono/botón compacto de atribuciones.
 - **Impacto:** Ruido visual sobre el mapa y pérdida de superficie cartográfica útil.
-- **Implementación:** Iconos compactos de búsqueda y capas, panel editorial y atribución visible con enlaces. Queda por medir el área útil con Safe Areas, fuentes grandes y el panel inferior. [Evidencia](FASE_38_REDISENO_CARTOGRAFICO.md)
+- **Implementación:** Iconos compactos de búsqueda y capas, panel editorial y atribución visible con enlaces. El [caso UX-03](UX_AUDIT_V2.md#hallazgos-priorizados) documenta la reducción de lienzo a 320 dp con fuentes al 150 %. Safe Areas y tamaños equivalentes siguen pendientes en iPhone. [Evidencia de fase 38](FASE_38_REDISENO_CARTOGRAFICO.md)
 - **Fase responsable:** Fase 38.
 - **Criterio de aceptación:** >85 % de área cartográfica despejada en reposo manteniendo acceso legal a todas las licencias.
 
@@ -307,3 +312,7 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 ## Seguimiento visual de la fase 37
 
 La fase 37 entrega tokens, biblioteca y prototipos. Las incidencias de la experiencia en el mapa y de las pantallas antiguas siguen asignadas a su fase de integración. Aprobación física de GPS e interfaz pendiente. [Resultados y evidencia](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md)
+
+## Seguimiento UX del prompt 02/50
+
+La auditoría de las cinco pestañas añade observaciones sobre avisos GPS fuera de contexto, desplazamiento en la ficha de expedición y coherencia de tema. Sus criterios y evidencias se mantienen en el [registro UX-01 a UX-12](UX_AUDIT_V2.md#hallazgos-priorizados). La interrupción del mapa se sigue como ISS-025.

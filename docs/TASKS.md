@@ -1,13 +1,12 @@
 # Estado operativo
 
-## PROMPT 01/50 · Continuidad y gobernanza
+## PROMPT 02/50 · Auditoría UX/UI integral
 
-- La base verificada es la fase 39, `2a4d25d`. Las cuatro áreas de trabajo previas estaban limpias y la rama pública `main` apuntaba al mismo commit.
-- La rama local `fase40/continuidad-y-gobernanza` incorpora cinco pestañas. Recuerdos reúne el diario y el mapa histórico. Perfil enlaza la progresión, las estadísticas y los ajustes.
-- El inventario de rutas está en [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#navegación-principal). La secuencia de trabajo y sus hitos están en [ROADMAP_V2.md](ROADMAP_V2.md).
-- Verificación en Windows superada con `check-release`, TypeScript, ESLint y Jest. La suite ejecutó 27 conjuntos, con 333 pruebas superadas y 2 bancos opcionales omitidos.
-- Validación visual y física de esta navegación pendiente. Los gestos de iPhone y Android se comprobarán en el hito 08. Referencia anterior: [resultados y protocolo de la fase 39](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md).
+- La base `3dbdbe3` incorporó las cinco pestañas y superó 333 pruebas en Windows. El prompt 02 trabajó en `fase40-5/auditoria-ux-v2`.
+- El [informe UX/UI](UX_AUDIT_V2.md) reúne la auditoría por pantalla, los recorridos A–J, 29 capturas Android con datos aislados y los criterios para los prompts 03–08. `check-release` y las 47 pruebas dirigidas de Jest pasaron.
+- La auditoría registró el [fallo de las capas de rumbo GPS](KNOWN_ISSUES.md#iss-025--el-mapa-interrumpe-el-recorrido-al-cambiar-la-capa-de-rumbo-gps). La recuperación en emulador conservó la huella de prueba. Verificar la regresión antes del visto bueno del hito 08.
+- Queda pendiente la validación física en Android e iPhone, incluidos los lectores de pantalla, los gestos y la captura prolongada. El código de producción corresponde al commit base.
 
 ## Siguiente prompt
 
-**PROMPT 02/50 — Auditoría UX/UI integral.**
+**PROMPT 03/50 — Dirección artística definitiva.**
