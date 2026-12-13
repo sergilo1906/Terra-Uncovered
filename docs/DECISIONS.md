@@ -111,3 +111,7 @@ Se conserva MapLibre Native con un estilo vectorial común y variantes de fuente
 ## ADR-015 · Presentación confirmada en SQLite
 
 La v16 guarda referencias de novedades dentro de la transacción que confirma su hecho. Se separan apertura, reclamo de animación y revisión. Una sola fila de referencia compara superficie y distancia única sin duplicar métricas. La importación cambia la generación de los avisos y la UI no puede confirmar una revisión de una base anterior. [Fase 39](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md)
+
+## ADR-016 · Atlas editorial como dirección definitiva
+
+**Aceptada en el prompt 03.** Se adopta el Atlas editorial contemporáneo con orientación discreta de la alternativa topográfica y narrativa fotográfica de la alternativa de diario. Comparte las primitivas, la cartografía y las procedencias existentes. Las especificaciones, compensaciones y el tablero se mantienen en el [sistema de diseño](DESIGN_SYSTEM_V2.md#dirección-artística). El estudio queda fuera del punto de entrada móvil.

@@ -1,22 +1,132 @@
 <!doctype html>
-<html lang="es"><meta charset="utf-8"><title>Direcciones artísticas · Terra Uncovered</title>
-<style>
-*{box-sizing:border-box}body{margin:0;padding:40px 48px;background:#eee3cf;color:#211c17;font:16px/1.5 system-ui,sans-serif}
-h1,h2{font-family:Georgia,serif;font-weight:600;margin:0}h1{font-size:38px}h2{font-size:25px}p{margin:8px 0 0}.specimens{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:24px}
-article{overflow:hidden;background:var(--paper);color:var(--ink);border:1px solid #342b2244;border-radius:14px}
-article header,article footer{padding:16px}article img{width:100%;height:230px;object-fit:cover;display:block;filter:var(--map)}
-.a{--paper:#e2c99b;--ink:#463322;--map:sepia(.7) saturate(.8)}.b{--paper:#f0f3f0;--ink:#273633;--map:hue-rotate(15deg) saturate(.48) contrast(1.13) brightness(1.1)}.b h2{font-family:system-ui}
-.c{--paper:#f8f3e9;--ink:#211c17;--map:none}.c header{background:#211c17;color:#f8f3e9}
-.brand{display:flex;align-items:flex-end;gap:16px;margin-top:28px}.sample{display:flex;align-items:flex-end;gap:14px;padding:14px 20px;background:#f8f3e9;border-radius:12px}
-.sample.dark{background:#211c17;color:#f8f3e9}.sample figure{margin:0;text-align:center}.sample img{display:block;margin:auto}
-</style>
-<h1>Terra Uncovered</h1><p>Tres direcciones para una misma costa imaginaria.</p>
-<div class="specimens">
-<article class="a"><header><h2>Atlas clásico refinado</h2></header><img src="coast.png" alt="Costa ilustrativa en sepia"><footer>Serif de principio a fin. Grabado y papel cálido.</footer></article>
-<article class="b"><header><h2>Exploración contemporánea</h2></header><img src="coast.png" alt="Costa ilustrativa de contraste frío"><footer>Lectura funcional. Tinta fría y controles discretos.</footer></article>
-<article class="c"><header><h2>Atlas editorial premium</h2></header><img src="coast.png" alt="Costa ilustrativa de la dirección seleccionada"><footer>Cartografía táctil, tinta cálida y controles contemporáneos.</footer></article>
-</div>
-<div class="brand">
-<div class="sample"><figure><img src="../../assets/brand/terra-emblem-mono.svg" width="24" height="24" alt=""><figcaption>24 px</figcaption></figure><figure><img src="../../assets/brand/terra-emblem.png" width="48" height="48" alt=""><figcaption>48 px</figcaption></figure><figure><img src="../../assets/brand/terra-emblem.png" width="120" height="120" alt=""><figcaption>120 px</figcaption></figure></div>
-<div class="sample dark"><figure><img src="../../assets/brand/terra-emblem.png" width="24" height="24" alt=""><figcaption>24 px</figcaption></figure><figure><img src="../../assets/brand/terra-emblem.png" width="48" height="48" alt=""><figcaption>48 px</figcaption></figure><figure><img src="../../assets/brand/terra-emblem.png" width="120" height="120" alt=""><figcaption>120 px</figcaption></figure></div>
-</div></html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dirección artística · Terra Uncovered</title>
+  <link rel="stylesheet" href="direction.css">
+</head>
+<body>
+<a class="skip" href="#comparativa">Saltar a la comparativa</a>
+<header class="masthead wrap">
+  <a class="brand" href="#inicio"><img src="../../assets/brand/terra-emblem.png" width="36" height="36" alt="">Terra Uncovered</a>
+  <fieldset class="theme">
+    <legend>Tema de la lámina</legend>
+    <label><input name="theme" type="radio" value="light" checked> Claro</label>
+    <label><input name="theme" type="radio" value="dark"> Oscuro</label>
+  </fieldset>
+</header>
+<main id="inicio" class="wrap">
+  <section class="intro" aria-labelledby="title">
+    <div><p class="kicker">Estudio de diseño</p><h1 id="title">El atlas de tu vida</h1></div>
+    <div><p>Tres maneras de representar el mismo viaje. Compara qué protagonismo recibe el terreno, la navegación y el recuerdo.</p>
+    <a class="action" href="#seleccionada">Ver la dirección elegida ↓</a></div>
+  </section>
+  <section id="comparativa" aria-labelledby="comparison">
+    <div class="section-title"><h2 id="comparison">Tres direcciones</h2><p>Una misma costa imaginaria</p></div>
+    <nav class="jump" aria-label="Direcciones"><a href="#editorial">A · Atlas editorial</a><a href="#topografia">B · Topografía</a><a href="#diario">C · Diario</a></nav>
+    <div class="directions">
+      <article id="editorial" class="direction editorial">
+        <header><span class="index">A</span><h3>Atlas editorial contemporáneo</h3></header>
+        <div class="chart"><img src="coast.png" width="1200" height="800" alt="Costa ilustrativa con relieve y zonas veladas"><span>Posición disponible</span></div>
+        <div class="caption"><div><p class="kicker">Cartografía y lectura</p><p>Mapa en primer plano, controles discretos y títulos con carácter.</p></div><a href="#seleccionada">Elegida ↓</a></div>
+      </article>
+      <article id="topografia" class="direction topo">
+        <header><span class="index">B</span><h3>Exploración topográfica minimalista</h3></header>
+        <div class="chart"><img src="coast.png" width="1200" height="800" alt="La misma costa en una variante topográfica fría"><span>Norte ↑</span></div>
+        <div class="caption"><div><p class="kicker">Orientación</p><p>Trazo preciso, tipografía funcional y prioridad para la posición.</p></div></div>
+      </article>
+      <article id="diario" class="direction journal">
+        <header><span class="index">C</span><h3>Diario geográfico premium</h3></header>
+        <div class="chart"><img src="memory-coast.jpg" width="1200" height="800" alt="Fotografía ilustrativa de un sendero sobre acantilados"><img class="inset" src="coast.png" alt=""></div>
+        <div class="caption"><div><p class="kicker">Recuerdos y lugares</p><p>La fotografía abre el relato y el mapa recupera su contexto.</p></div></div>
+      </article>
+    </div>
+  </section>
+  <section id="seleccionada" class="selected" aria-labelledby="selected-title">
+    <div class="section-title"><h2 id="selected-title">Atlas editorial contemporáneo</h2><a href="#comparativa">Volver a comparar ↑</a></div>
+    <p class="lead">Orientación y controles de la alternativa B. La mirada fotográfica de la alternativa C.</p>
+    <div class="specimens">
+      <article class="map-sample">
+        <h3>Mapa</h3>
+        <div class="map-window"><img class="map-image" src="coast.png" alt="Detalle de cartografía de estudio">
+          <a class="map-control" href="#state-location" aria-label="Ver estado de ubicación"><img src="../../assets/atlas-symbols/target.png" alt="" width="24" height="24"></a>
+          <div class="map-status">Exploración pausada</div>
+        </div>
+        <ul class="map-legend"><li><i class="unknown"></i>Niebla</li><li><i class="visited"></i>Huella GPS</li><li><i class="unlocked"></i>Desbloqueo</li><li><i class="memory"></i>Recuerdo</li></ul>
+      </article>
+      <article class="memory-sample">
+        <h3>Recuerdos</h3><figure><img src="memory-coast.jpg" width="1200" height="800" alt="Un sendero visible entre la hierba y el borde de un acantilado">
+        <figcaption><strong>La costa al atardecer</strong><span>Imagen ficticia de estudio</span></figcaption></figure>
+      </article>
+      <article class="stamp-sample">
+        <h3>Pasaporte</h3>
+        <div class="stamp-row"><div class="stamp" aria-hidden="true"><img src="../../assets/brand/terra-emblem-mono.svg" alt="" width="40" height="40"></div>
+        <div><strong>Primera visita</strong><p>Sello de ejemplo · Visita GPS</p></div></div>
+        <div class="stamp-row"><div class="stamp locked" aria-hidden="true"><img src="../../assets/field-icons/lock.png" alt="" width="26" height="26"></div>
+        <div><strong>Colección de costas</strong><p>Bloqueada · Ver requisitos</p></div></div>
+      </article>
+      <article class="type-sample">
+        <h3>Tipografía y controles</h3>
+        <p class="display">Un lugar para volver</p>
+        <p>Sans del sistema para acciones, notas y medidas.</p>
+        <div class="actions"><a class="action" href="#state-location">Ver estados</a><a class="secondary" href="#palette">Consultar paleta</a></div>
+        <div class="icon-row" aria-label="Familia de iconos">
+          <span><img src="../../assets/brand/icons/search.png" alt="">Buscar</span>
+          <span><img src="../../assets/atlas-symbols/compass.png" alt="">Norte</span>
+          <span><img src="../../assets/brand/icons/photo.png" alt="">Foto</span>
+        </div>
+      </article>
+      <article id="palette" class="palette-sample">
+        <h3>Paleta semántica</h3><ul class="swatches">
+          <li><i data-color="--bg"></i>Fondo <output></output></li><li><i data-color="--surface"></i>Superficie <output></output></li>
+          <li><i data-color="--ink"></i>Tinta <output></output></li><li><i data-color="--action"></i>Acción <output></output></li>
+          <li><i data-color="--gold"></i>Sello <output></output></li><li><i data-color="--info"></i>Información <output></output></li>
+        </ul>
+      </article>
+      <article id="state-location" class="states-sample">
+        <h3>Estados</h3>
+        <label for="state">Situación de muestra</label>
+        <select id="state"><option value="empty">Recuerdos vacíos</option><option value="offline">Sin conexión</option><option value="gps">Permiso de ubicación</option><option value="loading">Cargando</option></select>
+        <div id="state-view" class="notice" data-state="empty" aria-live="polite">
+          <strong id="state-title">Tu primer recuerdo</strong><p id="state-detail">Las expediciones que guardes aparecerán aquí.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+</main>
+<footer class="wrap page-footer">Estudio independiente · Cartografía y fotografía ilustrativas</footer>
+<script>
+  // Canviem el tema del tauler sense tocar les preferències de l'aplicació.
+  function showTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    const palette = getComputedStyle(document.documentElement);
+    document.querySelectorAll('[data-color]').forEach((swatch) => {
+      const color = palette.getPropertyValue(swatch.dataset.color).trim();
+      swatch.style.backgroundColor = color;
+      swatch.parentElement.querySelector('output').textContent = color.toUpperCase();
+    });
+  }
+
+  const themeInputs = [...document.querySelectorAll('[name="theme"]')];
+  const systemTheme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  themeInputs.find((input) => input.value === systemTheme).checked = true;
+  showTheme(systemTheme);
+  themeInputs.forEach((input) => input.addEventListener('change', () => showTheme(input.value)));
+
+  const states = {
+    empty: ['Tu primer recuerdo', 'Las expediciones que guardes aparecerán aquí.'],
+    offline: ['Cartografía sin conexión', 'Tu huella sigue guardada. Puedes consultar el mapa mundial disponible.'],
+    gps: ['Ubicación sin permiso', 'Abre los ajustes del sistema para permitirla. Puedes seguir consultando tu atlas.'],
+    loading: ['Cargando cartografía', 'La huella guardada permanece disponible.'],
+  };
+  document.querySelector('#state').addEventListener('change', (event) => {
+    const state = event.currentTarget.value;
+    const [title, detail] = states[state];
+    document.querySelector('#state-view').dataset.state = state;
+    document.querySelector('#state-title').textContent = title;
+    document.querySelector('#state-detail').textContent = detail;
+  });
+</script>
+</body>
+</html>

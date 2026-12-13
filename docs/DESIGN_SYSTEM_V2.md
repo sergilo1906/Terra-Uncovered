@@ -1,99 +1,92 @@
-# Sistema de Diseño 2.0 — Terra Uncovered (Fase 37)
+# Sistema de diseño · Terra Uncovered 2.0
 
-## 1. Dirección gráfica e identidad visual
+## Dirección artística
 
-**Concepto:** *Atlas cartográfico de identidad editorial e interfaz contemporánea, accesible y cálida.* El mapa conserva la mayor parte del espacio. Los controles y las tarjetas aparecen cuando ayudan a la tarea. Los recuerdos dan protagonismo a la fotografía y a su lugar, y los sellos acompañan hitos comprobables con una presencia discreta.
+**Atlas editorial contemporáneo.** Aproximadamente 80 % interfaz móvil contemporánea y 20 % personalidad cartográfica clásica. La proporción orienta la atención: navegación, formularios y acciones usan un lenguaje funcional, mientras el mapa, las cabeceras editoriales y el pasaporte dan carácter. La firma reconocible nace de tres elementos: costa y relieve de tinta, estrella cartográfica y una jerarquía editorial que deja respirar el contenido.
 
-- **Regla de oro:** El estilo antiguo (papel pergamino, texturas sutiles, serif editorial, sellos de tinta y grabado) se reserva a la **cartografía, ilustraciones, pasaporte, sellos y recuerdos**. Los **controles funcionales** (botones, formularios, selectores, barras de navegación, láminas inferiores, mensajes de estado) deben ser **modernos, limpios, táctiles y sin pesadez administrativa**.
-- **Logotipo y firma:** Evolucionar la brújula actual (`compass.png`) hacia un emblema vectorial nítido (estrella cartográfica de 4/8 puntas inscrita en aro fino) emparejado con el wordmark en serif editorial (`Terra Uncovered`), con variantes para fondo oscuro, papel claro y monocromo adaptativo.
+Las referencias se traducen en atributos: claridad de interacción (Apple Maps), misterio de lo desconocido (RDR2), secuencia de viajes (Polarsteps), primacía de la foto (Apple Photos) y composición de atlas impresos. La gráfica, los recursos y las composiciones de estudio son propios.
 
----
-
-## 2. Paleta 2.0 evaluada (Contraste WCAG 2.2 verificado)
-
-Se evaluaron matemáticamente los 8 colores base propuestos mediante luminancia relativa WCAG 2.2:
-
-| Token base | Hex | Rol principal | Contraste verificado | Dictamen técnico |
+| Alternativa | Originalidad e identidad | Legibilidad y accesibilidad | Coherencia | Rendimiento y viabilidad |
 | --- | --- | --- | --- | --- |
-| **Carbón** | `#211C17` | Fondo base oscuro, cabecera cartográfica, texto principal sobre papel. | `15,27:1` vs Marfil; `13,15:1` vs Pergamino | **Aprobado (AAA).** Sustituye a `#241E18` con negro más profundo y limpio. |
-| **Cuero** | `#342B22` | Superficies elevadas oscuras, portada de pasaporte, tarjetas oscuras. | `10,79:1` vs Pergamino | **Aprobado (AAA).** Se conserva. |
-| **Pergamino** | `#EDE2CB` | Superficie editorial cálida (portadas, fichas, atlas). | `13,15:1` vs Carbón | **Aprobado (AAA).** Más luminoso que el antiguo `#E8D7B3`. |
-| **Marfil** | `#F8F3E9` | Superficie limpia de tarjetas funcionales y lectura prolongada, texto sobre oscuro. | `15,27:1` vs Carbón; `6,22:1` vs Terracota | **Aprobado (AAA).** Mejora enorme de frescura frente a tarjetas beige pesadas. |
-| **Oro antiguo** | `#B89A61` | Acentos nobles, bordes activos sobre oscuro, sellos de logro, brújula. | `6,30:1` vs Carbón; `5,17:1` vs Cuero | **Aprobado (AA).** Prohibido como texto fino sobre Marfil/Pergamino; usar sobre oscuro o como borde/emblema. |
-| **Terracota** | `#963F32` | Acción principal (CTA), pin GPS, ruta destacada, peligro controlado. | `6,22:1` vs Marfil; `5,35:1` vs Pergamino | **Aprobado (AA).** Acepta texto Marfil `#F8F3E9` dentro del botón (`6,22:1`). |
-| **Oliva** | `#66765C` | Vegetación cartográfica, barras/estados gráficos grandes, fondo de insignia natural. | `4,40:1` vs Marfil; `3,79:1` vs Pergamino | **Restringido (ADR-006):** Falla `4,5:1` para texto pequeño sobre claro. Usar solo en gráficos/mapa (≥ 3:1). Para texto/iconos positivos sobre Marfil/Pergamino usar derivado **`oliveInk` `#455C43` (`6,63:1`)**. |
-| **Océano** | `#78939B` | Relleno cartográfico de océanos/agua y texto/iconos informativos sobre Carbón (`5,18:1`). | `5,18:1` vs Carbón; **`2,95:1` vs Marfil** | **Restringido (ADR-006):** Prohibido sobre claro (no alcanza ni `3:1`). Para texto/iconos de agua sobre papel usar derivado **`oceanInk` `#365B60` (`> 6,5:1`)**. |
+| **A · Atlas editorial contemporáneo** | Huella, relieve y tipografía editorial forman una firma reconocible. | Tipos y superficies funcionales separados de la imagen. Permite conservar nombres y contrastes con texto ampliado. | Puede cambiar de ritmo entre mapa, fotografía y consultas sin cambiar el lenguaje de control. | Cartografía vectorial existente, fuentes de sistema y paneles opacos. React Native y MapLibre cubren las piezas. |
+| **B · Exploración topográfica minimalista** | Relieve sobrio y orientación precisa. Por sí sola recuerda a una herramienta de senderismo. | Baja densidad y contraste alto en controles. La orientación sigue necesitando etiquetas. | Resulta natural en mapa y Explorar, con poca expresión para relatos y colecciones. | Es la variante más ligera. Puede partir del relieve existente sin efectos adicionales. |
+| **C · Diario geográfico premium** | Secuencia de imágenes, lugar y tiempo como hilo emocional. La identidad depende de la disponibilidad de imágenes. | Metadatos fuera de la imagen y buen orden de lectura. El recorte necesita alternativa textual. | Excelente para Recuerdos. La portada fotográfica competiría con la cartografía en la pantalla principal. | Miniaturas locales y carga por visibilidad. Menos imágenes simultáneas limita el coste de memoria. |
 
-### Modos claro y oscuro
-- **Modo editorial dual coherente:** El **Mapa** y las cabeceras de inmersión (Bienvenida, Pasaporte) utilizan **Carbón `#211C17` / Cuero `#342B22`** para enmarcar la cartografía y las fotografías. Las vistas de lectura/diario/perfil evolucionarán en Fase 37 hacia un equilibrio más luminoso sobre **Marfil `#F8F3E9` y Pergamino `#EDE2CB`** (modo claro limpio) y **Carbón `#211C17` / Cuero `#342B22`** (modo oscuro nativo respetando `Appearance` del sistema iOS/Android).
+**Elección.** A como marco común. De B se adoptan orientación discreta, jerarquía de escala y controles con un único propósito. De C se adoptan imagen de portada, orden cronológico y contexto geográfico en Recuerdos. Se conserva el emblema de estrella, la doble familia tipográfica, la paleta cartográfica y la separación de procedencias de las fases 37–39. Las comparaciones son cualitativas.
 
----
+[Tablero navegable](../studio/art/direction.html) · [Auditoría de partida](UX_AUDIT_V2.md)
 
-## 3. Tipografía, iconografía, espaciados y texturas
+## Color
 
-### Tipografía dual (Editorial + Funcional)
-- **Editorial (Títulos de capítulo, nombres de lugares/viajes, portada de pasaporte, cifras hero):** Serif clásica (`Georgia` en iOS, `serif` / fuente editorial en Android) con números tabulares (`tabular-nums`) para áreas y distancias, con `letterSpacing` contenido (`-0.4` a `-0.6`).
-- **Funcional (Controles, etiquetas, formularios, filtros, notas largas, metadatos):** Tipografía sans-serif nativa del sistema (`SF Pro` en iOS, `Roboto` en Android) para máxima legibilidad y modernidad en controles, evitando la rigidez actual de mezclar serif en cifras pequeñas de tablas.
-- **Escalado dinámico:** Respetar `fontScale` hasta `200 %` sin truncar acciones ni solapar valores (`maxFontSizeMultiplier` acotado solo en micro-indicadores de HUD cartográfico como la escala).
+Los valores de partida se reutilizan de [tokens.ts](../src/design/tokens.ts). Esta especificación dirige su adopción en los siguientes prompts. Los controles flotantes se dibujan sobre superficie opaca, incluso sobre fotografía o niebla. El terracota identifica la acción principal y la posición GPS, cada uno en su capa. El oro narrativo se reserva para sellos, colecciones y el emblema. Selección usa tinta y marca visible. Advertencia y error poseen sus propias tintas y mensaje.
 
-### Iconografía
-- Sustituir el exceso de iconos cuadrados repetidos en listas administrativas por un **set unificado de trazo fino redondeado (1.75 px)** en controles modernos, reservando los **emblemas cartográficos rellenos/grabados** para sellos de pasaporte, categorías de monumentos y marcadores del mapa.
-
-### Espaciados, bordes, sombras y texturas
-- **Escala espacial:** Base `4 dp` (`4, 8, 12, 16, 20, 24, 32`). Margen lateral cómodo (`20 dp`), aire generoso entre bloques (`24 dp`) para eliminar la saturación visual observada en `14-progreso.png` y `21-ajustes.png`.
-- **Bordes y radios:** `8 dp` en chips/campos, `14 dp` en tarjetas, `20–24 dp` en láminas inferiores (*bottom sheets*) con tirador (*grabber*) nativo. Evitar bordes duros de 1 px alrededor de cada fila de lista; usar separación limpia por espaciado o divisor `hairline` al 12 % de opacidad.
-- **Sombras:** Sutiles y difusas sobre el mapa (estilo iOS/Apple Maps) para que el HUD flote con ligereza sobre la cartografía.
-- **Texturas:** Grano de papel (`atlas-print-grain.png`) limitado exclusivamente a la base del mapa, portadas de pasaporte, sellos y postales exportadas — nunca detrás de formularios ni listas largas.
-
----
-
-## 4. Componentes, estados y movimiento
-
-| Componente | Especificación 2.0 (reemplaza aspecto beta actual) |
-| --- | --- |
-| **Botones (`Action`)** | Primario pill/redondeado en Terracota `#963F32`, secundario ligero sin borde recargado, fantasma/enlace para acciones terciarias; estado de carga (`ActivityIndicator`) integrado sin cambiar de ancho; área táctil mínima `48 × 48 dp` (`44 × 44 pt` en iOS). |
-| **Tarjetas de Recuerdo / Destino** | Protagonismo fotográfico o cartográfico (relación `16:10` o `4:3`), máximo 2–3 datos esenciales visibles (título, lugar, fecha/distancia), evitando rejillas de ceros. |
-| **Láminas inferiores (Bottom Sheets)** | Gestos fluidos de arrastre (colapsado / medio / expandido) con esquina redondeada `22 dp`, tirador superior y área segura inferior respetada en iPhone con barra Home. |
-| **Filtros y selectores** | Sustituir bloques de botones cuadrados multi-línea (`Day / Week / Month / Year`) por **segmented controls** horizontales limpios o chips desplazables de una sola fila. |
-| **Estados (Vacío / Carga / Error)** | Vacíos ilustrados con 1 invitación clara (ej. *«Tu primer recuerdo te espera fuera»*); carga mediante esqueletos suaves en listas y tarjetas; errores con mensaje humano y 1 botón de recuperación directa. |
-| **Animaciones y movimiento reducido** | Transiciones fluidas (`200–320 ms`, curvas `cubic-bezier` suaves), apertura de niebla orgánica, énfasis sutil de sello. Con `prefers-reduced-motion` o preferencia local activa, se sustituyen escalados/desplazamientos por cambios inmediatos o fundido mínimo. |
-| **Háptica e integración nativa** | En iOS (`UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` vía `expo-haptics`), pulsos suaves solo al descubrir un lugar importante, sellar pasaporte o completar captura; nunca en bucle ni mientras se conduce. Integración con barras translúcidas/Safe Areas nativas de iOS y Android Edge-to-Edge. |
-
----
-
-## 5. Preparación para Fase 37
-
-La Fase 37 ejecutará este sistema construyendo:
-1. Nuevo fichero de tokens semánticos `src/design/tokens.ts` (claro/oscuro + contraste verificado en Jest).
-2. Librería de componentes UI 2.0 en `src/components/v2/` para migrar vistas de forma gradual.
-3. Galería/playground interno (solo `__DEV__`) o snapshots de componentes para validar claro, oscuro, texto 200 % y accesibilidad VoiceOver/TalkBack antes de rediseñar las pantallas en Fases 38–47.
-
-## Contratos de la biblioteca
-
-Los tokens viven en `src/design/tokens.ts`. El proveedor admite tema del sistema y anulaciones locales para revisión. El tamaño estándar es 48 dp para objetivos táctiles, 20 dp de margen, ancho de lectura máximo de 680 dp y barra desplazable cuando falta ancho o aumenta el texto. Las familias son Georgia en iOS y serif del sistema en Android, con sans-serif del sistema para datos y controles. No se descargan fuentes de interfaz.
-
-| Token | Tamaño / línea | Uso |
+| Rol | Claro | Oscuro |
 | --- | --- | --- |
-| Display / título principal / título secundario | 34/40 · 28/34 · 22/28 sp | Portada, capítulo y lugar |
-| Encabezado / subencabezado | 18/24 · 16/22 sp | Sección y control |
-| Cuerpo / secundario / etiqueta | 15/22 · 13/19 · 12/16 sp | Contenido, notas y estado |
-| Numérico / cartográfico | 30/36 · 13/17 sp | Lectura destacada y escala ilustrada |
+| Fondo / superficie funcional | `#F8F3E9` / `#FFFDF8` | `#211C17` / `#342B22` |
+| Editorial / barra de navegación | `#EDE2CB` / `#FBF7EF` | `#2E261E` / `#26201A` |
+| Texto principal / secundario | `#211C17` / `#594A3B` | `#F8F3E9` / `#D8CBB4` |
+| Borde de control / separador decorativo | `#8A7254` / `#E2D6BE` | `#A38B70` / `#3B3127` |
+| Acción / pulsada / texto de acción | `#963F32` / `#7A3126` / `#F8F3E9` | `#9E4537` / `#8B3A2E` / `#F8F3E9` |
+| Selección (fondo / texto) | `#211C17` / `#F8F3E9` | `#EDE2CB` / `#211C17` |
+| Sello y detalle editorial | `#785B26` | `#B89A61` |
+| Correcto (tinta / fondo) | `#455C43` / `#E6ECE2` | `#9DB091` / `#2A3427` |
+| Advertencia (tinta / fondo) | `#704917` / `#F5EBD7` | `#D6AF6E` / `#382D1F` |
+| Error (tinta / fondo) | `#85251D` / `#F7E3DF` | `#E58A7E` / `#3D2421` |
+| Información (tinta / fondo) | `#2F5054` / `#E4ECEE` | `#8CAAB3` / `#253236` |
+| Deshabilitado (tinta / fondo) | `#6C5E4F` / `#E6DEC9` | `#AC9E88` / `#3D3329` |
 
-`Primitives.tsx` agrupa texto, botones, controles de icono flotantes, badges, tarjetas, separadores, filas, progreso lineal y circular, formularios y selección. `Surfaces.tsx` ofrece panel o diálogo, aviso, esqueleto, estados, sello, recuerdo, descubrimiento y logro. Los componentes condicionales utilizan roles, etiquetas y estados de accesibilidad. Los colores decorativos y las superficies de control tienen tokens distintos. Las opciones de reducción del sistema prevalecen. Los movimientos se realizan mediante opacidad y traslado breve con controlador nativo. La biblioteca deja la háptica a los eventos importantes del producto, configurables por el usuario.
+Foco visible en tinta de alto contraste con halo cuando coincida con el borde. Contraste objetivo WCAG 2.2 AA: 4,5:1 en texto normal y 3:1 para texto grande, iconos esenciales, foco y límites de controles necesarios. Se mantiene la restricción del ADR-006 sobre oliva y agua claros. Validar color calculado sobre las superficies reales, además de probar foco, selección, presión y deshabilitado. Los estados de carga conservan el tamaño del control. Error, selección y procedencia usan texto, forma o icono junto al color.
 
-## Cartografía de la fase 38
+### Cartografía y procedencia
 
-Usar `mapPaletteV2` con océano y agua gris verdosa, vegetación oliva, vías crema con borde tierra, edificaciones marrón claro, tinta con halo claro y terracota para la posición. Diferenciar desconocido por oclusión, recompensa por trama diagonal y sepia, huella por apertura física y recuerdo histórico por pictograma, contorno y procedencia. Prioridad en pantalla para posición y marcadores seleccionados.
+Un lienzo común `mapPaletteV2` para claro y oscuro, con marco adaptable. Océano `#78939B`, vegetación `#66765C`, vía principal crema `#EAD1A3` y borde `#745338`, tinta `#2D241C` con halo `#F4ECDC`. Niebla gris cálida `#837B70`, conservación de costas y oclusión de detalles. Desconocido por velo, huella física por apertura, desbloqueo por trama diagonal sobre `#CBB896`, recuerdo histórico por pictograma `#547078` y procedencia en la ficha. Posición precisa `#963F32` con anillo claro, aproximada o recordada con centro hueco y estado textual. Los colores y transiciones respetan la geometría, el radio, las métricas y las atribuciones.
 
-| Escala | Zoom inicial | Jerarquía |
+| Escala | Zoom | Jerarquía |
 | --- | --- | --- |
-| Mundial | 0–3,5 | Continentes, océanos, países principales, costas y progreso resumido |
-| Nacional | 3,5–7 | País y fronteras, capitales, regiones y relieve general |
-| Regional | 7–12,5 | Pueblos y ciudades por rango, carreteras, ríos, monumentos relevantes y recorridos resumidos |
-| Local | 12,5+ | Calles, edificios, senderos y posición con precisión real |
+| Mundial | 0–3,5 | Siluetas, costas, océanos y países principales |
+| Nacional | 3,5–7 | Fronteras, regiones, capitales y relieve general |
+| Regional | 7–12,5 | Localidades por rango, vías, ríos y recorridos resumidos |
+| Local | 12,5+ | Calles, edificios, senderos y posición |
 
-El estilo comparte Noto Sans PBF y teselas de OpenFreeMap. Los rótulos rasterizados que se incluyen en el atlas conservan la serif editorial. El lienzo usa la misma paleta en ambos temas y los nuevos controles y el panel se adaptan al sistema. La recompensa utiliza trama; el sello es sólido en estado preciso y tiene un centro claro en estado aproximado o recordado. [Prototipos](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md) · [Atlas](FASE_38_REDISENO_CARTOGRAFICO.md)
+Mantener los glifos cartográficos existentes y la serif editorial del atlas local. Aprovechar el orden de capas de MapLibre, con actualizaciones acotadas a la geometría que cambia. Las muestras ilustradas del tablero son recursos estáticos del estudio.
 
-## Primera exploración y regreso
+## Tipografía, composición y superficies
 
-La bienvenida comparte el emblema y la composición editorial con el estudio de fase 37. El mapa conserva las esquinas libres, añade una tarjeta compacta para novedades y solo abre el panel detallado por acción explícita. Los sellos con texto y las etiquetas de procedencia distinguen logros, visitas y desbloqueos. La respuesta visual usa los tokens de movimiento reducido. [Fase 39](FASE_39_BIENVENIDA_Y_DESCUBRIMIENTOS.md)
+| Nivel | Tamaño / línea | Familia y peso |
+| --- | --- | --- |
+| Portada / capítulo / lugar | 34/40 · 28/34 · 22/28 sp | Georgia iOS o serif del sistema Android, 600 |
+| Sección / control | 18/24 · 16/22 sp | Sans del sistema, 700 / 600 |
+| Cuerpo / secundario / etiqueta | 15/22 · 13/19 · 12/16 sp | Sans del sistema, 400 / 400 / 700 |
+| Cifra destacada / mapa | 30/36 · 13/17 sp | Serif 600, cifras tabulares cuando se admitan. Glifos del estilo para rótulos dinámicos |
+
+Los títulos y etiquetas permiten varias líneas en ES/EN. A 200 % el contenido se reorganiza, las acciones pasan a columna y las etiquetas principales conservan su significado. El incremento de la escala cartográfica se evalúa aparte con nombre accesible. Área táctil interactiva mínima de 48 × 48 dp en Android y 44 × 44 pt en iOS. Respetar Safe Areas, teclado, orden y foco del lector, y controles utilizables con una mano.
+
+- **Ritmo.** Módulo de 4 dp, secuencia 4/8/12/16/20/24/32. Margen lateral de 20 dp, 16 dp en 320 dp. Separar grupos con 24–32 dp y filas relacionadas con 8–12 dp. Lectura de hasta 680 dp y composición amplia de hasta 920 dp. Filtros y métricas secundarias aparecen al pedir detalle.
+- **Iconos.** Cuadrícula de 24 unidades, trazo de 1,75 y extremos redondeados. Selección con fondo o peso y etiqueta accesible. Mantener brújula, marcador GPS, cámara, ruta y sello en la misma familia. Estrella y grabado se reservan para marca y colecciones.
+- **Superficies.** Radios 8 dp en campos, 12 dp en grupos con fondo, 16 dp en imagen de portada, 22 dp en hoja inferior y cápsula en acción prioritaria. Filas planas con divisores finos opcionales. Elevar solo lo flotante con el token de sombra liviana existente. Scrim semitransparente para modal, panel y controles opacos. El grano local queda en ilustración, atlas y sellos, fuera de fondos de lectura.
+- **Primitivas.** Reutilizar `src/components/v2/Primitives.tsx` y `Surfaces.tsx` para acciones, campos, filas, selección, estado, paneles, sellos y recuerdos. Una acción primaria por vista o estado. Volver conserva origen, búsqueda, filtro y edición. Carga breve con indicador nativo o esqueleto estático, vacío con una salida y error con una recuperación pertinente.
+
+## Movimiento y respuesta
+
+Presión **120 ms**, cambio breve **160 ms**, transición común **220 ms**, panel **280 ms**, huella **680 ms** y sello **hasta 1.100 ms**. Curva normal `(0.2, 0, 0, 1)` y de entrada `(0.16, 1, 0.3, 1)`. Usar opacidad y traslado corto con animación nativa cuando se pueda. Huella tras confirmación, únicamente en el tramo nuevo. Sello entra suavemente una vez tras un hito confirmado y deja el contenido disponible. Háptica opcional para descubrimiento o hito importante con interacción segura, sin pulsos por cada lectura ni durante conducción. Priorizar la preferencia del sistema y la local. Reducir a estado inmediato o fundido de hasta 120 ms, sin escalado, traslado ni repetición.
+
+## Personalidad y prioridad por pantalla
+
+| Pantalla | Composición y acción prioritaria | Respuesta a la auditoría |
+| --- | --- | --- |
+| **Mapa** | Lienzo continuo, localizar visible, orientación y escala discretas, detalle en hoja. Un estado contextual para denegado, aproximado, sin señal o pausado. Novedades en una línea expandible con acción de revisión visible. | UX-01–03, UX-10–11. A 320 dp, mapa, navegación y atribución siguen accesibles. Huella y mapa descargado tienen estados distintos. |
+| **Explorar** | Abrir con búsqueda. Alternar lugares cercanos y sugerencias verificables con mapas o imágenes útiles. La ficha muestra lugar, procedencia y «Localizar». | UX-05. Cobertura como detalle, retorno conserva la consulta. |
+| **Recuerdos** | Cronología. Foto de portada 16:10 o vista estática de ruta si no hay imagen. Título, lugar y fecha fuera de la foto. Abrir la expedición es la acción principal. | UX-04. El desplazamiento vertical cruza la vista de ruta, que se activa con «Abrir mapa». |
+| **Pasaporte** | Último sello y colección visible al abrir. Sello en tinta, forma y etiqueta según procedencia. Estado bloqueado neutro con requisitos comprensibles. | UX-06, UX-12. Recuentos y filtros en detalle, sin duplicar métricas con Perfil. |
+| **Perfil** | Una lectura clara de rango, superficie y distancia. Ajustes visible, desglose por periodo y logros después. | UX-07–09. Diferenciar distancia total, nueva, huella física y área desbloqueada. Agrupar ajustes por intención. |
+| **Bienvenida** | Emblema, una lámina de atlas y una acción para empezar. Contexto de ubicación antes del diálogo y acceso al mapa sin permiso. | UX-01–02. Texto ampliado mantiene accesibles ambas decisiones. |
+
+UX-00 / ISS-025 es una incidencia de comportamiento. La verificación de identidad estable de capas GPS queda en la planificación del mapa y el hito 08. Las hojas comparten título, cierre visible, foco, retorno y acción principal. Si hay contenido largo, la decisión principal queda disponible desde la primera vista.
+
+## Evidencia del estudio
+
+La lámina se abre directamente en un navegador desde `studio/art/direction.html` y mantiene el estudio Expo de fase 37 separado de la app. Usa la costa ficticia, los iconos y el emblema que ya existían. [Fotografía de muestra](../studio/art/memory-coast.jpg) generada con ImageGen a partir de este encargo: fotografía editorial de una costa atlántica ficticia con sendero, acantilados, cielo nuboso y luz natural discreta, sin texto ni marcas. La imagen solo se usa como recurso ilustrativo del estudio. Las medidas y recompensas del producto conservan su procedencia y validación.
+
+**Comprobaciones del tablero.** Chrome abrió los recursos locales y se comprobó navegación por anclas, foco de teclado, cambio de tema y selector de estados. A 320 px con tamaño raíz al 200 %, el documento no tuvo desbordamiento horizontal. Los 42 pares cromáticos calculados superaron sus umbrales, con mínimos de 4,67:1 para texto y 3,54:1 para bordes de control. [Comparativa clara](capturas-direccion-v2/01-comparativa-clara.jpg) · [Muestras en oscuro](capturas-direccion-v2/02-sistema-oscuro.jpg) · [Comparativa a 320 px](capturas-direccion-v2/03-comparativa-320.jpg).
+
+Las propuestas se validarán en los prototipos del prompt 04, la biblioteca del 05 y el hito nativo 08 según [QUALITY_GATES.md](QUALITY_GATES.md). Prioridades de validación: cinco pestañas, 320 dp y texto al 200 %, ambos temas, controles superpuestos al mapa, VoiceOver/TalkBack y movimiento reducido.
