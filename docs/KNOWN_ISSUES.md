@@ -23,7 +23,7 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 
 | Incidencia | Estado |
 | --- | --- |
-| ISS-001 | Compilación local configurada como iOS 1.1.1 (6). Pendiente generar el IPA agrupado y probar la actualización firmada. |
+| ISS-001 | Configuración iOS 1.1.1 (7) en el [hito 08](HITO_08_V2.md#compilación-ios). La actualización firmada requiere el iPhone. |
 | ISS-002 | Conversión de las marcas iOS a milisegundos enteros en los flujos visual y físico. Regresión cubierta. Pendiente comprobar entrega en el iPhone actualizado. |
 | ISS-003 | El botón inicia o comparte la consulta visual aunque haya una tarea registrada. Regresión cubierta. |
 | ISS-004 | Lectura al volver al primer plano y centrado inicial condicionado a la cámara, la edad de la lectura y los gestos. Pendiente comprobar la transición nativa. |
@@ -172,7 +172,7 @@ La descripción de cada incidencia conserva la evidencia de partida de la fase 3
 
 ### ISS-025 · El mapa interrumpe el recorrido al cambiar la capa de rumbo GPS
 
-- **Estado vigente:** Reproducido en Android API 36 al reconectar y simular movimiento. «Reintentar» recuperó el mapa y mostró el progreso de prueba conservado. La verificación en iPhone está pendiente.
+- **Estado vigente:** En el hito 08 se estabilizó la identidad de las capas de rumbo y posición. La regresión automatizada pasa. La verificación con movimiento y cambios de conectividad en iPhone sigue pendiente.
 - **Seguimiento:** El [hallazgo UX-00](UX_AUDIT_V2.md#hallazgos-priorizados) registra la traza, la causa en las capas GPS y el criterio de regresión.
 
 ## Incidencias P2 — UX/UI, Cartografía, Rendimiento y Accesibilidad
@@ -315,4 +315,4 @@ La fase 37 entrega tokens, biblioteca y prototipos. Las incidencias de la experi
 
 ## Seguimiento UX del prompt 02/50
 
-El [registro UX-01 a UX-12](UX_AUDIT_V2.md#hallazgos-priorizados) conserva las evidencias de partida. La [integración visual](DESIGN_SYSTEM_V2.md#integración-visual-de-producción) contextualiza avisos GPS (UX-01), simplifica el HUD (UX-03) y prioriza fotos, búsqueda, sellos y rango (UX-04 a UX-09). Los estados de ubicación en desplazamiento, la recuperación offline y la revisión de novedades mantienen su protocolo. La interrupción de la capa de rumbo se sigue como ISS-025. Quedan pendientes el foco con lectores nativos y el gesto de retorno en iPhone.
+El [registro UX-01 a UX-12](UX_AUDIT_V2.md#hallazgos-priorizados) conserva las evidencias de partida. La [integración visual](DESIGN_SYSTEM_V2.md#integración-visual-de-producción) contextualiza avisos GPS (UX-01), simplifica el HUD (UX-03) y prioriza fotos, búsqueda, sellos y rango (UX-04 a UX-09). Los estados de ubicación en desplazamiento, la recuperación offline y la revisión de novedades mantienen su protocolo. La corrección de la capa de rumbo y su verificación pendiente se siguen como ISS-025. Quedan pendientes el foco con lectores nativos y el gesto de retorno en iPhone.

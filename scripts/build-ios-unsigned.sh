@@ -27,6 +27,9 @@ app="${apps[0]}"
 plist="$app/Info.plist"
 identifier="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
 [[ "$identifier" == "app.terrauncovered.mobile" ]]
+# Validem la versió de l'IPA contra la configuració del commit que s'ha compilat.
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" == "$(node -p 'require("./app.json").expo.version')" ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" == "$(node -p 'require("./app.json").expo.ios.buildNumber')" ]]
 /usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms' "$plist" | grep -qw iPhoneOS
 /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "$plist" | grep -qw location
 executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"

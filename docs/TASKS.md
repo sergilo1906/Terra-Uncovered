@@ -1,11 +1,11 @@
 # Estado operativo
 
-## PROMPT 07/50 · Integración visual global
+## PROMPT 08/50 · Auditoría visual y primer hito de compilación
 
-- Las cinco pestañas y los accesos a fichas, expediciones y Ajustes comparten las superficies, controles y estados V2. El panel del mapa conserva zona, seguimiento y acciones. En Recuerdos se muestra la foto guardada de la primera expedición cuando está disponible.
-- `check-release`, TypeScript y ESLint correctos. Jest superó 341 pruebas, con 2 omitidas. Android conservó el progreso aislado tras instalar encima. [Once capturas y límites de la revisión](DESIGN_SYSTEM_V2.md#capturas-comparables).
-- El pie del mapa aún utiliza varias líneas en compacto al 200 %. Pendientes el control integral en español, los lectores de pantalla y la validación física en iPhone. ISS-025 conserva su caso de reproducción.
+- Integración de producción del prompt 07 en `a661d11`. El hito 08 compacta el pie del mapa y estabiliza las capas GPS al cambiar el rumbo (ISS-025).
+- `check-release`, TypeScript, ESLint y 342 pruebas Jest correctos. Expo Doctor comprobó 19 de 20 criterios. [Capturas, mediciones y control de dependencias](HITO_08_V2.md).
+- Candidato iOS 1.1.1 (7), Release para dispositivo. La firma personal, la actualización sobre el iPhone y la prueba física siguen pendientes. [Protocolo físico](HITO_08_V2.md#comprobación-en-iphone).
 
 ## Siguiente prompt
 
-**PROMPT 08/50 — Auditoría visual, compilación iOS y primer control integral de Terra Uncovered 2.0.**
+**PROMPT 09/50 — Cartografía premium y rediseño visual del atlas.** El cierre físico del primer bloque sigue pendiente.

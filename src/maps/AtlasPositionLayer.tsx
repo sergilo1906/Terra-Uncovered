@@ -28,15 +28,16 @@ export const AtlasPositionLayer = memo(function AtlasPositionLayer({ fix, stale,
         paint={{ 'line-color': color, 'line-opacity': 0.8, 'line-width': 1.15, 'line-dasharray': [2, 2.5] }} />
     </GeoJSONSource>}
     <GeoJSONSource id="exploration-position" data={marker}>
-      {live && bearing !== undefined && <Layer type="symbol" id="atlas-gps-course" layout={{
+      {/* MapLibre filtra les capes absents. La clau manté la identitat quan el rumb apareix o desapareix. */}
+      {live && bearing !== undefined && <Layer key="atlas-gps-course" type="symbol" id="atlas-gps-course" layout={{
         'icon-image': 'atlas-course', 'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map',
         'icon-size': 0.80, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
       }} />}
-      <Layer type="circle" id="atlas-gps-contrast" paint={{ 'circle-color': atlas.light, 'circle-radius': 10,
+      <Layer key="atlas-gps-contrast" type="circle" id="atlas-gps-contrast" paint={{ 'circle-color': atlas.light, 'circle-radius': 10,
         'circle-stroke-width': 1, 'circle-stroke-color': atlas.ink }} />
-      <Layer type="circle" id="atlas-gps-seal" paint={{ 'circle-color': live ? color : atlas.light,
+      <Layer key="atlas-gps-seal" type="circle" id="atlas-gps-seal" paint={{ 'circle-color': live ? color : atlas.light,
         'circle-radius': live ? 6.8 : 5, 'circle-stroke-color': color, 'circle-stroke-width': live ? 0 : 1.8 }} />
-      {live && <Layer type="symbol" id="atlas-gps-mark" layout={{
+      {live && <Layer key="atlas-gps-mark" type="symbol" id="atlas-gps-mark" layout={{
         'icon-image': 'atlas-location', 'icon-size': 0.40, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
       }} />}
     </GeoJSONSource>

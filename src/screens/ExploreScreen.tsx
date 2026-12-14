@@ -127,6 +127,8 @@ function ExpeditionPanel({ position, share, sharing, discoveries, showDiscoverie
   const state = useTrackingState(gps, desired && !simulated, trackingPaused, appActive);
   const active = simulated ? !!trip : state === 'recentForeground' || state === 'recentBackground' || state === 'low' || state === 'idle';
   const status = simulated ? (active ? t.statusActive : t.statusReady) : !desired ? t.statusReady : wordsGps[state];
+  // Amb text ampliat, l'estat breu deixa més mapa visible. El lector conserva l'estat complet.
+  const compactStatus = stacked && (active || trackingPaused) ? trackingPaused ? t.statusPaused : t.statusActive : status;
   const recentAccuracy = position?.accuracy ?? (active ? gps?.accuracy : undefined);
   const accuracy = recentAccuracy != null ? `±${formatDistance(recentAccuracy, lang, units).replaceAll(' ', '\u00a0')}` : null;
   const readout = trackingPaused && desired ? t.gpsStopped : accuracy ?? (desired ? t.gpsIdle : t.gpsInactive);
@@ -152,10 +154,10 @@ function ExpeditionPanel({ position, share, sharing, discoveries, showDiscoverie
               <View style={styles.status}>
                 <View style={[styles.dot, { backgroundColor: trackingPaused ? colors.warning : active ? colors.success : colors.textMuted }]} />
                 <Type variant="bodySecondary" tone="textSecondary" style={styles.statusCopy}>
-                  {status}{active && accuracy && !stacked ? ` · ${accuracy}` : ''}
+                  {compactStatus}{active && accuracy && !stacked ? ` · ${accuracy}` : ''}
                 </Type>
               </View>
-              <Type variant="subheading">{area}{progressReady ? ` · ${t.locatedArea.toLowerCase()}` : ''}</Type>
+              <Type variant="subheading">{area}{progressReady && !stacked ? ` · ${t.locatedArea.toLowerCase()}` : ''}</Type>
             </View>
             <FieldIcon name="chevron" flip={expanded} color={colors.textSecondary} size={18} />
           </Pressable>

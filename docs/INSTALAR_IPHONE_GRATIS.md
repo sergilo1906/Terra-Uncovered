@@ -3,7 +3,7 @@
 Ruta experimental para el propietario: GitHub Actions (macOS estándar, repositorio público) + firma personal con Sideloadly. No requiere EAS ni una membresía de pago. No usar para distribuir a terceros.
 
 1. Integrar y subir los cambios locales auditados de las fases anteriores. La compilación utiliza el commit seleccionado de GitHub, no archivos de Windows sin subir.
-2. En Actions, elegir **iOS - IPA personal gratuito**, Run workflow, rama main. Revisar la ejecución; descargar el artefacto Terra-Uncovered-iOS-unsigned solamente si la compilación ha terminado correctamente.
+2. En Actions, abrir **iOS - IPA personal gratuito** y comprobar que la ejecución corresponde al commit validado del [hito](HITO_08_V2.md#compilación-ios). Descargar el artefacto Terra-Uncovered-iOS-unsigned desde esa ejecución. Si se necesita lanzar una versión autorizada, elegir la rama que contiene exactamente su commit y evitar repetir una ejecución idéntica.
 3. Extraer Terra-Uncovered.ipa. El ZIP de Actions contiene también SHA256SUMS.txt. El archivo IPA aún no tiene firma válida para instalarse.
 4. Instalar Sideloadly desde https://sideloadly.io/ y los componentes de Apple para Windows que recomienda su web. Conectar iPhone por USB, desbloquear y confiar en el ordenador.
 5. Cargar el IPA en Sideloadly, elegir el dispositivo, usar una cuenta Apple gratuita propia e iniciar la firma e instalación. No introducir contraseñas ni certificados en GitHub. No activar inyección de código ni modificar permisos o capacidades sin necesidad.

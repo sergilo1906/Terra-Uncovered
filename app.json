@@ -21,7 +21,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.terrauncovered.mobile",
       "icon": "./assets/atlas-icon-ios.png",
-      "buildNumber": "6",
+      "buildNumber": "7",
       "infoPlist": {
         "UIFileSharingEnabled": false,
         "NSAppTransportSecurity": {
