@@ -1,5 +1,8 @@
 // Catàleg unificat d'iconografia funcional 2.0, separat de les il·lustracions col·leccionables.
 import type { FieldIconName } from '../components/FieldIcon';
+import { iconStrokeV2 } from './values';
+
+export { iconSizesV2 } from './values';
 
 export type IconDomain =
   | 'navigation'
@@ -52,48 +55,41 @@ export type IconNameV2 =
 export interface IconSpec {
   domain: IconDomain;
   asset: FieldIconName | number;
-  strokeWidth: 1.75;
+  strokeWidth: typeof iconStrokeV2;
 }
 
 // Reutilitzem els pictogrames existents amb coherència semàntica fins al refinament vectorial final sense afegir llibreries.
 export const iconCatalogV2: Record<IconNameV2, IconSpec> = {
-  map: { domain: 'navigation', asset: 'map', strokeWidth: 1.75 },
-  explore: { domain: 'navigation', asset: 'sun', strokeWidth: 1.75 },
-  memories: { domain: 'memories', asset: 'journal', strokeWidth: 1.75 },
-  passport: { domain: 'passport', asset: 'globe', strokeWidth: 1.75 },
-  profile: { domain: 'navigation', asset: 'profile', strokeWidth: 1.75 },
-  locate: { domain: 'location', asset: 'gps', strokeWidth: 1.75 },
-  compass: { domain: 'exploration', asset: require('../../assets/brand/icons/compass.png'), strokeWidth: 1.75 },
-  layers: { domain: 'exploration', asset: require('../../assets/brand/icons/layers.png'), strokeWidth: 1.75 },
-  search: { domain: 'exploration', asset: require('../../assets/brand/icons/search.png'), strokeWidth: 1.75 },
-  camera: { domain: 'camera', asset: require('../../assets/brand/icons/camera.png'), strokeWidth: 1.75 },
-  photo: { domain: 'photos', asset: require('../../assets/brand/icons/photo.png'), strokeWidth: 1.75 },
-  album: { domain: 'memories', asset: 'journal', strokeWidth: 1.75 },
-  calendar: { domain: 'memories', asset: require('../../assets/brand/icons/calendar.png'), strokeWidth: 1.75 },
-  trail: { domain: 'exploration', asset: 'trail', strokeWidth: 1.75 },
-  pin: { domain: 'location', asset: 'pin', strokeWidth: 1.75 },
-  territory: { domain: 'exploration', asset: 'territory', strokeWidth: 1.75 },
-  globe: { domain: 'passport', asset: 'globe', strokeWidth: 1.75 },
-  stamp: { domain: 'passport', asset: 'badge', strokeWidth: 1.75 },
-  trophy: { domain: 'rewards', asset: 'badge', strokeWidth: 1.75 },
-  stats: { domain: 'stats', asset: 'stats', strokeWidth: 1.75 },
-  settings: { domain: 'settings', asset: require('../../assets/brand/icons/settings.png'), strokeWidth: 1.75 },
-  shield: { domain: 'permissions', asset: 'shield', strokeWidth: 1.75 },
-  lock: { domain: 'permissions', asset: 'lock', strokeWidth: 1.75 },
-  check: { domain: 'states', asset: 'check', strokeWidth: 1.75 },
-  close: { domain: 'states', asset: require('../../assets/brand/icons/close.png'), strokeWidth: 1.75 },
-  back: { domain: 'navigation', asset: 'back', strokeWidth: 1.75 },
-  chevron: { domain: 'navigation', asset: 'chevron', strokeWidth: 1.75 },
-  plus: { domain: 'states', asset: require('../../assets/brand/icons/plus.png'), strokeWidth: 1.75 },
-  minus: { domain: 'states', asset: require('../../assets/brand/icons/minus.png'), strokeWidth: 1.75 },
-  offline: { domain: 'states', asset: require('../../assets/brand/icons/offline.png'), strokeWidth: 1.75 },
-  warning: { domain: 'states', asset: require('../../assets/brand/icons/warning.png'), strokeWidth: 1.75 },
-  empty: { domain: 'states', asset: 'empty', strokeWidth: 1.75 },
+  map: { domain: 'navigation', asset: 'map', strokeWidth: iconStrokeV2 },
+  explore: { domain: 'navigation', asset: 'sun', strokeWidth: iconStrokeV2 },
+  memories: { domain: 'memories', asset: 'journal', strokeWidth: iconStrokeV2 },
+  passport: { domain: 'passport', asset: 'globe', strokeWidth: iconStrokeV2 },
+  profile: { domain: 'navigation', asset: 'profile', strokeWidth: iconStrokeV2 },
+  locate: { domain: 'location', asset: 'gps', strokeWidth: iconStrokeV2 },
+  compass: { domain: 'exploration', asset: require('../../assets/brand/icons/compass.png'), strokeWidth: iconStrokeV2 },
+  layers: { domain: 'exploration', asset: require('../../assets/brand/icons/layers.png'), strokeWidth: iconStrokeV2 },
+  search: { domain: 'exploration', asset: require('../../assets/brand/icons/search.png'), strokeWidth: iconStrokeV2 },
+  camera: { domain: 'camera', asset: require('../../assets/brand/icons/camera.png'), strokeWidth: iconStrokeV2 },
+  photo: { domain: 'photos', asset: require('../../assets/brand/icons/photo.png'), strokeWidth: iconStrokeV2 },
+  album: { domain: 'memories', asset: 'journal', strokeWidth: iconStrokeV2 },
+  calendar: { domain: 'memories', asset: require('../../assets/brand/icons/calendar.png'), strokeWidth: iconStrokeV2 },
+  trail: { domain: 'exploration', asset: 'trail', strokeWidth: iconStrokeV2 },
+  pin: { domain: 'location', asset: 'pin', strokeWidth: iconStrokeV2 },
+  territory: { domain: 'exploration', asset: 'territory', strokeWidth: iconStrokeV2 },
+  globe: { domain: 'passport', asset: 'globe', strokeWidth: iconStrokeV2 },
+  stamp: { domain: 'passport', asset: 'badge', strokeWidth: iconStrokeV2 },
+  trophy: { domain: 'rewards', asset: 'badge', strokeWidth: iconStrokeV2 },
+  stats: { domain: 'stats', asset: 'stats', strokeWidth: iconStrokeV2 },
+  settings: { domain: 'settings', asset: require('../../assets/brand/icons/settings.png'), strokeWidth: iconStrokeV2 },
+  shield: { domain: 'permissions', asset: 'shield', strokeWidth: iconStrokeV2 },
+  lock: { domain: 'permissions', asset: 'lock', strokeWidth: iconStrokeV2 },
+  check: { domain: 'states', asset: 'check', strokeWidth: iconStrokeV2 },
+  close: { domain: 'states', asset: require('../../assets/brand/icons/close.png'), strokeWidth: iconStrokeV2 },
+  back: { domain: 'navigation', asset: 'back', strokeWidth: iconStrokeV2 },
+  chevron: { domain: 'navigation', asset: 'chevron', strokeWidth: iconStrokeV2 },
+  plus: { domain: 'states', asset: require('../../assets/brand/icons/plus.png'), strokeWidth: iconStrokeV2 },
+  minus: { domain: 'states', asset: require('../../assets/brand/icons/minus.png'), strokeWidth: iconStrokeV2 },
+  offline: { domain: 'states', asset: require('../../assets/brand/icons/offline.png'), strokeWidth: iconStrokeV2 },
+  warning: { domain: 'states', asset: require('../../assets/brand/icons/warning.png'), strokeWidth: iconStrokeV2 },
+  empty: { domain: 'states', asset: 'empty', strokeWidth: iconStrokeV2 },
 };
-
-export const iconSizesV2 = {
-  sm: 16,
-  md: 20,
-  lg: 24,
-  xl: 28,
-} as const;

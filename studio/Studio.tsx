@@ -69,9 +69,9 @@ function Workspace({ limit, setLimit, scale, setScale }: {
   return <SafeAreaView style={[styles.root, { backgroundColor: colors.bgPrimary }]}>
     <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
     <View style={[styles.header, { backgroundColor: colors.bgSecondary, borderColor: colors.border }]}>
-      <BrandEmblem size={36} />
-      <View style={styles.brand}><Type variant="titleSecondary" header>Terra Uncovered</Type>
-        <Type variant="bodySecondary" tone="textSecondary">{t.demo}</Type></View>
+      <BrandEmblem size={simpleTabWidth ? 36 : 28} />
+      <View style={styles.brand}><Type variant={simpleTabWidth ? 'titleSecondary' : 'body'} header>Terra Uncovered</Type>
+        <Type variant={simpleTabWidth ? 'bodySecondary' : 'label'} tone="textSecondary">{t.demo}</Type></View>
       <IconButton icon="settings" label={t.reference} onPress={() => showMenu(true)} />
     </View>
     {gallery ? <Gallery t={t} themes={themes} stamps={ui.stampStates} setScale={setScale} /> : <>

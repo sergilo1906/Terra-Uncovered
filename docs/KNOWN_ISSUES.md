@@ -315,4 +315,4 @@ La fase 37 entrega tokens, biblioteca y prototipos. Las incidencias de la experi
 
 ## Seguimiento UX del prompt 02/50
 
-La auditoría de las cinco pestañas añade observaciones sobre avisos GPS fuera de contexto, desplazamiento en la ficha de expedición y coherencia de tema. Sus criterios y evidencias se mantienen en el [registro UX-01 a UX-12](UX_AUDIT_V2.md#hallazgos-priorizados). La interrupción del mapa se sigue como ISS-025.
+La auditoría de las cinco pestañas añade observaciones sobre avisos GPS fuera de contexto, desplazamiento en la ficha de expedición y coherencia de tema. Sus criterios y evidencias se mantienen en el [registro UX-01 a UX-12](UX_AUDIT_V2.md#hallazgos-priorizados). La interrupción del mapa se sigue como ISS-025. El contrato de componentes del prompt 05 cubre la base de UX-09. La migración de las pantallas heredadas sigue en el prompt 07. El foco y la lectura de los paneles nativos deberán comprobarse en Android e iOS. [API y validación del sistema](DESIGN_SYSTEM_V2.md#contrato-de-la-biblioteca).

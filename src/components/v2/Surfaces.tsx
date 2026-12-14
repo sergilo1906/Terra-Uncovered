@@ -5,8 +5,11 @@ import { AccessibilityInfo, Animated, Easing, findNodeHandle, Image, Modal as Na
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDesignTheme } from '../../design/ThemeContext';
 import type { IconNameV2 } from '../../design/icons';
-import { layoutV2, motionV2, radiusV2, spaceV2 } from '../../design/tokens';
+import { layoutV2, motionV2, radiusV2, spaceV2, strokeV2 } from '../../design/tokens';
 import { Badge, Button, Card, Icon, IconButton, Progress, SectionHeader, Type, type Tone } from './Primitives';
+
+type StateKind = 'empty' | 'error' | 'loading' | 'permission' | 'offline';
+const stateIcons: Record<StateKind, IconNameV2> = { empty: 'empty', error: 'warning', loading: 'trail', permission: 'shield', offline: 'offline' };
 
 export function BrandEmblem({ size = 48 }: { size?: number }) {
   return <Image accessible={false} source={require('../../../assets/brand/terra-emblem.png')}
@@ -15,13 +18,13 @@ export function BrandEmblem({ size = 48 }: { size?: number }) {
 
 export function StateBlock({ title, detail, action, onAction, kind = 'empty', icon }: {
   title: string; detail: string; action?: string; onAction?: () => void;
-  kind?: 'empty' | 'error' | 'loading' | 'permission'; icon?: IconNameV2;
+  kind?: StateKind; icon?: IconNameV2;
 }) {
   const { colors } = useDesignTheme();
   return <View style={screenStyles.state} accessibilityLiveRegion={kind === 'error' ? 'assertive' : 'polite'}
     accessibilityState={{ busy: kind === 'loading' }}>
-    <Icon name={icon ?? (kind === 'error' ? 'warning' : kind === 'permission' ? 'shield' : 'empty')} size={28}
-      color={kind === 'error' ? colors.error : colors.accentEditorial} />
+    <Icon name={icon ?? stateIcons[kind]} size={28}
+      color={kind === 'error' ? colors.error : kind === 'offline' ? colors.info : colors.accentEditorial} />
     <Type header variant="heading">{title}</Type>
     <Type tone="textSecondary">{detail}</Type>
     {kind === 'loading' && <Skeleton />}
@@ -71,11 +74,14 @@ export function Overlay({ children, title, closeLabel, onClose, sheet = false }:
       <Pressable onPress={onClose} accessible={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} />
       <Animated.View accessibilityViewIsModal style={[screenStyles.panel, { backgroundColor: colors.surfaceElevated, opacity: entry,
         transform: [{ translateY: reducedMotion ? 0 : entry.interpolate({ inputRange: [0, 1], outputRange: [motionV2.translate.sheet, 0] }) }] }]}>
-        <View ref={heading} accessible accessibilityRole="header" accessibilityLabel={title}>
-          <Type variant="titleSecondary">{title}</Type>
+        <View style={screenStyles.panelHeader}>
+          <View ref={heading} accessible accessibilityRole="header" accessibilityLabel={title} style={screenStyles.fill}>
+            <Type variant="titleSecondary">{title}</Type>
+          </View>
+          <IconButton label={closeLabel} icon="close" onPress={onClose} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: spaceV2.md }}>{children}</ScrollView>
-        <Button label={closeLabel} variant="quiet" icon="close" onPress={onClose} />
+        <ScrollView keyboardShouldPersistTaps="handled" style={screenStyles.panelBody}
+          contentContainerStyle={screenStyles.panelContent}>{children}</ScrollView>
       </Animated.View>
     </SafeAreaView>
   </NativeModal>;
@@ -111,14 +117,19 @@ export function AchievementCard({ title, summary, progress, state }: { title: st
     <Progress label={title} value={progress} /></Card>;
 }
 
-export function MemoryCard({ title, details, image, action, onPress }: {
-  title: string; details: string; image?: ImageSourcePropType; action: string; onPress: () => void;
+export function MemoryCard({ title, details, image, action, onPress, variant = 'photo' }: {
+  title: string; details: string; image?: ImageSourcePropType; action: string; onPress: () => void; variant?: 'photo' | 'route';
 }) {
-  return <Card editorial>
-    {image && <Image accessible={false} resizeMode="cover" source={image} style={screenStyles.photo} />}
-    <SectionHeader title={title} /><Type tone="textSecondary">{details}</Type>
-    <Button label={action} onPress={onPress} variant="quiet" icon="chevron" />
-  </Card>;
+  const { colors } = useDesignTheme();
+  return <Pressable accessibilityRole="button" accessibilityLabel={[title, details].join('. ')} accessibilityHint={action}
+    onPress={onPress} style={({ pressed }) => [screenStyles.memory, pressed && { backgroundColor: colors.surfacePressed }]}>
+    {image && <Image accessible={false} resizeMode="cover" source={image}
+      style={[screenStyles.photo, { aspectRatio: variant === 'route' ? layoutV2.photoRatio : layoutV2.memoryRatio }]} />}
+    <View style={screenStyles.row}>
+      <View style={screenStyles.fill}><Type variant="titleSecondary">{title}</Type><Type tone="textSecondary">{details}</Type></View>
+      <Icon name="chevron" />
+    </View>
+  </Pressable>;
 }
 
 export function DiscoveryCard({ title, detail, label, icon, action, onPress }: {
@@ -134,13 +145,18 @@ export function TrackingIndicator({ label, state }: { label: string; state: 'act
 }
 
 const screenStyles = StyleSheet.create({
+  fill: { flex: 1, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spaceV2.sm },
   state: { alignItems: 'flex-start', gap: spaceV2.sm, paddingVertical: spaceV2.md },
   skeleton: { alignSelf: 'stretch', gap: spaceV2.sm, paddingVertical: spaceV2.sm },
   overlay: { flex: 1, padding: spaceV2.lg },
   panel: { padding: spaceV2.xl, gap: spaceV2.md, width: '100%', maxWidth: layoutV2.maxContentWidth, maxHeight: '95%',
     alignSelf: 'center', borderRadius: radiusV2.sheet },
-  seal: { alignItems: 'center', gap: spaceV2.sm, padding: spaceV2.md, borderWidth: 2, borderRadius: radiusV2.lg,
+  panelHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spaceV2.sm },
+  panelBody: { flexGrow: 0, flexShrink: 1 },
+  panelContent: { gap: spaceV2.md },
+  seal: { alignItems: 'center', gap: spaceV2.sm, padding: spaceV2.md, borderWidth: strokeV2.strong, borderRadius: radiusV2.lg,
     flexGrow: 1, flexBasis: 144, minWidth: 0 },
-  photo: { width: '100%', aspectRatio: 1.65, borderRadius: radiusV2.sm },
+  memory: { minHeight: layoutV2.touchMin, borderRadius: radiusV2.lg, paddingBottom: spaceV2.sm, gap: spaceV2.sm },
+  photo: { width: '100%', borderRadius: radiusV2.lg },
 });

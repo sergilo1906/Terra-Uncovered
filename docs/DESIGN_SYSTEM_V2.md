@@ -18,22 +18,15 @@ Las referencias se traducen en atributos: claridad de interacción (Apple Maps),
 
 ## Color
 
-Los valores de partida se reutilizan de [tokens.ts](../src/design/tokens.ts). Esta especificación dirige su adopción en los siguientes prompts. Los controles flotantes se dibujan sobre superficie opaca, incluso sobre fotografía o niebla. El terracota identifica la acción principal y la posición GPS, cada uno en su capa. El oro narrativo se reserva para sellos, colecciones y el emblema. Selección usa tinta y marca visible. Advertencia y error poseen sus propias tintas y mensaje.
+Los [valores semánticos](../src/design/values.ts) definen los dos temas. [tokens.ts](../src/design/tokens.ts) adapta fuentes y trazos a React Native. El CSS del estudio se genera desde los mismos valores. Los controles flotantes se dibujan sobre superficie opaca, incluso sobre fotografía o niebla. El terracota identifica la acción principal y la posición GPS, cada uno en su capa. El oro narrativo se reserva para sellos, colecciones y el emblema. Selección usa tinta y marca visible. Advertencia y error poseen sus propias tintas y mensaje.
 
-| Rol | Claro | Oscuro |
-| --- | --- | --- |
-| Fondo / superficie funcional | `#F8F3E9` / `#FFFDF8` | `#211C17` / `#342B22` |
-| Editorial / barra de navegación | `#EDE2CB` / `#FBF7EF` | `#2E261E` / `#26201A` |
-| Texto principal / secundario | `#211C17` / `#594A3B` | `#F8F3E9` / `#D8CBB4` |
-| Borde de control / separador decorativo | `#8A7254` / `#E2D6BE` | `#A38B70` / `#3B3127` |
-| Acción / pulsada / texto de acción | `#963F32` / `#7A3126` / `#F8F3E9` | `#9E4537` / `#8B3A2E` / `#F8F3E9` |
-| Selección (fondo / texto) | `#211C17` / `#F8F3E9` | `#EDE2CB` / `#211C17` |
-| Sello y detalle editorial | `#785B26` | `#B89A61` |
-| Correcto (tinta / fondo) | `#455C43` / `#E6ECE2` | `#9DB091` / `#2A3427` |
-| Advertencia (tinta / fondo) | `#704917` / `#F5EBD7` | `#D6AF6E` / `#382D1F` |
-| Error (tinta / fondo) | `#85251D` / `#F7E3DF` | `#E58A7E` / `#3D2421` |
-| Información (tinta / fondo) | `#2F5054` / `#E4ECEE` | `#8CAAB3` / `#253236` |
-| Deshabilitado (tinta / fondo) | `#6C5E4F` / `#E6DEC9` | `#AC9E88` / `#3D3329` |
+| Uso | Tokens que se aplican juntos |
+| --- | --- |
+| Fondo, lectura y superficies editoriales | `bgPrimary`, `surfaceElevated`, `surfaceEditorial`, `textPrimary` y `textSecondary` |
+| Contornos y acciones | `controlBorder` para un límite funcional, `divider` para separar. `actionPrimary`, `actionPrimaryPressed` y `actionPrimaryText` para la acción principal |
+| Selección, sello y deshabilitado | `selection` con `selectionText`, `accentEditorial` para sello, `disabledBg` con `textDisabled` |
+| Estados | Parejas `success/successBg`, `warning/warningBg`, `error/errorBg` e `info/infoBg` |
+| Navegación y modal | `tabBarBg`, `tabBarBorder` y `scrim` |
 
 Foco visible en tinta de alto contraste con halo cuando coincida con el borde. Contraste objetivo WCAG 2.2 AA: 4,5:1 en texto normal y 3:1 para texto grande, iconos esenciales, foco y límites de controles necesarios. Se mantiene la restricción del ADR-006 sobre oliva y agua claros. Validar color calculado sobre las superficies reales, además de probar foco, selección, presión y deshabilitado. Los estados de carga conservan el tamaño del control. Error, selección y procedencia usan texto, forma o icono junto al color.
 
@@ -103,7 +96,7 @@ La validación continúa en los prototipos del prompt 04, la biblioteca del 05 y
 | Pasaporte | Portada de un sello con procedencia y fecha, seguida de una colección con avance legible. Visita, desbloqueo, histórico y pendiente tienen silueta, contorno y etiqueta. La celebración abre Pasaporte cuando el usuario decide. |
 | Perfil | Rango e identidad en un bloque. Superficie primero, distancia y territorios después. Un filtro temporal cambia el gráfico. Logros, estadísticas y ajustes se consultan en detalle. |
 
-**Componentes para el prompt 05.** Consolidar la barra de cinco destinos con variante normal y dos filas para texto ampliado. Extraer de las primitivas existentes los contratos de acción, control flotante, fila, selección, búsqueda, estado vacío y hoja con foco restaurado. Las superficies específicas son la hoja contextual del mapa, la portada fotográfica con ruta de respaldo, el sello con procedencia y el gráfico con descripción equivalente para lector. Al integrar en React Native, conservar la adaptación a escala de fuente y áreas seguras. Las hojas se abren mediante controles explícitos y no dependen de un gesto de arrastre.
+La barra de cinco destinos del prototipo usa una fila normal y dos filas con texto ampliado. El prompt 06 trasladará ese patrón a la navegación nativa. Las hojas se abren mediante controles explícitos. Las variantes de foto, mapa, sello y gráfica conservan su propio ritmo y descripción accesible.
 
 ### Capturas y alcance de validación
 
@@ -112,3 +105,25 @@ La validación continúa en los prototipos del prompt 04, la biblioteca del 05 y
 - Adaptabilidad: [Perfil grande en inglés con áreas seguras emuladas](capturas-prototipo-v2/12-perfil-grande-oscuro.jpg), [mundial](capturas-prototipo-v2/13-escala-mundial.jpg), [nacional](capturas-prototipo-v2/14-escala-nacional.jpg), [local](capturas-prototipo-v2/15-escala-local.jpg) y [texto al 200 %](capturas-prototipo-v2/16-texto-ampliado.jpg).
 
 Capturas y pruebas en Chromium a 320, 390 y 430 px en vertical y 844 × 390 px en horizontal. Se verificaron retorno con consulta conservada, foco al cerrar con Escape, superposición de hojas, orden de navegación y áreas seguras mediante insets de navegador. La validación en React Native, lectores nativos, gestos y uso en teléfonos se reserva para los hitos de integración. ISS-025 sigue en el registro del mapa.
+
+## Contrato de la biblioteca
+
+**Fuente y generación.** Utilizar `src/design/tokens.ts` y `useDesignTheme()` en React Native. Las definiciones independientes de la plataforma están en `values.ts`. Tras editar un token, ejecutar `node --experimental-strip-types scripts/sync-design-studio.cjs` desde la raíz. `--check` comprueba la sincronización. Los ajustes de composición pertenecen a la pantalla. La paleta cartográfica y las reglas de procedencia siguen siendo independientes de los controles.
+
+| API | Regla de utilización |
+| --- | --- |
+| `Type`, `SectionHeader`, `Card`, `Divider` | Usar variantes tipográficas y tonos semánticos. Reservar `editorial` para piezas con intención narrativa. Usar filas planas para consultas y ajuste. |
+| `Button`, `IconButton` | Elegir `primary`, `secondary` o `quiet`. Usar `pending` para bloquear una acción en curso y `disabled` cuando no esté disponible. Los botones de icono requieren etiqueta traducida. `floating` añade elevación sobre el mapa. |
+| `Choices`, `Field`, `Toggle`, `Checkbox` | Las selecciones son controladas. Usar `radio` para un grupo radial y `tabs` únicamente si cambia un panel de contenido. Usar `search` en la variante de búsqueda de `Field`, con etiqueta visible y error en línea. El interruptor se activa desde toda la fila. |
+| `ListItem`, `Badge`, `TrackingIndicator` | Fila para abrir un detalle. Indicador para mostrar un estado mediante etiqueta e icono. La causa y su recuperación pertenecen a la pantalla o hoja. |
+| `Overlay`, `StateBlock`, `Skeleton`, `Toast` | `sheet` abre desde abajo. El cierre queda junto al título, fuera del desplazamiento. `StateBlock` admite vacío, carga, error, permiso y sin conexión. El esqueleto es estático y decorativo. Un aviso se cierra con su propio control. |
+| `MemoryCard`, `DiscoveryCard`, `PassportStamp`, `AchievementCard` | La tarjeta de recuerdo abre una ficha desde toda su superficie. `variant="route"` presenta una vista previa de ruta. Fichas y sellos reciben procedencia y estado explícitos. |
+| `Metric`, `Progress` | Las métricas reciben el valor ya formateado. Progreso recibe una proporción. El 100 % requiere haberla completado y un dato no finito carece de valor accesible. |
+
+El [catálogo nativo existente](../studio/Gallery.tsx) recibe los estados de ambos temas, controles y superficies compuestas. En el estudio se abre desde el menú del encabezado, en **Componentes**. [Abrir el estudio nativo](FASE_37_DISENO_PROFESIONAL_Y_PROTOTIPOS.md#estudio-navegable). El [prototipo web](../studio/art/prototype.html) reutiliza los tokens de esa biblioteca mediante CSS y representa las interacciones con controles HTML. Durante la transición, `src/components/theme.ts` conserva la API de los consumidores anteriores y delega el cálculo de progreso. La biblioteca visual recibe propiedades, textos y callbacks. Los datos geográficos y el seguimiento corresponden a sus capas de producto.
+
+**Evidencia.** Se repitieron los recorridos del prototipo y se inspeccionaron las cinco pantallas. Chromium cubrió variantes de 320–430 px, horizontal, ambos temas, ambos idiomas, texto al 200 %, teclado, insets emulados y movimiento reducido. Se generaron los bundles del catálogo para Android e iOS con Metro. En un emulador Android aislado se abrió el catálogo en Expo Go 58, se observaron los estados deshabilitado y ocupado y se abrió y cerró una lámina. Al revisar a 320 dp y texto al 200 %, se compactó la cabecera del catálogo para que la marca y el menú conservaran espacio. La ejecución en iPhone y las comprobaciones con lectores nativos quedan pendientes.
+
+- [Mapa](capturas-sistema-v2/01-mapa-regional.jpg), [Explorar](capturas-sistema-v2/02-explorar.jpg), [Recuerdos](capturas-sistema-v2/03-recuerdos.jpg), [Pasaporte](capturas-sistema-v2/04-pasaporte.jpg), [Perfil](capturas-sistema-v2/05-perfil.jpg).
+- [Sello en oscuro](capturas-sistema-v2/07-sello-oscuro.jpg), [vacío en oscuro](capturas-sistema-v2/08-recuerdos-vacio-oscuro.jpg), [preferencias](capturas-sistema-v2/09-controles-estudio.jpg) y [texto ampliado](capturas-sistema-v2/16-texto-ampliado.jpg).
+- Catálogo en Android: [paleta y tipografía](capturas-sistema-v2/21-catalogo-android-claro.png), [variantes de controles](capturas-sistema-v2/22-controles-android-claro.png), [lámina](capturas-sistema-v2/23-panel-android.png) y [oscuro en inglés con texto al 200 %](capturas-sistema-v2/24-catalogo-android-oscuro-200.png).

@@ -1,13 +1,15 @@
 // Les cinc pestanyes comparteixen components, amb navegació i dades de mostra locals.
 import { useState, type PropsWithChildren } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Badge, Button, Card, Choices, Divider, Field, ListItem, Progress, SectionHeader, Type } from '../src/components/v2/Primitives';
+import { Badge, Button, Card, Choices, Divider, Field, ListItem, Metric, Progress, SectionHeader, Type } from '../src/components/v2/Primitives';
 import { AchievementCard, BrandEmblem, DiscoveryCard, MemoryCard, PassportStamp, StateBlock } from '../src/components/v2/Surfaces';
 import { useDesignTheme } from '../src/design/ThemeContext';
 import { layoutV2, spaceV2 } from '../src/design/tokens';
 import { chart } from './Atlas';
 import type { Copy } from './copy';
 import type { Flow, SamplePhoto } from './Flows';
+
+const memoryPhoto = require('./art/memory-coast.jpg');
 
 export function Page({ children }: PropsWithChildren) {
   return <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
@@ -70,10 +72,10 @@ export function Memories({ t, open, imported, photo }: {
       <Type>{photo.hasLocation ? t.photoLocation : t.photoNoLocation}</Type>
       {!!photo.note && <Type tone="textSecondary">{photo.note}</Type>}
     </Card>}
-    {view === 'photoMap' ? <MemoryCard title={t.photoMap} details={t.memoriesArt} image={chart}
+    {view === 'photoMap' ? <MemoryCard title={t.photoMap} details={t.memoriesArt} image={chart} variant="route"
       action={t.mapOpen} onPress={() => open('history')} /> : <>
       {view !== 'timeline' && <SectionHeader title={t[view]} />}
-      {visible(t.memory) && <MemoryCard title={t.memory} details={imported.includes(0) ? t.memoryDates + ' · ' + t.history : t.memoryDates} image={chart}
+      {visible(t.memory) && <MemoryCard title={t.memory} details={imported.includes(0) ? t.memoryDates + ' · ' + t.history : t.memoryDates} image={memoryPhoto}
         action={t.memoryDetails} onPress={() => open('memory')} />}
       {visible(t.memory2) && <MemoryCard title={t.memory2} details={imported.includes(1) ? t.memoryDates2 + ' · ' + t.history : t.memoryDates2}
         action={t.memoryDetails} onPress={() => open('memoryText')} />}
@@ -115,7 +117,7 @@ export function Profile({ t, open }: { t: Copy; open: (flow: Flow) => void }) {
       <Progress label={t.rankNext} value={.7} percentage={false} /></Card>
     <View style={s.wrap}>
       {[[t.area, '2,4 km²'], [t.distance, '31 km'], [t.time, '8 h']].map(([label, amount]) => <View key={label} style={{ flexGrow: 1, flexBasis: 110 }}>
-        <Type variant="numeric">{amount}</Type><Type tone="textSecondary">{label}</Type></View>)}
+        <Metric label={label} value={amount} prominent={label === t.area} /></View>)}
     </View>
     <Divider />
     <ListItem title={t.stats} icon="stats" selected={details} onPress={() => setDetails(!details)} />

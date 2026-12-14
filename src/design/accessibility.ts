@@ -10,8 +10,10 @@ export function contrastRatio(first: string, second: string) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-export function progressFraction(value: number) {
-  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+// Distingim un valor desconegut d'un progrés que realment és zero.
+export function progressPercent(value: number): number | undefined {
+  if (!Number.isFinite(value)) return;
+  return value >= 1 ? 100 : Math.min(99, Math.round(Math.max(0, value) * 100));
 }
 
 export function roomyLayout(width: number, fontScale: number) {

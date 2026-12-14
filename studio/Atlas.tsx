@@ -53,13 +53,13 @@ export function Atlas({ copy: t, variant, setVariant, open, first = false }: {
     <View style={[s.context, { backgroundColor: colors.bgPrimary }]}>
       {variant === 'permission'
         ? <StateBlock title={t.allowDenied} detail={t.allowDeniedCopy} kind="permission" action={t.denied} onAction={() => open('permissions')} />
-        : <>
+        : variant === 'offline' ? <StateBlock title={t.offline} detail={t.offlineCopy} kind="offline" action={t.layers} onAction={() => showLayers(true)} /> : <>
           <View style={s.contextHeading}>
             <View style={{ flex: 1 }}><Type variant="label" tone="accentEditorial">{variant === 'territory' ? t.aboutMap : t.tabsMap}</Type>
               <Type variant="titlePrimary" header>{title}</Type></View>
             <IconButton icon="camera" label={t.camera} onPress={() => open('camera')} />
           </View>
-          <Type tone="textSecondary">{variant === 'offline' ? t.offlineCopy : variant === 'territory' ? t.aim : first ? t.firstCopy : historical ? t.memoryDates : t.recentCopy}</Type>
+          <Type tone="textSecondary">{variant === 'territory' ? t.aim : first ? t.firstCopy : historical ? t.memoryDates : t.recentCopy}</Type>
           {variant !== 'clean' && !first &&
             <Button icon="stamp" label={t.recent} variant="secondary" onPress={() => open('recent')} />}
         </>}

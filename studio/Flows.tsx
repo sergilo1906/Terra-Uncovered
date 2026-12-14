@@ -34,7 +34,7 @@ function PermissionChoice({ t, onChoose }: { t: Copy; onChoose: () => void }) {
     find: t.gpsWait, error: t.errorCopy, offline: t.offlineCopy };
   return <>
     <Choices label={t.whyGps} value={state} onChange={setState} options={permissionKeys.map((value) => ({ value, label: t[value] }))} />
-    <StateBlock title={t[state]} detail={explanation[state]} kind={state === 'find' ? 'loading' : state === 'error' ? 'error' : 'permission'}
+    <StateBlock title={t[state]} detail={explanation[state]} kind={state === 'find' ? 'loading' : state === 'error' ? 'error' : state === 'offline' ? 'offline' : 'permission'}
       action={t.previewLocation} onAction={onChoose} />
   </>;
 }

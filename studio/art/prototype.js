@@ -33,7 +33,7 @@ const paths = {
   reward: 'm12 3 2.6 5.5 6 .8-4.3 4.1 1.1 6-5.4-2.9-5.4 2.9 1.1-6-4.3-4.1 6-.8z',
   trail: 'M5 16v4m-2-2h4m12-14v4m-2-2h4M7 18h6a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8',
 };
-const icon = name => '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="' + paths[name] + '"/></svg>';
+const icon = name => '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="' + paths[name] + '"/></svg>';
 const image = (src, alt = '') => '<img src="' + src + '" alt="' + alt + '">';
 const button = (label, key, kind = 'primary', value = '') =>
   '<button type="button" class="button ' + kind + '" data-action="' + key + '" data-value="' + value + '">' + label + '</button>';
@@ -186,7 +186,8 @@ function render() {
 function preferences() {
   return choice([['light', t('Claro', 'Light')], ['dark', t('Oscuro', 'Dark')]], state.theme, 'theme', t('Tema', 'Theme')) +
     choice([['es', 'Español'], ['en', 'English']], state.lang, 'language', t('Idioma', 'Language')) +
-    button(state.reduce ? t('Movimiento reducido activado', 'Reduced motion on') : t('Reducir movimiento', 'Reduce motion'), 'motion', 'secondary');
+    '<button type="button" class="switch" role="switch" aria-checked="' + state.reduce + '" data-action="motion"><span>' +
+    t('Reducir movimiento', 'Reduce motion') + '</span><i aria-hidden="true"></i></button>';
 }
 function scenarioView() {
   return preferences() + '<hr>' + choice([['full', t('Con contenido', 'With content')], ['empty', t('Vacío', 'Empty')]],
