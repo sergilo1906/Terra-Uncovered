@@ -16,9 +16,9 @@ const drawings = {
 
 export type FieldIconName = keyof typeof drawings;
 
-export function FieldIcon({ name, color = palette.ink, size = 21, flip = false }: {
-  name: FieldIconName; color?: ColorValue; size?: number; flip?: boolean;
+export function FieldIcon({ name, color = palette.ink, size = 21, flip = false, rotation = flip ? 180 : 0 }: {
+  name: FieldIconName; color?: ColorValue; size?: number; flip?: boolean; rotation?: number;
 }) {
   return <Image source={drawings[name]} accessible={false} resizeMode="contain"
-    style={{ width: size, height: size, tintColor: color, transform: [{ rotate: flip ? '180deg' : '0deg' }] }} />;
+    style={{ width: size, height: size, tintColor: color, transform: [{ rotate: `${rotation}deg` }] }} />;
 }

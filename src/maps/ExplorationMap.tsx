@@ -693,10 +693,8 @@ function AtlasMap({ header, recordBack, highlightPlace, footer, compact, fullscr
         {!fullscreen && <View pointerEvents="none" style={[styles.statusInset, { height: safe.top }]} />}
         <View pointerEvents="box-none" style={[styles.top, styles.anchored, { top, left, right }]}>
           {!fullscreen && <View onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
-            {header ?? <FieldHeader map back={recordBack} backLabel={t.backToRecord} title={mapTitle?.name ?? words.world} detail={
-              `${mapTitle?.selected ? words.selected : words.viewing} · ${stalePosition ? gpsCopy.lastKnown :
-                positionState === 'approximate' ? t.gpsApproximate : currentPosition ? cameraMode === 'free' ? copy.gpsAvailable : copy[cameraMode] : words.unknownLocation}`
-            } />}
+            {header ?? <FieldHeader map back={recordBack} backLabel={t.backToRecord} title={mapTitle?.name ?? words.world} profile={historical}
+              detail={mapTitle?.selected ? words.selected : compact || cameraMode === 'free' ? undefined : copy[cameraMode]} />}
           </View>}
           {!fullscreen && <View pointerEvents="box-none" style={[styles.viewTools, compact && styles.compactTools, compactLandscape && styles.wideTools]}>
             <AtlasOptions mode={display} setMode={(value) => updateDisplay(value, value === 'physical' ? { ...filters, physical: true } : filters)}

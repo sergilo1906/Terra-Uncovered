@@ -147,3 +147,27 @@ Se utilizó un AVD Android API 36 con progreso simulado de una fase anterior y e
 - [Encuadre desde un sello de Pasaporte](capturas-navegacion-v2/15-mapa-desde-pasaporte.png). Se volvió a la ficha de Irlanda desde el mapa. [Desplazamiento del diario](capturas-navegacion-v2/16-diario-desplazamiento.png) tras iniciar el gesto sobre la vista previa cartográfica.
 
 Las pruebas de GPS y persistencia de Jest se ejecutaron con la suite completa. El uso de GPS en segundo plano, el gesto de iOS, los lectores nativos y la validación física siguen pendientes.
+
+## Integración visual de producción
+
+Las cinco pestañas conservan las rutas del prompt 06. El panel del mapa muestra estado y superficie junto a la acción principal. La precisión, última lectura y acciones secundarias quedan en la hoja. Los controles cartográficos que dependen de la tinta del atlas conservan su propio contraste y las atribuciones se mantienen visibles.
+
+Explorar muestra primero la búsqueda y los lugares. Los objetivos y catálogos aparecen donde aportan contexto. Recuerdos da prioridad a una foto guardada en la primera expedición de la página y usa la ruta como alternativa. La ficha sitúa las fotos antes del mapa y mantiene notas, exportación y confirmaciones. Pasaporte muestra el sello fechado más reciente con el orden predeterminado. Los filtros y recuentos se despliegan a demanda. Perfil destaca superficie física, distancia registrada, rango y evolución. Los registros detallados conservan la distancia nueva y la distinción entre visitas y desbloqueos. Ajustes agrupa sus entradas por intención.
+
+Para migrar una pantalla con `Page`, activa `editorial` y usa `Type`, `Card`, `Button` y sus superficies. `EntryRow`, `SectionHeading`, `ReadState` y `EmptyState` aplican los tokens V2 dentro de ese cuerpo. `Panel` conserva la tinta sobre papel en fichas y formularios todavía heredados. `Button` admite el estado accesible `expanded`. `MemoryCard` recibe una foto real o un nodo `preview` y mantiene una acción única. Los avisos de GPS se presentan en Mapa, la búsqueda contextual y Ajustes de exploración.
+
+Los prototipos muestran composiciones futuras de cámara, álbumes, importación histórica y descubrimiento de lugares con fotografía. Producción utiliza el registro disponible, el selector de fotos de la expedición y el catálogo local.
+
+### Capturas comparables
+
+El [prompt 06](#evidencias-de-producción) conserva la referencia anterior. La integración se capturó en Android con el APK de pruebas, el bundle Hermes actualizado y los datos aislados de Cork. El perfil conservó 18.765 m², tres sellos y la fotografía de la expedición después de instalar encima. El idioma fue inglés. Las capturas oscuras corresponden a 320 dp y texto al 200 %.
+
+| Pantalla | Claro | Oscuro y texto ampliado |
+| --- | --- | --- |
+| Mapa | [Mapa](capturas-integracion-v2/01-mapa-claro.png) | [Mapa compacto](capturas-integracion-v2/07-mapa-oscuro-200.png) |
+| Explorar | [Explorar](capturas-integracion-v2/02-explorar-claro.png) | [Búsqueda y ubicación](capturas-integracion-v2/08-explorar-oscuro-200.png) |
+| Recuerdos | [Foto guardada](capturas-integracion-v2/03-recuerdos-claro.png) | [Viaje con título ampliado](capturas-integracion-v2/09-recuerdos-oscuro-200.png) |
+| Pasaporte | [Primer sello y archivo](capturas-integracion-v2/04-pasaporte-claro.png) | [Resumen y acceso a colecciones](capturas-integracion-v2/10-pasaporte-oscuro-200.png) |
+| Perfil | [Métricas y rango](capturas-integracion-v2/05-perfil-claro.png) | [Métricas ampliadas](capturas-integracion-v2/11-perfil-oscuro-200.png) |
+
+También se abrió y comprobó el retorno desde [Ajustes](capturas-integracion-v2/06-ajustes-claro.png). En tamaño compacto el pie del mapa aún pierde espacio con un mensaje GPS largo. Se conserva para el control integral del prompt 08. La validación en iPhone, con lectores de pantalla, con GPS físico y la pasada completa en español siguen pendientes.

@@ -1,11 +1,17 @@
 // Les files, els encapçalaments i els segells comparteixen la tinta i les mesures de l'atles.
 import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useContext, useState } from 'react';
 import { FieldIcon, type FieldIconName } from './FieldIcon';
 import { dimensions, foundation, palette, radius, space, typography } from './theme';
-import { Action } from './ui';
+import { Action, EditorialPageContext } from './ui';
+import { useDesignTheme } from '../design/ThemeContext';
+import { Icon, SectionHeader, Type } from './v2/Primitives';
+import { StateBlock } from './v2/Surfaces';
 
 export function SectionHeading({ title, detail }: { title: string; detail?: string }) {
+  const editorial = useContext(EditorialPageContext);
+  if (editorial) return <View style={styles.heading}><SectionHeader title={title} />
+    {!!detail && <Type tone="textSecondary">{detail}</Type>}</View>;
   return <View style={styles.heading}>
     <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
     {detail && <Text style={typography.bodyLight}>{detail}</Text>}
@@ -16,21 +22,26 @@ export function EntryRow({ title, detail, end, icon, onPress, dark = false }: {
   title: string; detail?: string; end?: string; icon?: ReactNode; onPress?: () => void; dark?: boolean;
 }) {
   const { width, fontScale } = useWindowDimensions();
+  const editorial = useContext(EditorialPageContext);
+  const { colors } = useDesignTheme();
   const stacked = width / fontScale < 340;
-  const stamp = end && <Text style={[typography.small, styles.rowEnd, !stacked && styles.endColumn, dark && styles.onDark]}>{end}</Text>;
+  const stamp = end && (editorial ? <Type tone="textSecondary" variant="bodySecondary" style={!stacked && styles.endColumn}>{end}</Type> : <Text style={[typography.small, styles.rowEnd, !stacked && styles.endColumn, dark && styles.onDark]}>{end}</Text>);
+  const row = [styles.row, editorial ? { borderColor: colors.divider } : dark && styles.darkRow];
   const body = <>
     {icon}
     <View style={styles.rowCopy}>
-      <Text style={[typography.label, dark && styles.onDark]}>{title}</Text>
-      {detail && <Text style={dark ? typography.bodyLight : typography.small}>{detail}</Text>}
+      {editorial ? <Type variant="subheading">{title}</Type> : <Text style={[typography.label, dark && styles.onDark]}>{title}</Text>}
+      {detail && (editorial ? <Type variant="bodySecondary" tone="textSecondary">{detail}</Type>
+        : <Text style={dark ? typography.bodyLight : typography.small}>{detail}</Text>)}
       {stacked && stamp}
     </View>
     {!stacked && stamp}
-    {onPress && <Text accessible={false} style={[styles.chevron, dark && styles.onDark]}>›</Text>}
+    {onPress && (editorial ? <Icon name="chevron" color={colors.textSecondary} size={16} rotation={-90} />
+      : <Text accessible={false} style={[styles.chevron, dark && styles.onDark]}>›</Text>)}
   </>;
   return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={[title, detail, end].filter(Boolean).join('. ')}
-    onPress={onPress} style={({ pressed }) => [styles.row, dark && styles.darkRow, pressed && foundation.pressed]}>{body}</Pressable>
-    : <View style={[styles.row, dark && styles.darkRow]}>{body}</View>;
+    onPress={onPress} style={({ pressed }) => [row, pressed && (editorial ? { backgroundColor: colors.surfacePressed } : foundation.pressed)]}>{body}</Pressable>
+    : <View style={row}>{body}</View>;
 }
 
 export function Ledger({ items, dark = false }: { items: { label: string; value: string }[]; dark?: boolean }) {
@@ -57,7 +68,10 @@ const stampMarks: Record<StampTone, { icon: FieldIconName; ink: string }> = {
 };
 
 export function AtlasStamp({ tone, size = 46 }: { tone: StampTone; size?: number }) {
-  const { ink, icon } = stampMarks[tone];
+  const editorial = useContext(EditorialPageContext);
+  const { colors } = useDesignTheme();
+  const { ink: paperInk, icon } = stampMarks[tone];
+  const ink = editorial ? tone === 'presence' ? colors.textSecondary : colors.accentEditorial : paperInk;
   const rounding = tone === 'country' ? size / 2 : tone === 'capital' ? radius.stamp : radius.field;
   return <View accessible={false} importantForAccessibility="no-hide-descendants"
     style={[styles.stamp, { width: size, height: size, borderColor: ink, borderRadius: rounding }]}>
@@ -68,6 +82,9 @@ export function AtlasStamp({ tone, size = 46 }: { tone: StampTone; size?: number
 }
 
 export function ReadState({ loading, failed, retry, dark = true }: { loading: string; failed?: string; retry?: { label: string; onPress: () => void }; dark?: boolean }) {
+  const editorial = useContext(EditorialPageContext);
+  if (editorial) return <StateBlock kind={failed ? 'error' : 'loading'} title={failed ?? loading}
+    action={failed ? retry?.label : undefined} onAction={retry?.onPress} />;
   if (failed) return <View style={styles.state}>
     <Text accessibilityRole="alert" style={dark ? typography.bodyLight : typography.body}>{failed}</Text>
     {retry && <Action {...retry} secondary compact />}

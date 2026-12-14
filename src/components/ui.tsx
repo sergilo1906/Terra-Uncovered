@@ -1,6 +1,6 @@
 // Defineix el marc de cuir, els fulls de paper i els controls comuns del quadern.
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, type PropsWithChildren, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, type PropsWithChildren, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, StatusBar, StyleSheet,
   type StyleProp, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,7 +9,12 @@ import { FieldIcon, type FieldIconName } from './FieldIcon';
 import { dimensions, foundation, palette, radius, serif, space, typography } from './theme';
 import { useDesignTheme } from '../design/ThemeContext';
 import { spaceV2 } from '../design/tokens';
-import { IconButton as NavigationButton, Type } from './v2/Primitives';
+import { Button, IconButton as NavigationButton, Type } from './v2/Primitives';
+
+import { StateBlock } from './v2/Surfaces';
+
+// Les fitxes antigues encara fan servir tinta sobre paper. El context només afecta el cos editorial.
+export const EditorialPageContext = createContext(false);
 
 interface ActionProps {
   label: string;
@@ -23,8 +28,19 @@ interface ActionProps {
   variant?: 'quiet' | 'destructive';
 }
 
+const classicIcons = {
+  gps: 'locate', journal: 'memories', badge: 'stamp', sun: 'explore',
+  map: 'map', stats: 'stats', profile: 'profile', chevron: 'chevron', back: 'back',
+  trail: 'trail', globe: 'globe', territory: 'territory', shield: 'shield', empty: 'empty',
+  lock: 'lock', check: 'check', pin: 'pin',
+} as const satisfies Record<FieldIconName, import('../design/icons').IconNameV2>;
+
 export function Action({ label, accessibilityLabel, onPress, disabled = false, pending = false,
   secondary = false, compact = false, icon, variant }: ActionProps) {
+  const editorial = useContext(EditorialPageContext);
+  if (editorial && variant !== 'destructive') return <Button label={label} accessibilityLabel={accessibilityLabel}
+    onPress={onPress} disabled={disabled} pending={pending} icon={icon && classicIcons[icon]}
+    variant={variant === 'quiet' ? 'quiet' : secondary ? 'secondary' : 'primary'} compact={compact} />;
   const quiet = variant === 'quiet', destructive = variant === 'destructive';
   const hasPaper = (secondary || destructive) && !quiet;
   const blocked = disabled || pending;
@@ -62,7 +78,8 @@ export function PaperGrain() {
 }
 
 export function Panel({ children, style, textured = false }: PropsWithChildren<{ style?: StyleProp<ViewStyle>; textured?: boolean }>) {
-  return <View style={[foundation.paper, styles.panel, style]}>{textured && <PaperGrain />}{children}</View>;
+  return <EditorialPageContext.Provider value={false}><View style={[foundation.paper, styles.panel, style]}>
+    {textured && <PaperGrain />}{children}</View></EditorialPageContext.Provider>;
 }
 
 export function FieldMark({ size = 24 }: { size?: number }) {
@@ -99,9 +116,9 @@ export function FieldHeader({ back, backLabel, map = false, profile = true, titl
 }
 
 export function Page({ title, subtitle, children, back, profile = true, scroll = true, standalone = false,
-  navigationHeader = false, headingAction, context }: PropsWithChildren<{
+  navigationHeader = false, headingAction, context, editorial = false, locationAlerts = true }: PropsWithChildren<{
   title?: string; subtitle?: string; back?: () => void; profile?: boolean; scroll?: boolean; standalone?: boolean;
-  navigationHeader?: boolean; headingAction?: ReactNode; context?: ReactNode;
+  navigationHeader?: boolean; headingAction?: ReactNode; context?: ReactNode; editorial?: boolean; locationAlerts?: boolean;
 }>) {
   const { t } = useAtlasSession();
   const { colors, isDark } = useDesignTheme();
@@ -116,7 +133,7 @@ export function Page({ title, subtitle, children, back, profile = true, scroll =
   const heading = <>
     {!integrated && title && <Text accessibilityRole="header" style={typography.heading}>{title}</Text>}
     {!integrated && subtitle && <Text style={typography.bodyLight}>{subtitle}</Text>}
-    <ErrorBanner />
+    <ErrorBanner location={locationAlerts} />
   </>;
   // El contingut antic continua amb la seva paleta. La capçalera usa els tokens del tema actiu.
   return (
@@ -135,7 +152,8 @@ export function Page({ title, subtitle, children, back, profile = true, scroll =
           {!scrollContext && context}
         </View>
       </View> : profile && <View style={[foundation.column, styles.headerWrap]}><FieldHeader profile /></View>}
-      <View style={styles.page}>
+      <EditorialPageContext.Provider value={editorial}>
+      <View style={[styles.page, editorial && { backgroundColor: colors.bgPrimary }]}>
         {scroll ? (
           <ScrollView contentContainerStyle={[foundation.column, foundation.pageContent, styles.content]} keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
@@ -143,10 +161,11 @@ export function Page({ title, subtitle, children, back, profile = true, scroll =
             {scrollContext && context}{heading}{children}
           </ScrollView>
         ) : <>
-          {!integrated ? <View style={[foundation.column, styles.staticHeading]}>{heading}</View> : <ErrorBanner />}
+          {!integrated ? <View style={[foundation.column, styles.staticHeading]}>{heading}</View> : <ErrorBanner location={locationAlerts} />}
           {children}
         </>}
       </View>
+      </EditorialPageContext.Provider>
     </SafeAreaView>
   );
 }
@@ -154,6 +173,9 @@ export function Page({ title, subtitle, children, back, profile = true, scroll =
 export function EmptyState({ icon = 'empty', title, message, action }: {
   icon?: FieldIconName; title?: string; message: string; action?: { label: string; onPress: () => void };
 }) {
+  const editorial = useContext(EditorialPageContext);
+  if (editorial) return <StateBlock title={title ?? message} detail={title ? message : undefined}
+    icon={classicIcons[icon]} action={action?.label} onAction={action?.onPress} />;
   return (
     <Panel style={styles.empty}>
       <View style={styles.emptyMark}><FieldIcon name={icon} color={palette.rust} size={28} /></View>
@@ -170,10 +192,11 @@ export function openLocationSettings(servicesDisabled: boolean) {
   } else void Linking.openSettings().catch(() => undefined);
 }
 
-export function ErrorBanner() {
+export function ErrorBanner({ location = true }: { location?: boolean } = {}) {
   const { error, t, dismissError } = useAtlasMessages();
   if (!error) return null;
   const permissions = error === 'foregroundDenied' || error === 'backgroundDenied' || error === 'gpsDisabled';
+  if (!location && (permissions || error === 'gpsApproximate')) return null;
   return (
     <Panel style={styles.error}>
       <View style={styles.errorLine}>

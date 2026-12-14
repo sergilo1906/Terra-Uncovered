@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { AtlasChoices, AtlasInput } from '../components/AtlasFields';
 import { EntryRow, ReadState, SectionHeading } from '../components/Editorial';
+import { Type } from '../components/v2/Primitives';
 import { TerritoryRecord } from '../components/TerritoryRecord';
 import { foundation, space, typography } from '../components/theme';
 import { Action, EmptyState, Page, Panel } from '../components/ui';
@@ -51,7 +52,7 @@ function TerritoryDetails({ id }: { id?: string }) {
   const parent = detail?.parent;
   const country = detail?.country;
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/discover'); };
-  return <Page title={words.title} standalone profile={false} back={back}>
+  return <Page title={words.title} standalone profile={false} back={back} editorial locationAlerts={false}>
     {!detail ? detail === null ? <EmptyState title={words.title} message={words.missing} />
       : <ReadState loading={words.loading} failed={query.failed ? words.error : undefined}
         retry={{ label: t.retry, onPress: query.refresh }} /> : <>
@@ -121,14 +122,14 @@ function TerritoryDirectory() {
   const select = (id: string) => router.push({ pathname: '/territories', params: { id } });
   const unavailable = searching ? !result : !directory.data;
   const state = searching && stableTerm === normalized ? search : directory;
-  return <Page title={copy.world} scroll={false} standalone profile={false}
+  return <Page title={copy.world} scroll={false} standalone profile={false} editorial locationAlerts={false}
     back={() => { if (router.canGoBack()) router.back(); else router.replace('/discover'); }}>
     <FlatList data={rows} keyExtractor={({ id }) => id} keyboardShouldPersistTaps="handled" initialNumToRender={16}
       contentContainerStyle={[foundation.column, foundation.pageContent, { gap: space.xs }]}
       ListHeaderComponent={<View style={{ gap: space.md }}>
         <AtlasInput accessibilityLabel={words.search} placeholder={words.search} value={term}
           onChangeText={setTerm} maxLength={80} returnKeyType="search" />
-        {!!normalized && !searching && <Text style={typography.bodyLight}>{copy.shortSearch}</Text>}
+        {!!normalized && !searching && <Type tone="textSecondary">{copy.shortSearch}</Type>}
         {!searching && <Panel>
           <AtlasChoices label={words.title} options={[
             { value: 'world', label: copy.countries }, { value: 'visited', label: words.visited },
@@ -171,7 +172,7 @@ function TerritoryDivisions({ id }: { id?: string }) {
   }, [id, lang, page]);
   const query = useAtlasQuery(`${id}:${lang}:${page}`, load);
   const data = query.data;
-  return <Page title={copy.divisions} subtitle={data?.entry[lang]} scroll={false} standalone profile={false}
+  return <Page title={copy.divisions} subtitle={data?.entry[lang]} scroll={false} standalone profile={false} editorial locationAlerts={false}
     back={() => { if (router.canGoBack()) router.back(); else router.replace('/territories'); }}>
     <FlatList key={page} data={data?.rows ?? []} keyExtractor={({ id }) => id} initialNumToRender={16}
       contentContainerStyle={[foundation.column, foundation.pageContent, { gap: space.xs }]}

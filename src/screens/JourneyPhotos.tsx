@@ -2,9 +2,9 @@
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Image, StyleSheet, Text, View } from 'react-native';
-import { foundation, radius, space, typography } from '../components/theme';
-import { Action, Panel } from '../components/ui';
+import { Alert, Image, StyleSheet, View } from 'react-native';
+import { Button, Card, SectionHeader, Type } from '../components/v2/Primitives';
+import { radiusV2, spaceV2 } from '../design/tokens';
 import { deleteTripPhoto, listTripPhotos, saveTripPhoto } from '../database/atlasRepository';
 import { fieldTrips } from '../i18n/passport';
 import { useExploration } from '../services/ExplorationProvider';
@@ -67,27 +67,28 @@ export function JourneyPhotos({ id }: { id: number }) {
     ]);
   }
 
-  return <Panel>
-    <Text style={typography.eyebrow}>{words.photos}</Text>
-    <View style={foundation.actions}>
+  return <Card>
+    <SectionHeader title={words.photos} />
+    {!!data?.length && <View style={styles.grid}>
       {data?.map((photo, index) => {
         const mime = photoMimeType(photo.base64);
         return <View key={photo.id} style={styles.leaf}>
           {mime ? <Image source={{ uri: `data:${mime};base64,${photo.base64}` }} resizeMode="contain"
             resizeMethod="resize" accessibilityLabel={`${words.photos} ${index + 1}`} accessible style={styles.photo} />
-            : <Text style={typography.body}>{words.photoFormatError}</Text>}
-          <Action compact secondary disabled={busy} label={words.deletePhoto} accessibilityLabel={`${words.deletePhoto} ${index + 1}`}
+            : <Type>{words.photoFormatError}</Type>}
+          <Button compact variant="quiet" disabled={busy} label={words.deletePhoto} accessibilityLabel={`${words.deletePhoto} ${index + 1}`}
             onPress={() => remove(photo.id)} />
         </View>;
       })}
-    </View>
-    {!data?.length && <Text style={typography.body}>{failed ? t.databaseError : data ? words.noPhotos : t.loadingRecords}</Text>}
-    {failed && <Action compact label={t.retry} onPress={refresh} />}
-    {data && data.length < 4 && <Action compact label={words.addPhoto} disabled={busy} onPress={add} />}
-  </Panel>;
+    </View>}
+    {!data?.length && <Type tone="textSecondary">{failed ? t.databaseError : data ? words.noPhotos : t.loadingRecords}</Type>}
+    {failed && <Button compact label={t.retry} onPress={refresh} />}
+    {data && data.length < 4 && <Button compact icon="photo" variant="secondary" label={words.addPhoto} disabled={busy} onPress={add} />}
+  </Card>;
 }
 
 const styles = StyleSheet.create({
-  leaf: { flexBasis: 160, flexGrow: 1, gap: space.xs },
-  photo: { width: '100%', aspectRatio: 1.4, borderRadius: radius.field },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spaceV2.md },
+  leaf: { flexBasis: 160, flexGrow: 1, gap: spaceV2.xs },
+  photo: { width: '100%', aspectRatio: 1.4, borderRadius: radiusV2.md },
 });

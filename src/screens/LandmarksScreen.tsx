@@ -72,7 +72,7 @@ function LandmarkDetail({ id, country }: { id?: string; country?: string }) {
   const distance = place && position ? formatDistance(distanceMeters(position, landmarkPosition(place)), lang, units) : undefined;
   const download = (code?: string) => router.push({ pathname: '/settings', params: { section: 'catalogs', country: code } });
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/discover'); };
-  return <Page title={words.places} standalone profile={false} back={back}>
+  return <Page title={words.places} standalone profile={false} back={back} editorial locationAlerts={false}>
     {query.data === null ? <EmptyState icon="pin" title={words.places} message={t.routeUnavailable} />
       : !query.data ? <ReadState loading={t.loadingRecords} failed={query.failed ? t.databaseError : undefined}
       retry={{ label: t.retry, onPress: query.refresh }} /> : !place && !visit ? <EmptyState icon="pin"
@@ -190,7 +190,7 @@ function LandmarkCatalogue({ initialCountry, territory }: { initialCountry?: str
     setPage(0);
   }
 
-  return <Page title={words.title} standalone profile={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/discover'); }}>
+  return <Page title={words.title} standalone profile={false} editorial locationAlerts={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/discover'); }}>
     <Panel>
       <Text style={typography.eyebrow}>{copy.selectedCountry}</Text>
       <Text accessibilityRole="header" style={typography.subheading}>{data?.active?.[lang] ?? countryTitle ?? words.title}</Text>

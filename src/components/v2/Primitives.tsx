@@ -1,5 +1,5 @@
 // Controls tàctils i tipografia compartida del sistema 2.0.
-import { useState, type PropsWithChildren, type ReactNode } from 'react';
+import { useState, type ComponentRef, type PropsWithChildren, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Switch, Text, TextInput, View,
   type ImageSourcePropType, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useDesignTheme } from '../../design/ThemeContext';
@@ -19,19 +19,19 @@ export function Type({ children, variant = 'body', tone = 'textPrimary', style, 
   }, style]}>{children}</Text>;
 }
 
-export function Icon({ name, color, size = iconSizesV2.md }: { name: IconNameV2; color?: string; size?: number }) {
+export function Icon({ name, color, size = iconSizesV2.md, rotation }: { name: IconNameV2; color?: string; size?: number; rotation?: number }) {
   const { colors } = useDesignTheme();
   const spec = iconCatalogV2[name];
   return typeof spec.asset === 'string'
-    ? <FieldIcon name={spec.asset} color={color ?? colors.textPrimary} size={size} />
+    ? <FieldIcon name={spec.asset} color={color ?? colors.textPrimary} size={size} rotation={rotation} />
     : <Image accessible={false} source={spec.asset as ImageSourcePropType}
-      style={{ width: size, height: size, tintColor: color ?? colors.textPrimary }} />;
+      style={{ width: size, height: size, tintColor: color ?? colors.textPrimary, transform: rotation === undefined ? undefined : [{ rotate: `${rotation}deg` }] }} />;
 }
 
-type ButtonProps = { label: string; onPress: () => void; icon?: IconNameV2; pending?: boolean; disabled?: boolean;
+type ButtonProps = { label: string; accessibilityLabel?: string; compact?: boolean; expanded?: boolean; onPress: () => void; icon?: IconNameV2; pending?: boolean; disabled?: boolean;
   selected?: boolean; variant?: 'primary' | 'secondary' | 'quiet'; accessibilityRole?: 'button' | 'tab'; style?: StyleProp<ViewStyle> };
 
-export function Button({ label, onPress, icon, pending = false, disabled = false, selected, variant = 'primary', accessibilityRole = 'button', style }: ButtonProps) {
+export function Button({ label, accessibilityLabel, compact = false, expanded, onPress, icon, pending = false, disabled = false, selected, variant = 'primary', accessibilityRole = 'button', style }: ButtonProps) {
   const { colors, reducedMotion } = useDesignTheme();
   const blocked = pending || disabled;
   const spinning = pending && !reducedMotion;
@@ -39,9 +39,9 @@ export function Button({ label, onPress, icon, pending = false, disabled = false
   const quiet = variant === 'quiet';
   const ink = disabled ? colors.textDisabled : selected ? colors.selectionText
     : primary ? colors.actionPrimaryText : colors.actionSecondaryText;
-  return <Pressable accessibilityRole={accessibilityRole} accessibilityLabel={label} accessibilityState={{ disabled: blocked, busy: pending, selected }}
+  return <Pressable accessibilityRole={accessibilityRole} accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: blocked, busy: pending, selected, expanded }}
     onPress={onPress} disabled={blocked}
-    style={({ pressed }) => [styles.button, { opacity: (pressed && selected) || (pending && reducedMotion) ? motionV2.opacity.pressed : undefined,
+    style={({ pressed }) => [styles.button, compact && styles.buttonCompact, { opacity: (pressed && selected) || (pending && reducedMotion) ? motionV2.opacity.pressed : undefined,
       backgroundColor: disabled ? colors.disabledBg : selected ? colors.selection
       : primary ? pressed ? colors.actionPrimaryPressed : colors.actionPrimary
         : quiet && !pressed ? 'transparent' : pressed ? colors.actionSecondaryPressed : colors.actionSecondary }, style]}>
@@ -89,7 +89,7 @@ export function ListItem({ title, detail, icon, onPress, selected = false }: {
     style={({ pressed }) => [styles.row, { backgroundColor: pressed || selected ? colors.surfacePressed : 'transparent' }]}>
     <Icon name={icon} color={colors.interactive} />
     <View style={styles.flex}><Type variant="subheading">{title}</Type>{detail && <Type tone="textSecondary">{detail}</Type>}</View>
-    <Icon name="chevron" size={16} color={colors.textSecondary} />
+    <Icon name="chevron" size={16} rotation={-90} color={colors.textSecondary} />
   </Pressable>;
 }
 
@@ -166,7 +166,7 @@ export function Choices<T extends string>({ label, value, options, onChange, rad
   </View>;
 }
 
-export function Field({ label, error, search, ...input }: TextInputProps & { label: string; error?: string; search?: boolean }) {
+export function Field({ label, error, search, ...input }: TextInputProps & { label: string; error?: string; search?: boolean; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const { colors, previewScale } = useDesignTheme();
   const [focused, setFocused] = useState(false);
   const disabled = input.editable === false;
@@ -197,6 +197,7 @@ export function Metric({ label, value, prominent = false }: { label: string; val
 }
 
 const styles = StyleSheet.create({
+  buttonCompact: { paddingHorizontal: spaceV2.sm },
   flex: { flex: 1, minWidth: 0 },
   button: { minHeight: layoutV2.touchMin, minWidth: layoutV2.touchMin, maxWidth: '100%', borderRadius: radiusV2.pill,
     paddingHorizontal: spaceV2.md, paddingVertical: spaceV2.sm, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: layoutV2.iconTextGap },

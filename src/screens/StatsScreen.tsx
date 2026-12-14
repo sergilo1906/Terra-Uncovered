@@ -1,14 +1,12 @@
 // Les xifres del període i el terreny atorgat es calculen per separat a partir de SQLite.
 import { useIsFocused, useRouter } from 'expo-router';
-import { IconButton } from '../components/v2/Primitives';
+import { Button, Card, Icon, IconButton, Metric, Progress, Type } from '../components/v2/Primitives';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { AtlasProgress } from '../components/AtlasFields';
 import { AreaChart } from '../components/AreaChart';
 import { CalendarFilter, fullCalendar } from '../components/CalendarFilter';
 import { AtlasStamp, EntryRow, Ledger, ReadState, SectionHeading } from '../components/Editorial';
-import { FieldIcon } from '../components/FieldIcon';
-import { palette, space, typography } from '../components/theme';
+import { space, typography } from '../components/theme';
 import { Action, Page, Panel } from '../components/ui';
 import { getDailyAreas } from '../database/atlasRepository';
 import { progressQuery } from '../database/achievements';
@@ -82,6 +80,7 @@ export function StatsScreen() {
   const loadSummary = useCallback(() => passportSummary(scope, range && { from: +range.start, to: +range.end }), [range, scope]);
   const milestones = useAtlasQuery(`${scope}:${fogEpoch}:${period}:${firstDay}:${lastDay}`, loadSummary,
     `${live.countries}:${live.cities}:${live.regions}:${unlocks}:${visits}`, visible);
+  const [recordsOpen, setRecordsOpen] = useState(false);
   const total = ledger.data;
   const stats = all ? total : window.data?.total;
   const counts = milestones.data?.counts;
@@ -94,31 +93,46 @@ export function StatsScreen() {
   const level = total && validExperienceArea(total.area) ? explorationLevel(total.area) : null;
   const showCount = (count: number) => formatNumber(count, lang);
 
-  return <Page title={words.profile} subtitle={level?.current[lang]} profile={false} navigationHeader
+  return <Page title={words.profile} subtitle={level?.current[lang]} profile={false} navigationHeader editorial locationAlerts={false}
     headingAction={<IconButton icon="settings" label={words.settings} onPress={() => router.push('/settings')} />}>
-    <View style={styles.overview}>
-      <Text style={typography.metadata}>{words.physical}</Text>
-      {stats ? <>
-        <Text style={styles.mainValue}>{validExperienceArea(stats.area) ? formatArea(stats.area, lang, units) : t.unavailableValue}</Text>
-        <Ledger dark items={[
-          { label: words.totalDistance, value: formatKilometers(stats.meters, lang, units) },
-          { label: words.newDistance, value: formatKilometers(stats.newMeters, lang, units) },
-        ]} />
-      </> : <ReadState loading={t.loadingRecords} failed={ledger.failed || window.failed ? t.databaseError : undefined}
-        retry={{ label: t.retry, onPress: () => { refresh(); window.refresh(); } }} />}
-    </View>
-    <View style={styles.index}>
-      <EntryRow dark title={words.awards} onPress={() => router.push('/achievements')}
-        icon={<FieldIcon name="badge" color={palette.gold} />} />
-    </View>
+    {stats ? <Card editorial>
+      <Metric prominent label={words.physical} value={validExperienceArea(stats.area) ? formatArea(stats.area, lang, units) : t.unavailableValue} />
+      <View style={styles.metrics}>
+        <Metric label={words.totalDistance} value={formatKilometers(stats.meters, lang, units)} />
+        {!!counts && <Metric label={words.countries} value={showCount(counts.countryVisit)} />}
+      </View>
+    </Card> : <ReadState loading={t.loadingRecords} failed={ledger.failed || window.failed ? t.databaseError : undefined}
+      retry={{ label: t.retry, onPress: () => { refresh(); window.refresh(); } }} />}
+    {level ? <Card>
+      <View style={styles.rank}><AtlasStamp tone="region" />
+        <View style={styles.rankCopy}><Type variant="label" tone="textSecondary">{t.rank} {level.number} / {levels.length}</Type>
+          <Type variant="heading">{level.current[lang]} · {showCount(level.xp)} XP</Type></View></View>
+      <Progress label={t.rank} value={level.progress} percentage={false} />
+      <Type tone="textSecondary">{level.next ? `${level.next[lang]} · ${showCount(level.remaining)} ${copy.nextXp}` : t.maxRank}</Type>
+    </Card> : total && <Type tone="textSecondary">{copy.pendingExperience}</Type>}
+    {total?.area === 0 && total.meters === 0 && <Button icon="map" label={words.openMap}
+      onPress={() => router.navigate('/explore')} />}
+    <EntryRow title={words.awards} onPress={() => router.push('/achievements')} icon={<Icon name="stamp" />} />
     <View style={styles.chapter}>
-      <SectionHeading title={words.records} />
+      <SectionHeading title={words.timeline} detail={all ? words.recentMonths : period === 'day' ? t.recentDays : undefined} />
       <Panel>
         <CalendarFilter selection={selection} change={(value) => { setMeasure(false); setSelection(value); }}
           now={now} label={t.areaByPeriod} allLabel={words.allHistory} />
+        {areas ? trendData ? <AreaChart key={`${period}:${firstDay}`} bins={bins} areas={areas}
+          lang={lang} units={units} period={chartPeriod} /> : <Text style={typography.body}>{areas.some((value) => chartValue(value) === undefined)
+            ? t.unavailableValue : words.noPeriodActivity}</Text> :
+          <ReadState dark={false} loading={t.loadingRecords} failed={window.failed ? t.databaseError : undefined}
+            retry={{ label: t.retry, onPress: window.refresh }} />}
+        {!!total?.undated && <Text style={typography.small}>{words.partialHistory}</Text>}
+      </Panel>
+    </View>
+    <View style={styles.chapter}>
+      <Button label={words.records} icon="stats" variant="quiet" expanded={recordsOpen} onPress={() => setRecordsOpen((open) => !open)} />
+      {recordsOpen && <Panel>
         {stats && total && counts && <>
           {!all && <Text style={typography.small}>{words.firstInPeriod}</Text>}
           <Ledger items={[
+            { label: words.newDistance, value: formatKilometers(stats.newMeters, lang, units) },
             { label: words.countries, value: showCount(counts.countryVisit) },
             { label: words.countriesWon, value: showCount(counts.countryAward) },
             { label: words.regions, value: showCount(counts.regionAward) },
@@ -145,35 +159,15 @@ export function StatsScreen() {
             : <ReadState dark={false} loading={t.loadingRecords} />
           : <Action label={words.measureReward} compact secondary onPress={() => setMeasure(true)} /> :
           <Text style={typography.body}>{formatArea(0, lang, units)}</Text>)}
-      </Panel>
+      </Panel>}
     </View>
-    <View style={styles.chapter}>
-      <SectionHeading title={words.timeline} detail={all ? words.recentMonths : period === 'day' ? t.recentDays : undefined} />
-      <Panel>
-        {areas ? trendData ? <AreaChart key={`${period}:${firstDay}`} bins={bins} areas={areas}
-          lang={lang} units={units} period={chartPeriod} /> : <Text style={typography.body}>{areas.some((value) => chartValue(value) === undefined)
-            ? t.unavailableValue : words.noPeriodActivity}</Text> :
-          <ReadState dark={false} loading={t.loadingRecords} failed={window.failed ? t.databaseError : undefined}
-            retry={{ label: t.retry, onPress: window.refresh }} />}
-        {!!total?.undated && <Text style={typography.small}>{words.partialHistory}</Text>}
-      </Panel>
-    </View>
-    {level ? <Panel>
-      <View style={styles.rank}><AtlasStamp tone="region" />
-        <View style={styles.rankCopy}><Text style={typography.eyebrow}>{t.rank} {level.number} / {levels.length}</Text>
-          <Text style={typography.subheading}>{level.current[lang]} · {showCount(level.xp)} XP</Text></View></View>
-      <AtlasProgress label={t.rank} value={level.progress} />
-      <Text style={typography.small}>{level.next ? `${level.next[lang]} · ${showCount(level.remaining)} ${copy.nextXp}` : t.maxRank}</Text>
-    </Panel> : total && <Panel><Text style={typography.body}>{copy.pendingExperience}</Text></Panel>}
     {scope === 'real' && <Action label={discoveryCopy[lang].history} variant="quiet" compact onPress={() => showHistory(true)} />}
     {history && scope === 'real' && <DiscoveryHistory onClose={() => showHistory(false)} />}
   </Page>;
 }
 
 const styles = StyleSheet.create({
-  overview: { gap: space.xs, paddingHorizontal: space.xs },
-  mainValue: { ...typography.metric, color: palette.cream, fontSize: 46, lineHeight: 52 },
-  index: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: palette.darkBorder },
+  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xl },
   chapter: { gap: space.sm },
   rank: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   rankCopy: { flex: 1 },

@@ -17,7 +17,7 @@ export function BrandEmblem({ size = 48 }: { size?: number }) {
 }
 
 export function StateBlock({ title, detail, action, onAction, kind = 'empty', icon }: {
-  title: string; detail: string; action?: string; onAction?: () => void;
+  title: string; detail?: string; action?: string; onAction?: () => void;
   kind?: StateKind; icon?: IconNameV2;
 }) {
   const { colors } = useDesignTheme();
@@ -26,7 +26,7 @@ export function StateBlock({ title, detail, action, onAction, kind = 'empty', ic
     <Icon name={icon ?? stateIcons[kind]} size={28}
       color={kind === 'error' ? colors.error : kind === 'offline' ? colors.info : colors.accentEditorial} />
     <Type header variant="heading">{title}</Type>
-    <Type tone="textSecondary">{detail}</Type>
+    {!!detail && <Type tone="textSecondary">{detail}</Type>}
     {kind === 'loading' && <Skeleton />}
     {action && onAction && <Button variant="secondary" label={action} onPress={onAction} />}
   </View>;
@@ -118,18 +118,19 @@ export function AchievementCard({ title, summary, progress, state }: { title: st
     <Progress label={title} value={progress} /></Card>;
 }
 
-export function MemoryCard({ title, details, image, action, onPress, variant = 'photo' }: {
-  title: string; details: string; image?: ImageSourcePropType; action: string; onPress: () => void; variant?: 'photo' | 'route';
-}) {
+export function MemoryCard({ title, details, image, action, onPress, variant = 'photo', preview, children }: PropsWithChildren<{
+  title: string; details: string; image?: ImageSourcePropType; action: string; onPress: () => void; variant?: 'photo' | 'route'; preview?: React.ReactNode;
+}>) {
   const { colors } = useDesignTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={[title, details].join('. ')} accessibilityHint={action}
     onPress={onPress} style={({ pressed }) => [screenStyles.memory, pressed && { backgroundColor: colors.surfacePressed }]}>
-    {image && <Image accessible={false} resizeMode="cover" source={image}
-      style={[screenStyles.photo, { aspectRatio: variant === 'route' ? layoutV2.photoRatio : layoutV2.memoryRatio }]} />}
+    {image ? <Image accessible={false} resizeMode="cover" resizeMethod="resize" source={image}
+      style={[screenStyles.photo, { aspectRatio: variant === 'route' ? layoutV2.photoRatio : layoutV2.memoryRatio }]} /> : preview}
     <View style={screenStyles.row}>
       <View style={screenStyles.fill}><Type variant="titleSecondary">{title}</Type><Type tone="textSecondary">{details}</Type></View>
-      <Icon name="chevron" />
+      <Icon name="chevron" rotation={-90} />
     </View>
+    {children}
   </Pressable>;
 }
 

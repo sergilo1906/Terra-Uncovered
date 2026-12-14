@@ -5,6 +5,8 @@ import { useCallback, useState } from 'react';
 import { Alert, BackHandler, Linking, StyleSheet, Switch, Text, View } from 'react-native';
 import { AtlasChoices } from '../components/AtlasFields';
 import { EntryRow } from '../components/Editorial';
+import { SectionHeader } from '../components/v2/Primitives';
+import { useDesignTheme } from '../design/ThemeContext';
 import { useFieldFeedback } from '../components/FieldFeedback';
 import { FieldIcon, type FieldIconName } from '../components/FieldIcon';
 import { dimensions, palette, space, typography } from '../components/theme';
@@ -46,6 +48,7 @@ function isSection(value?: string): value is Section {
 
 export function SettingsScreen() {
   const { lang, scope } = useAtlasSession();
+  const { colors } = useDesignTheme();
   const router = useRouter();
   const { section, gps: openGps, country, area } = useLocalSearchParams<{ section?: string; gps?: string; country?: string; area?: string }>();
   const initialCountry = routeCountry(country);
@@ -73,12 +76,17 @@ export function SettingsScreen() {
     else router.replace('/profile');
   };
   return <Page key={selected ?? 'index'} title={selected ? titles[selected] : words.settings} subtitle={selected ? undefined : words.settingsIntro}
-    standalone profile={false} back={back}>
-    {!selected && <Panel style={styles.menu}>
-      {sections.filter((value) => scope === 'real' || !personalSections.includes(value)).map((value) =>
+    standalone profile={false} back={back} editorial locationAlerts={selected === 'exploration'}>
+    {!selected && [
+      { title: editor.exploration, items: ['exploration', 'map', 'offlineMaps', 'catalogs'] },
+      { title: words.privacyData, items: ['privacy', 'backups', 'storage'] },
+      { title: words.preferences, items: ['preferences', 'information'] },
+    ].map(({ title, items }) => <View key={title}>
+      <SectionHeader title={title} />
+      {items.filter(isSection).filter((value) => scope === 'real' || !personalSections.includes(value)).map((value) =>
         <EntryRow key={value} title={titles[value]} detail={summaries[value]} onPress={() => select(value)}
-          icon={<FieldIcon name={icons[value]} size={23} color={palette.rust} />} />)}
-    </Panel>}
+          icon={<FieldIcon name={icons[value]} size={23} color={colors.interactive} />} />)}
+    </View>)}
     {selected === 'exploration' && <TrackingSettings diagnostics={openGps === '1'} />}
     {selected === 'map' && <MapSettings openStorage={() => select('storage')} />}
     {selected === 'offlineMaps' && scope === 'real' && <OfflineMapSettings initialArea={routeText(area, 300)} />}
@@ -259,7 +267,6 @@ const settingsCopy = {
 };
 
 const styles = StyleSheet.create({
-  menu: { gap: 0, paddingVertical: space.xs },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: dimensions.touch },
   toggleLabel: { ...typography.label, flex: 1 },
   switch: { minWidth: dimensions.touch, minHeight: dimensions.touch },

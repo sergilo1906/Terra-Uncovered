@@ -12,6 +12,15 @@ test('blocks a pending action and retains its accessible label and busy state', 
   expect(button.props.accessibilityState).toMatchObject({ disabled: true, busy: true });
 });
 
+test('announces editorial panels as expanded while preserving a custom accessible name', () => {
+  const onPress = jest.fn();
+  const control = Button({ label: 'Filtros', accessibilityLabel: 'Filtros de expediciones', expanded: true, compact: true, onPress });
+  expect(control.props.accessibilityLabel).toBe('Filtros de expediciones');
+  expect(control.props.accessibilityState.expanded).toBe(true);
+  control.props.onPress();
+  expect(onPress).toHaveBeenCalledTimes(1);
+});
+
 test('uses the icon control boundary even when a floating action is disabled', () => {
   const control = IconButton({ icon: 'locate', label: 'Centrar ubicación', disabled: true, floating: true, onPress: jest.fn() });
   const appearance = control.props.style({ pressed: false })[1];

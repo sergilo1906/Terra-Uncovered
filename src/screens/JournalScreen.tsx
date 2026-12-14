@@ -1,18 +1,19 @@
 // Presenta els viatges, els recorreguts i les notes que l'usuari hi ha desat.
 import { useFocusEffect, useIsFocused, useNavigation, useRouter } from 'expo-router';
-import { Button, IconButton } from '../components/v2/Primitives';
+import { Button, Card, Field, IconButton, Type } from '../components/v2/Primitives';
 import { type ComponentRef, memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, FlatList, type ListRenderItemInfo, Modal, Pressable, StyleSheet, Text, type TextInput, View } from 'react-native';
+import { Alert, BackHandler, FlatList, type ListRenderItemInfo, Modal, StyleSheet, Text, type TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AtlasInput, atlasFields } from '../components/AtlasFields';
+import { atlasFields } from '../components/AtlasFields';
+import { MemoryCard } from '../components/v2/Surfaces';
+import { useDesignTheme } from '../design/ThemeContext';
 import { CalendarFilter, fullCalendar } from '../components/CalendarFilter';
 import { Ledger, ReadState, SectionHeading } from '../components/Editorial';
 import { ExpeditionFinds } from '../components/ExpeditionFinds';
-import { FieldIcon } from '../components/FieldIcon';
 import { RoutePreview } from '../components/RoutePreview';
-import { foundation, palette, space, typography } from '../components/theme';
+import { foundation, space, typography } from '../components/theme';
 import { Action, EmptyState, Page, Panel } from '../components/ui';
-import { listTripPreview } from '../database/atlasRepository';
+import { listTripPhotos, listTripPreview } from '../database/atlasRepository';
 import { getFinishedTrip, readJournalPage, type JournalCursor, type JournalTrip } from '../database/explorationRepository';
 import { expeditionDiscoveries } from '../database/discoveryLedger';
 import { listPassport } from '../database/passport';
@@ -34,12 +35,14 @@ import { periodRange } from '../utils/calendar';
 import { atlasCoordinates } from '../services/discoverAtlas';
 import { routeRecordId } from '../utils/routeParams';
 import { JourneyPhotos } from './JourneyPhotos';
+import { photoMimeType } from '../utils/photoFormat';
 
 const firstPage: JournalCursor[] = [];
 
 export function JournalScreen() {
   const { t, lang, trip, journalRevision, scope, fogEpoch, stats, appActive } = useExploration();
   const words = fieldTrips[lang];
+  const { colors } = useDesignTheme();
   const copy = experience[lang];
   const router = useRouter();
   const focused = useIsFocused() && appActive;
@@ -68,22 +71,34 @@ export function JournalScreen() {
   const openEntry = useCallback((id: number) => {
     router.push({ pathname: '/journal', params: { openTrip: String(id), edit: '0' } });
   }, [router]);
-  const render = useCallback(({ item }: ListRenderItemInfo<JournalTrip>) => <JourneyLeaf trip={item} open={openEntry} />, [openEntry]);
+  // Carreguem una única portada, només per al viatge que encapçala la pàgina.
+  const leadId = visible[0]?.id;
+  const loadCover = useCallback(async () => {
+    if (leadId === undefined) return;
+    const photos = await listTripPhotos(leadId, scope);
+    for (const { base64 } of photos) {
+      const mime = photoMimeType(base64);
+      if (mime) return `data:${mime};base64,${base64}`;
+    }
+  }, [leadId, scope]);
+  const cover = useAtlasQuery(`${paginationKey}:${leadId}`, loadCover, undefined, focused && leadId !== undefined);
+  const render = useCallback(({ item, index }: ListRenderItemInfo<JournalTrip>) =>
+    <JourneyLeaf trip={item} open={openEntry} cover={index === 0 ? cover.data : undefined} />, [cover.data, openEntry]);
   useFocusEffect(useCallback(() => { setNow(Date.now()); }, []));
   return (
-    <Page title={copy.memories} subtitle={copy.journal} profile={false} scroll={false} navigationHeader
+    <Page title={copy.memories} subtitle={copy.journal} profile={false} scroll={false} navigationHeader editorial locationAlerts={false}
       headingAction={<IconButton icon="map" label={copy.history} onPress={() => router.push('/history')} />}>
       <FlatList data={visible} keyExtractor={(trip) => String(trip.id)} initialNumToRender={4}
         contentContainerStyle={[foundation.column, foundation.pageContent]}
         ListHeaderComponent={<>
-          <Panel style={styles.filter}>
-            <Action compact secondary icon="chevron" label={words.journalFilters} onPress={() => setFilterOpen((value) => !value)} />
+          <View style={styles.filter}>
+            <Button compact variant="quiet" icon="chevron" expanded={filterOpen} label={words.journalFilters} onPress={() => setFilterOpen((value) => !value)} />
             {filterOpen && <>
               <CalendarFilter selection={calendar} change={(value) => { setPages([]); setCalendar(value); }} now={now} label={words.journalFilters} />
               <Action compact secondary icon="globe" label={filterCountry ? (lang === 'es' ? filterCountry.nameEs : filterCountry.nameEn) : words.allCountries}
                 onPress={() => setCountryOpen(true)} />
             </>}
-          </Panel>
+          </View>
         </>}
         ListEmptyComponent={!page.data ? <ReadState loading={t.loadingRecords} failed={page.failed ? t.databaseError : undefined}
           retry={{ label: t.retry, onPress: page.refresh }} /> : calendar.period !== 'all' || country ? <EmptyState icon="journal" message={words.noJourneysMatch} />
@@ -98,7 +113,7 @@ export function JournalScreen() {
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         renderItem={render} />
       {countryOpen && <Modal onRequestClose={() => setCountryOpen(false)}>
-        <SafeAreaView style={styles.countrySheet}>
+        <SafeAreaView style={[styles.countrySheet, { backgroundColor: colors.bgPrimary }]}>
           <FlatList data={countries.data?.filter((place) => place.kind === 'country')} keyExtractor={(place) => place.id}
             contentContainerStyle={foundation.pageContent}
             ListHeaderComponent={<Panel>
@@ -135,7 +150,7 @@ export function JournalEntryScreen({ openTrip, edit }: { openTrip: unknown; edit
     return () => subscription.remove();
   }, [back, hasEntry]));
   if (selected) return <JourneyEntry key={`${scope}:${fogEpoch}:${selected.id}`} trip={selected} back={back} startEditing={edit !== '0'} />;
-  return <Page title={experience[lang].journal} standalone profile={false} back={back}>
+  return <Page title={experience[lang].journal} standalone profile={false} back={back} editorial locationAlerts={false}>
     {id === undefined || record.data === null ? <EmptyState icon="journal" message={fieldTrips[lang].expeditionUnavailable}
       action={{ label: t.backToJournal, onPress: back }} /> :
       <ReadState loading={t.loadingRecords} failed={record.failed ? t.databaseError : undefined}
@@ -169,7 +184,7 @@ function JourneyMetrics({ trip, newMeters }: { trip: Trip; newMeters?: number })
   ]} />;
 }
 
-const JourneyLeaf = memo(function JourneyLeaf({ trip, open }: { trip: JournalTrip; open: (id: number) => void }) {
+const JourneyLeaf = memo(function JourneyLeaf({ trip, open, cover }: { trip: JournalTrip; open: (id: number) => void; cover?: string }) {
   const { t, lang, scope, fogEpoch, units } = useAtlasSession();
   const load = useCallback(() => listTripPreview(trip.id, scope), [scope, trip.id]);
   const route = useAtlasQuery(`${scope}:${fogEpoch}:${trip.id}`, load, trip.endedAt ?? Math.floor(trip.meters / 120));
@@ -179,25 +194,16 @@ const JourneyLeaf = memo(function JourneyLeaf({ trip, open }: { trip: JournalTri
   const place = confirmed ? `${confirmed}${trip.countryCount > 1 ? ` +${trip.countryCount - 1}` : ''}`
     : route.data?.length ? startPlace(route.data[0], lang, t.placeUnknown) : undefined;
   return (
-    <Pressable onPress={() => open(trip.id)} accessibilityRole="button" accessibilityHint={t.openJourney}
-      accessibilityLabel={`${label} · ${date}${place ? ` · ${place}` : ''} · ${formatKilometers(trip.meters, lang, units)} · ${newArea(trip, lang, units)} · ${formatDuration(elapsed(trip), lang)}`}
-      style={({ pressed }) => pressed && foundation.pressed}>
-      <Panel style={styles.leaf}>
-        <View style={styles.entryHeading}>
-          <View style={styles.entryTitle}>
-            <Text style={typography.eyebrow}>{date}{trip.endedAt === null ? ` · ${t.activeTrip}` : ''}</Text>
-            <Text style={typography.title}>{label}</Text>
-          </View>
-          <View style={styles.arrow}><FieldIcon name="chevron" color={palette.rust} /></View>
-        </View>
-        {place && <Text style={typography.body}>{place}</Text>}
-        <JourneyMetrics trip={trip} />
-        {route.data?.length ? route.data.length > 512 ? <Text style={typography.small}>{fieldTrips[lang].openFullRoute}</Text>
-          : <RoutePreview label={t.routePreview} singleLabel={t.singleFix} points={route.data} />
-          : <Text style={typography.small}>{route.failed ? t.databaseError : route.data ? t.noRoute : t.loadingRecords}</Text>}
-        {!!trip.notes && <Text numberOfLines={2} style={styles.noteExcerpt}>{trip.notes}</Text>}
-      </Panel>
-    </Pressable>
+    <MemoryCard title={label} action={t.openJourney} onPress={() => open(trip.id)}
+      image={cover ? { uri: cover } : undefined}
+      details={[date, trip.endedAt === null && t.activeTrip, place, formatKilometers(trip.meters, lang, units),
+        newArea(trip, lang, units), formatDuration(elapsed(trip), lang)].filter(Boolean).join(' · ')}
+      preview={route.data?.length && route.data.length <= 512
+        ? <RoutePreview label={t.routePreview} singleLabel={t.singleFix} points={route.data} /> : undefined}>
+      {!cover && (route.data?.length ? route.data.length > 512 ? <Type tone="textSecondary">{fieldTrips[lang].openFullRoute}</Type> : null
+        : <Type tone="textSecondary">{route.failed ? t.databaseError : route.data ? t.noRoute : t.loadingRecords}</Type>)}
+      {!!trip.notes && <Type tone="textSecondary" style={styles.noteExcerpt}>{trip.notes}</Type>}
+    </MemoryCard>
   );
 });
 
@@ -274,8 +280,8 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
       { text: t.continue, onPress: () => { void exportFile(() => shareExpeditionImage(data, trip.title || copy.journal)); } }]);
   }
   return (
-    <Page title={trip.title || (trip.automatic ? copy.automaticTrip : t.untitledTrip)} standalone profile={false} back={leave}>
-      <Panel textured style={styles.leaf}>
+    <Page title={trip.title || (trip.automatic ? copy.automaticTrip : t.untitledTrip)} standalone profile={false} back={leave} editorial locationAlerts={false}>
+      <Panel>
         <Text style={typography.eyebrow}>{formatDate(trip.startedAt, lang)}</Text>
         {data && <Text style={typography.title}>{startPlace(data[0], lang, t.placeUnknown)}</Text>}
         <JourneyMetrics trip={trip} newMeters={finds.data?.newMeters} />
@@ -286,6 +292,7 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
         </Text>
         {trip.areaCells < trip.newCells && <Text style={typography.body}>{t.partialArea}</Text>}
       </Panel>
+      <JourneyPhotos id={trip.id} />
       <SectionHeading title={t.journeyMap} />
       {data?.length ? <>
         <JourneyMap points={data} interactive={interact} />
@@ -299,7 +306,7 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
             } });
           }} />
         </View>
-        <Text style={typography.bodyLight}>{words.routeSample}</Text>
+        <Type tone="textSecondary">{words.routeSample}</Type>
       </> : (
         <Panel>
           <Text style={typography.body}>{failed ? t.databaseError : data ? t.noRoute : t.loadingRecords}</Text>
@@ -308,14 +315,14 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
       )}
       {finds.data && <ExpeditionFinds discoveries={finds.data} />}
       {finds.failed && <ReadState loading={t.loadingRecords} failed={t.databaseError} retry={{ label: t.retry, onPress: finds.refresh }} />}
-      <Panel>
-        <Text style={typography.eyebrow}>{t.journeyNotes}</Text>
+      <Card>
+        <Type variant="heading" header>{t.journeyNotes}</Type>
         {editing ? (
           <>
-            <AtlasInput label={t.tripName} placeholder={t.untitledTrip}
+            <Field label={t.tripName} placeholder={t.untitledTrip}
               value={name} onChangeText={setName} maxLength={72} returnKeyType="next" submitBehavior="submit"
               onSubmitEditing={() => notesInput.current?.focus()} />
-            <AtlasInput ref={notesInput} label={t.journeyNotes}
+            <Field ref={notesInput} label={t.journeyNotes}
               value={notes} onChangeText={setNotes} maxLength={5_000} multiline style={styles.notes} />
             <View style={atlasFields.actions}>
               <Action label={t.save} disabled={busy} compact onPress={saveNotes} />
@@ -324,7 +331,7 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
           </>
         ) : (
           <>
-            <Text style={typography.body}>{trip.notes || t.noNotes}</Text>
+            <Type>{trip.notes || t.noNotes}</Type>
             <View style={atlasFields.actions}>
               <Action label={t.editJourney} compact secondary onPress={() => {
                 setName(trip.title ?? '');
@@ -334,8 +341,7 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
             </View>
           </>
         )}
-      </Panel>
-      <JourneyPhotos id={trip.id} />
+      </Card>
       {!!data?.length && <Panel>
         <Text style={typography.eyebrow}>{words.exportRoute}</Text>
         <Text style={typography.body}>{words.preciseRoute}</Text>
@@ -357,12 +363,8 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
 
 const styles = StyleSheet.create({
   separator: { height: space.md },
-  leaf: { borderLeftWidth: 3, borderLeftColor: palette.rust },
-  entryHeading: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  entryTitle: { flex: 1, gap: space.xs },
-  arrow: { transform: [{ rotate: '-90deg' }] },
-  noteExcerpt: { ...typography.body, fontStyle: 'italic' },
+  noteExcerpt: { fontStyle: 'italic' },
   notes: { minHeight: 112, textAlignVertical: 'top' },
   filter: { marginBottom: space.md, alignItems: 'flex-start' },
-  countrySheet: { flex: 1, backgroundColor: palette.coal },
+  countrySheet: { flex: 1 },
 });
