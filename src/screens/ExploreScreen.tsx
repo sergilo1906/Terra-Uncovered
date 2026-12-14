@@ -3,7 +3,7 @@ import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from '
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { Animated, BackHandler, Easing, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FieldIcon } from '../components/FieldIcon';
-import { atlasTabBar, dimensions, foundation, motion, palette, radius, shadow, space, typography } from '../components/theme';
+import { dimensions, foundation, motion, palette, radius, shadow, space, typography } from '../components/theme';
 import { Action, ErrorBanner, Panel } from '../components/ui';
 import { useReducedMotion } from '../components/useReducedMotion';
 import { discoveryCopy } from '../i18n/discoveries';
@@ -18,7 +18,7 @@ import { useAtlasBrief } from '../services/useAtlasBrief';
 import type { Fix } from '../types/exploration';
 import { DiscoveryPanel } from './DiscoveryPanel';
 import { formatArea, formatDistance } from '../utils/format';
-import { mapRoutePlace, routeCountry, routeText } from '../utils/routeParams';
+import { mapRoutePlace, mapRouteRecord, routeText } from '../utils/routeParams';
 
 export function ExploreScreen() {
   const { scope, appActive, fogEpoch, welcomed } = useAtlasSession();
@@ -46,21 +46,22 @@ export function ExploreScreen() {
   }>();
   const place = useMemo(() => mapRoutePlace({ placeLat, placeLon, placeFocus, placeZoom, territoryId, markerId }),
     [placeLat, placeLon, placeFocus, placeZoom, territoryId, markerId]);
-  const recordId = place && (recordKind === 'place' || recordKind === 'territory') ? routeText(recordParam) : undefined;
+  const record = useMemo(() => place && mapRouteRecord(recordKind, recordParam, recordCountry),
+    [place, recordKind, recordParam, recordCountry]);
   const returnToRecord = useCallback(() => {
-    if (!recordId) return false;
+    if (!record) return false;
     // Consumim el retorn perquè el botó enrere de la fitxa no torni a obrir-la.
     router.setParams({ recordKind: '', recordId: '', recordCountry: '' });
-    if (recordKind === 'place') router.navigate({ pathname: '/places', params: { placeId: recordId, country: routeCountry(recordCountry) } });
-    else router.navigate({ pathname: '/territories', params: { id: recordId } });
+    if (record.pathname === '/journal') router.push(record);
+    else router.navigate(record);
     return true;
-  }, [recordId, recordKind, recordCountry, router]);
+  }, [record, router]);
   const reduced = useReducedMotion();
   const { width, height, fontScale } = useWindowDimensions();
   const compact = width < 355 || height < 610 || width / fontScale < 275;
 
   useLayoutEffect(() => {
-    navigation.setOptions({ tabBarStyle: fullscreen ? { display: 'none' } : atlasTabBar });
+    navigation.setOptions({ tabBarStyle: fullscreen ? { display: 'none' } : undefined });
   }, [fullscreen, navigation]);
 
   useFocusEffect(useCallback(() => {
@@ -76,7 +77,7 @@ export function ExploreScreen() {
   return (
     <View style={styles.screen}>
       <ExplorationMap key={scope} compact={compact} fullscreen={fullscreen} place={place}
-        recordBack={recordId ? returnToRecord : undefined} highlightPlace={!!recordId && recordKind === 'place'}
+        recordBack={record ? returnToRecord : undefined} highlightPlace={record?.pathname === '/places'}
         offlineMap={routeText(offlineMap)}
         onFullscreen={() => setFullscreen((value) => !value)}
         optionsRequest={routeText(atlasOptions)} presentation={presentation} firstDiscoveryAt={discoveries.brief?.first?.occurred_at}

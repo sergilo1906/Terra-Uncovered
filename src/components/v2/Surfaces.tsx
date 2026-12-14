@@ -1,6 +1,6 @@
 // Superfícies que mostren estat i contingut amb la mateixa jerarquia.
 import { useEffect, useRef, useState, type ComponentRef, type PropsWithChildren } from 'react';
-import { AccessibilityInfo, Animated, Easing, findNodeHandle, Image, Modal as NativeModal, Pressable, ScrollView, StyleSheet, View,
+import { AccessibilityInfo, Animated, Easing, findNodeHandle, Image, Modal as NativeModal, Platform, Pressable, ScrollView, StyleSheet, View,
   type ImageSourcePropType } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDesignTheme } from '../../design/ThemeContext';
@@ -80,7 +80,8 @@ export function Overlay({ children, title, closeLabel, onClose, sheet = false }:
           </View>
           <IconButton label={closeLabel} icon="close" onPress={onClose} />
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" style={screenStyles.panelBody}
+        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'} style={screenStyles.panelBody}
           contentContainerStyle={screenStyles.panelContent}>{children}</ScrollView>
       </Animated.View>
     </SafeAreaView>

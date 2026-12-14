@@ -142,7 +142,7 @@ function DiscoveryRow({ entry, onNavigate, historic = false }: { entry: Discover
     if (entry.kind === 'country' || entry.kind === 'territory') router.push({ pathname: '/territories', params: { id: entry.entity } });
     else if (entry.kind === 'place') router.push({ pathname: '/places', params: { placeId: entry.entity, country: entry.country ?? undefined } });
     else if (entry.kind === 'expedition') router.push({ pathname: '/summary/[id]', params: { id: entry.entity } });
-    else if (entry.kind === 'achievement') router.push('/achievements');
+    else if (entry.kind === 'achievement') router.push({ pathname: '/achievements', params: { achievement: entry.entity } });
     else router.navigate('/passport');
   }
   return <ListItem icon={icons[entry.kind]} title={name} detail={detail} onPress={show} />;

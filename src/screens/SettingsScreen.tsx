@@ -45,7 +45,7 @@ function isSection(value?: string): value is Section {
 }
 
 export function SettingsScreen() {
-  const { t, lang, scope } = useAtlasSession();
+  const { lang, scope } = useAtlasSession();
   const router = useRouter();
   const { section, gps: openGps, country, area } = useLocalSearchParams<{ section?: string; gps?: string; country?: string; area?: string }>();
   const initialCountry = routeCountry(country);
@@ -70,7 +70,7 @@ export function SettingsScreen() {
   const back = () => {
     if (selected) select(undefined);
     else if (router.canGoBack()) router.back();
-    else router.replace('/explore');
+    else router.replace('/profile');
   };
   return <Page key={selected ?? 'index'} title={selected ? titles[selected] : words.settings} subtitle={selected ? undefined : words.settingsIntro}
     standalone profile={false} back={back}>
@@ -88,8 +88,6 @@ export function SettingsScreen() {
     {selected === 'privacy' && <DataSettings openBackups={() => select('backups')} />}
     {selected === 'preferences' && <DeviceSettings />}
     {selected === 'information' && <InfoSettings />}
-    {selected && <Action label={words.settings} icon="back" variant="quiet" compact onPress={() => select(undefined)}
-      accessibilityLabel={t.goBack} />}
   </Page>;
 }
 

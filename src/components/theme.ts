@@ -37,8 +37,6 @@ export const typography = StyleSheet.create({
 // Els consumidors antics mantenen l'exportació durant la migració de pantalles.
 export { progressPercent } from '../design/accessibility';
 
-export const atlasTabBar = { backgroundColor: palette.coal, borderTopColor: palette.darkBorder };
-
 export const foundation = StyleSheet.create({
   column: { width: '100%', alignSelf: 'center', maxWidth: dimensions.column },
   pageContent: { paddingHorizontal: space.gutter, paddingBottom: space.xxl, gap: space.lg },

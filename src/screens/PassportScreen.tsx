@@ -122,7 +122,7 @@ export function PassportScreen() {
         options={orders.map((value) => ({ value, label: words[value] }))} />
     </>}
   </>;
-  return <Page scroll={false}>
+  return <Page scroll={false} profile={false}>
     <FlatList data={tab === 'stamps' ? rows : empty} keyExtractor={(stamp) => stamp.key} keyboardShouldPersistTaps="handled"
       contentContainerStyle={[foundation.column, foundation.pageContent]} ListHeaderComponent={<View style={styles.sections}>{header}</View>}
       ListEmptyComponent={tab === 'collections' ? undefined : query.data ? stamps.length ? <EmptyState message={copy.stampsEmpty} />

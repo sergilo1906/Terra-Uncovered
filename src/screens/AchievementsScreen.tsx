@@ -1,11 +1,13 @@
 // Ordena les fites en un full de segells i emfatitza les que s'acaben d'obtenir.
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, FlatList, StyleSheet, Text, View } from 'react-native';
+import { Animated, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AtlasChoices, AtlasProgress } from '../components/AtlasFields';
 import { FieldIcon, type FieldIconName } from '../components/FieldIcon';
 import { foundation, motion, palette, radius, space, typography } from '../components/theme';
 import { Action, EmptyState, Page, Panel } from '../components/ui';
+import { Badge as StatusBadge, Progress, Type } from '../components/v2/Primitives';
+import { Overlay } from '../components/v2/Surfaces';
 import { useReducedMotion } from '../components/useReducedMotion';
 import { experience } from '../i18n/experience';
 import { gamification } from '../i18n/gamification';
@@ -15,6 +17,7 @@ import { achievementProgress, achievements } from '../services/achievements';
 import { useExploration } from '../services/ExplorationProvider';
 import { useAtlasQuery } from '../services/useAtlasQuery';
 import { formatDate, formatSquareKilometers, formatKilometers, formatNumber } from '../utils/format';
+import { routeText } from '../utils/routeParams';
 
 type Badge = typeof achievements[number];
 type Status = 'highlights' | 'all' | 'earned' | 'remaining';
@@ -42,6 +45,8 @@ export function AchievementsScreen() {
   const copy = experience[lang];
   const passport = gamification[lang];
   const router = useRouter();
+  const { achievement } = useLocalSearchParams<{ achievement?: string }>();
+  const [detail, setDetail] = useState(() => routeText(achievement));
   const active = useIsFocused() && appActive;
   const reduced = useReducedMotion();
   const [status, setStatus] = useState<Status>('highlights');
@@ -84,6 +89,13 @@ export function AchievementsScreen() {
   const visible = status === 'highlights' ? highlighted : achievements.filter(({ id, metric }) =>
     (category === 'all' || category === metric) && (status === 'all' || (status === 'earned' ? earned.has(id) : !earned.has(id))));
   if (status === 'remaining') visible.sort((a, b) => proximity(b) - proximity(a) || a.id.localeCompare(b.id));
+  const selected = achievements.find(({ id }) => id === detail);
+  const target = (badge: Badge) => badge.metric === 'meters' || badge.metric === 'completedLongest'
+    ? formatKilometers(badge.target, lang, units) : badge.metric === 'area' ? formatSquareKilometers(badge.target, lang, units) : formatNumber(badge.target, lang);
+  const progressFor = (badge: Badge) => earned.has(badge.id) ? 1 : achievementProgress(stats[badge.metric], badge.target);
+  const stateFor = (badge: Badge, progress: number | undefined) => earned.has(badge.id) ? t.unlocked
+    : progress === 1 ? passport.achievementPending : progress === undefined ? t.unavailableValue : `${t.locked} · ${Math.floor(progress * 100)}%`;
+  const selectedProgress = selected && progressFor(selected);
   return (
     <Page title={copy.awards} standalone profile={false} back={() => { if (router.canGoBack()) router.back(); else router.replace('/profile'); }} scroll={false}>
       <FlatList data={visible} keyExtractor={(badge) => badge.id} initialNumToRender={5}
@@ -115,13 +127,14 @@ export function AchievementsScreen() {
         ListEmptyComponent={<EmptyState icon="badge" message={t.noBadgesMatch} />}
         renderItem={({ item: badge, index }) => {
           const unlocked = earned.has(badge.id);
-          const progress = unlocked ? 1 : achievementProgress(stats[badge.metric], badge.target);
-          const value = badge.metric === 'meters' || badge.metric === 'completedLongest'
-            ? formatKilometers(badge.target, lang, units) : badge.metric === 'area' ? formatSquareKilometers(badge.target, lang, units) : formatNumber(badge.target, lang);
+          const progress = progressFor(badge);
+          const value = target(badge);
           const title = badge.title[lang];
           const date = latestDates.get(badge.id);
           return (
-            <View style={[styles.entry, index === 0 && styles.first, index === visible.length - 1 && styles.last]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={[title, labels[badge.metric], value, stateFor(badge, progress)].join(' · ')}
+              onPress={() => setDetail(badge.id)} style={({ pressed }) => [styles.entry, index === 0 && styles.first,
+                index === visible.length - 1 && styles.last, pressed && foundation.pressed]}>
               <Animated.View style={[styles.sealSpace, active && latest?.key === `${scope}:${fogEpoch}` && badge.id === latest.id && !reduced && !traveling && { opacity: emphasis.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
                 transform: [{ scale: emphasis.interpolate({ inputRange: [0, 1], outputRange: [0.89, 1] }) }] }]}>
                 <Seal icon={symbols[badge.metric]} earned={unlocked} variant={achievements.indexOf(badge) % 3} />
@@ -129,14 +142,20 @@ export function AchievementsScreen() {
               <View style={styles.detail}>
                 <Text style={typography.subheading}>{title}</Text>
                 <Text style={typography.body}>{labels[badge.metric]} · {value}</Text>
-                <Text style={[styles.state, unlocked && styles.earnedLabel]}>{unlocked ? t.unlocked : progress === 1 ? passport.achievementPending :
-                  progress === undefined ? t.unavailableValue : `${t.locked} · ${Math.floor(progress * 100)}%`}</Text>
+                <Text style={[styles.state, unlocked && styles.earnedLabel]}>{stateFor(badge, progress)}</Text>
                 {date !== undefined && <Text style={typography.small}>{formatDate(date, lang)}</Text>}
                 {!unlocked && progress !== undefined && progress < 1 && <AtlasProgress value={progress} label={title} />}
               </View>
-            </View>
+              <FieldIcon name="chevron" color={palette.muted} />
+            </Pressable>
           );
         }} />
+      {selected && <Overlay title={selected.title[lang]} closeLabel={t.close} onClose={() => setDetail(undefined)} sheet>
+        <Seal icon={symbols[selected.metric]} earned={earned.has(selected.id)} large />
+        <Type>{labels[selected.metric]} · {target(selected)}</Type>
+        <StatusBadge label={stateFor(selected, selectedProgress)} tone={earned.has(selected.id) ? 'success' : 'info'} />
+        {selectedProgress !== undefined && <Progress label={selected.title[lang]} value={selectedProgress} />}
+      </Overlay>}
     </Page>
   );
 }

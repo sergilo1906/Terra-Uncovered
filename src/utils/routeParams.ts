@@ -23,6 +23,15 @@ export function routeCountry(value: unknown) {
   if (text && /^[A-Z]{3}$/.test(text)) return text;
 }
 
+// El retorn només accepta fitxes conegudes, encara que l'enllaç vingui de fora.
+export function mapRouteRecord(kind: unknown, value: unknown, country: unknown) {
+  const id = routeText(value);
+  if (!id) return;
+  if (kind === 'place') return { pathname: '/places' as const, params: { placeId: id, country: routeCountry(country) } };
+  if (kind === 'territory') return { pathname: '/territories' as const, params: { id } };
+  if (kind === 'journey' && routeRecordId(id)) return { pathname: '/journal' as const, params: { openTrip: id, edit: '0' } };
+}
+
 export function mapRoutePlace({ placeLat, placeLon, placeFocus, placeZoom, territoryId, markerId }: Record<string, unknown>) {
   const key = routeText(placeFocus);
   const latitude = routeNumber(placeLat);

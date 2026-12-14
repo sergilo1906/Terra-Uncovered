@@ -2,7 +2,8 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { AtlasInput, AtlasProgress } from '../components/AtlasFields';
+import { AtlasProgress } from '../components/AtlasFields';
+import { Field } from '../components/v2/Primitives';
 import { EntryRow, ReadState, SectionHeading } from '../components/Editorial';
 import { FieldIcon } from '../components/FieldIcon';
 import { nextObjective } from '../components/TerritoryObjectives';
@@ -86,10 +87,9 @@ export function DiscoverScreen() {
     </View>;
   }
 
-  return <Page title={words.discover} subtitle={words.discoverHint}>
-    <AtlasInput value={term} onChangeText={setTerm} maxLength={80} returnKeyType="search"
-      autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" accessibilityLabel={words.search}
-      placeholder={words.search} />
+  return <Page title={words.discover} navigationHeader profile={false}
+    context={<Field label={words.search} search value={term} onChangeText={setTerm} maxLength={80} returnKeyType="search"
+      autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" />}>
     {term.trim() && !searching ? <Text style={typography.bodyLight}>{copy.shortSearch}</Text> : null}
     {searching ? <>
       {!results && <ReadState loading={words.searchWaiting} failed={stableTerm === normalized && search.failed ? t.databaseError : undefined}

@@ -16,7 +16,7 @@ import { worldLabelBand } from './atlasWorld';
 import { WorldLabels } from './WorldLabels';
 import { discoveryBounds } from './viewport';
 
-export function JourneyMap({ points }: { points: RoutePoint[] }) {
+export function JourneyMap({ points, interactive = true }: { points: RoutePoint[]; interactive?: boolean }) {
   const { t, lang, scope, fogEpoch, fogUpdate, localAtlasOnly, appActive } = useExploration();
   const { local, setFailed } = useAtlasMode(localAtlasOnly);
   const style = useMemo(() => makeAtlasStyle(lang), [lang]);
@@ -29,7 +29,7 @@ export function JourneyMap({ points }: { points: RoutePoint[] }) {
     <View style={styles.container}>
       <Map key={`${local}:${lang}`} style={StyleSheet.absoluteFill} androidView="texture"
         mapStyle={local ? localStyle : style} accessibilityLabel={t.journeyMap} logo={false} attribution={false}
-        dragPan touchZoom doubleTapZoom touchPitch={false}
+        dragPan={interactive} touchZoom={interactive} doubleTapZoom={interactive} touchRotate={interactive} touchPitch={false}
         onDidFailLoadingMap={() => { if (!local) setFailed(true); }}
         onRegionDidChange={({ nativeEvent }) => setViewport({ bounds: discoveryBounds(nativeEvent), zoom: nativeEvent.zoom })}>
         <Camera initialViewState={route.view} maxZoom={20} />

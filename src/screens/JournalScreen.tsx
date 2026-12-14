@@ -1,11 +1,12 @@
 // Presenta els viatges, els recorreguts i les notes que l'usuari hi ha desat.
 import { useFocusEffect, useIsFocused, useNavigation, useRouter } from 'expo-router';
+import { Button, IconButton } from '../components/v2/Primitives';
 import { type ComponentRef, memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, BackHandler, FlatList, type ListRenderItemInfo, Modal, Pressable, StyleSheet, Text, type TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AtlasInput, atlasFields } from '../components/AtlasFields';
 import { CalendarFilter, fullCalendar } from '../components/CalendarFilter';
-import { EntryRow, Ledger, ReadState, SectionHeading } from '../components/Editorial';
+import { Ledger, ReadState, SectionHeading } from '../components/Editorial';
 import { ExpeditionFinds } from '../components/ExpeditionFinds';
 import { FieldIcon } from '../components/FieldIcon';
 import { RoutePreview } from '../components/RoutePreview';
@@ -30,6 +31,7 @@ import { useUnlockRevision } from '../unlock/useUnlockRevision';
 import { useLandmarkRevision } from '../landmarks/useLandmarkRevision';
 import { formatArea, formatDate, formatDuration, formatKilometers, formatNumber, type Units } from '../utils/format';
 import { periodRange } from '../utils/calendar';
+import { atlasCoordinates } from '../services/discoverAtlas';
 import { routeRecordId } from '../utils/routeParams';
 import { JourneyPhotos } from './JourneyPhotos';
 
@@ -69,12 +71,11 @@ export function JournalScreen() {
   const render = useCallback(({ item }: ListRenderItemInfo<JournalTrip>) => <JourneyLeaf trip={item} open={openEntry} />, [openEntry]);
   useFocusEffect(useCallback(() => { setNow(Date.now()); }, []));
   return (
-    <Page title={copy.memories} subtitle={copy.journal} profile={false} scroll={false}>
+    <Page title={copy.memories} subtitle={copy.journal} profile={false} scroll={false} navigationHeader
+      headingAction={<IconButton icon="map" label={copy.history} onPress={() => router.push('/history')} />}>
       <FlatList data={visible} keyExtractor={(trip) => String(trip.id)} initialNumToRender={4}
         contentContainerStyle={[foundation.column, foundation.pageContent]}
         ListHeaderComponent={<>
-          <EntryRow dark title={copy.history} onPress={() => router.push('/history')}
-            icon={<FieldIcon name="map" color={palette.gold} />} />
           <Panel style={styles.filter}>
             <Action compact secondary icon="chevron" label={words.journalFilters} onPress={() => setFilterOpen((value) => !value)} />
             {filterOpen && <>
@@ -205,6 +206,8 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
   const words = fieldTrips[lang];
   const copy = experience[lang];
   const navigation = useNavigation();
+  const router = useRouter();
+  const [interact, setInteract] = useState(false);
   const revision = trip.endedAt === null ? fix?.timestamp : trip.endedAt;
   const load = useCallback(() => listTripPreview(trip.id, scope, 768), [trip.id, scope]);
   const { data, failed, refresh } = useAtlasQuery(scope + ':' + trip.id, load, revision);
@@ -285,7 +288,17 @@ function JourneyEntry({ trip, back, startEditing = false }: { trip: Trip; back: 
       </Panel>
       <SectionHeading title={t.journeyMap} />
       {data?.length ? <>
-        <JourneyMap points={data} />
+        <JourneyMap points={data} interactive={interact} />
+        <View style={foundation.actions}>
+          <Button label={interact ? words.routePreview : words.interactRoute} variant="secondary" selected={interact}
+            onPress={() => setInteract((current) => !current)} />
+          <Button label={words.locateJourney} variant="quiet" icon="locate" disabled={dirty || busy} onPress={() => {
+            const first = data[0];
+            router.dismissTo({ pathname: '/explore', params: {
+              ...atlasCoordinates(first.latitude, first.longitude), placeZoom: '14', recordKind: 'journey', recordId: String(trip.id),
+            } });
+          }} />
+        </View>
         <Text style={typography.bodyLight}>{words.routeSample}</Text>
       </> : (
         <Panel>

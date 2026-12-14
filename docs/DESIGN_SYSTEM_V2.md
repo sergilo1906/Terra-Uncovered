@@ -96,7 +96,7 @@ La validación continúa en los prototipos del prompt 04, la biblioteca del 05 y
 | Pasaporte | Portada de un sello con procedencia y fecha, seguida de una colección con avance legible. Visita, desbloqueo, histórico y pendiente tienen silueta, contorno y etiqueta. La celebración abre Pasaporte cuando el usuario decide. |
 | Perfil | Rango e identidad en un bloque. Superficie primero, distancia y territorios después. Un filtro temporal cambia el gráfico. Logros, estadísticas y ajustes se consultan en detalle. |
 
-La barra de cinco destinos del prototipo usa una fila normal y dos filas con texto ampliado. El prompt 06 trasladará ese patrón a la navegación nativa. Las hojas se abren mediante controles explícitos. Las variantes de foto, mapa, sello y gráfica conservan su propio ritmo y descripción accesible.
+La barra de cinco destinos del prototipo usa una fila normal y dos filas con texto ampliado. El patrón se aplica también en [la navegación nativa](#navegación-de-producción). Las hojas se abren mediante controles explícitos. Las variantes de foto, mapa, sello y gráfica conservan su propio ritmo y descripción accesible.
 
 ### Capturas y alcance de validación
 
@@ -127,3 +127,23 @@ El [catálogo nativo existente](../studio/Gallery.tsx) recibe los estados de amb
 - [Mapa](capturas-sistema-v2/01-mapa-regional.jpg), [Explorar](capturas-sistema-v2/02-explorar.jpg), [Recuerdos](capturas-sistema-v2/03-recuerdos.jpg), [Pasaporte](capturas-sistema-v2/04-pasaporte.jpg), [Perfil](capturas-sistema-v2/05-perfil.jpg).
 - [Sello en oscuro](capturas-sistema-v2/07-sello-oscuro.jpg), [vacío en oscuro](capturas-sistema-v2/08-recuerdos-vacio-oscuro.jpg), [preferencias](capturas-sistema-v2/09-controles-estudio.jpg) y [texto ampliado](capturas-sistema-v2/16-texto-ampliado.jpg).
 - Catálogo en Android: [paleta y tipografía](capturas-sistema-v2/21-catalogo-android-claro.png), [variantes de controles](capturas-sistema-v2/22-controles-android-claro.png), [lámina](capturas-sistema-v2/23-panel-android.png) y [oscuro en inglés con texto al 200 %](capturas-sistema-v2/24-catalogo-android-oscuro-200.png).
+
+## Navegación de producción
+
+La barra usa cinco destinos con nombre visible, selección y respuesta visual al tocar. Reserva los insets inferiores y laterales, conserva las áreas táctiles y pasa a dos filas con texto ampliado. Se oculta al abrir el teclado y en el modo inmersivo del mapa. Las transiciones de pestaña usan el tiempo breve del sistema de diseño y respetan la preferencia de movimiento reducido.
+
+Mapa conserva la cabecera superpuesta. Explorar integra el buscador y permite desplazarlo junto al contenido en ventanas cortas o con texto grande. Recuerdos da acceso al mapa histórico en cabecera, Pasaporte conserva la portada de la colección y Perfil coloca el rango junto a Ajustes. Los secundarios comparten un retorno visible, título y área segura. Las hojas se cierran junto al título, al tocar fuera o con Atrás cuando el sistema lo ofrece. Los recorridos del diario se muestran como vistas previas durante el desplazamiento y admiten interacción explícita o acceso al punto inicial en el mapa.
+
+Cada control conserva la acción que ya existía. La fototeca histórica, los álbumes y la cámara de Recuerdos siguen su propia planificación. [Contrato de rutas](ARCHITECTURE_V2.md#navegación-principal)
+
+### Evidencias de producción
+
+Se utilizó un AVD Android API 36 con progreso simulado de una fase anterior y el contenedor nativo de fase 39. Se sustituyó su bundle de producción y se comprobó la firma de laboratorio y el hash instalado. Tras actualizar, la superficie de prueba seguía visible. Se comprobó el historial con Atrás, la conservación de la escala de 20 m tras recorrer las pestañas, la ocultación de la barra al escribir, la recuperación de la consulta y el retorno desde el mapa a la expedición en lectura.
+
+- Pestañas [Mapa](capturas-navegacion-v2/01-mapa-claro.png), [Explorar](capturas-navegacion-v2/02-explorar-claro.png), [Recuerdos](capturas-navegacion-v2/03-recuerdos-claro.png), [Pasaporte](capturas-navegacion-v2/04-pasaporte-claro.png) y [Perfil](capturas-navegacion-v2/05-perfil-claro.png).
+- Recorridos [búsqueda con teclado](capturas-navegacion-v2/06-buscador-teclado.png), [ficha geográfica](capturas-navegacion-v2/07-ficha-lugar.png), [mapa desde el lugar](capturas-navegacion-v2/08-mapa-desde-lugar.png), [inicio del viaje en el mapa](capturas-navegacion-v2/09-mapa-desde-viaje.png) y [expedición recuperada](capturas-navegacion-v2/10-viaje-recuperado.png).
+- Presentación [mapa a pantalla completa](capturas-navegacion-v2/11-mapa-inmersivo.png) y [detalle de logro](capturas-navegacion-v2/12-logro-detalle.png).
+- Tema oscuro, 320 dp y texto al 200 %: [mapa en español](capturas-navegacion-v2/13-mapa-oscuro-200.png) y [buscador en español](capturas-navegacion-v2/14-explorar-oscuro-200.png). Los cinco nombres siguen visibles. El HUD y el panel de expedición aún reducen el espacio cartográfico en este caso.
+- [Encuadre desde un sello de Pasaporte](capturas-navegacion-v2/15-mapa-desde-pasaporte.png). Se volvió a la ficha de Irlanda desde el mapa. [Desplazamiento del diario](capturas-navegacion-v2/16-diario-desplazamiento.png) tras iniciar el gesto sobre la vista previa cartográfica.
+
+Las pruebas de GPS y persistencia de Jest se ejecutaron con la suite completa. El uso de GPS en segundo plano, el gesto de iOS, los lectores nativos y la validación física siguen pendientes.

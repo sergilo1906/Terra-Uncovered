@@ -1,5 +1,6 @@
 // Les xifres del període i el terreny atorgat es calculen per separat a partir de SQLite.
 import { useIsFocused, useRouter } from 'expo-router';
+import { IconButton } from '../components/v2/Primitives';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AtlasProgress } from '../components/AtlasFields';
@@ -93,7 +94,8 @@ export function StatsScreen() {
   const level = total && validExperienceArea(total.area) ? explorationLevel(total.area) : null;
   const showCount = (count: number) => formatNumber(count, lang);
 
-  return <Page title={words.profile} profile={false}>
+  return <Page title={words.profile} subtitle={level?.current[lang]} profile={false} navigationHeader
+    headingAction={<IconButton icon="settings" label={words.settings} onPress={() => router.push('/settings')} />}>
     <View style={styles.overview}>
       <Text style={typography.metadata}>{words.physical}</Text>
       {stats ? <>
@@ -108,8 +110,6 @@ export function StatsScreen() {
     <View style={styles.index}>
       <EntryRow dark title={words.awards} onPress={() => router.push('/achievements')}
         icon={<FieldIcon name="badge" color={palette.gold} />} />
-      <EntryRow dark title={words.settings} onPress={() => router.push('/settings')}
-        icon={<FieldIcon name="profile" color={palette.gold} />} />
     </View>
     <View style={styles.chapter}>
       <SectionHeading title={words.records} />

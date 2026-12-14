@@ -6,30 +6,30 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { getRoutes } from 'expo-router/build/getRoutesCore';
 import type { RequireContext } from 'expo-router/build/types';
 import type { ReactElement } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { fieldTabRows } from '../src/components/FieldTabBar';
 import FieldLayout, { unstable_settings } from '../app/(field)/_layout';
 import JournalRoute from '../app/journal';
 import ProgressRoute from '../app/progress';
 import StatsRoute from '../app/stats';
 import { JournalEntryScreen } from '../src/screens/JournalScreen';
 import { useAtlasSession } from '../src/services/ExplorationProvider';
+import { mapRouteRecord } from '../src/utils/routeParams';
 
-jest.mock('react-native', () => ({ StyleSheet: { create: (styles: unknown) => styles }, useWindowDimensions: jest.fn(), View: 'View' }));
+jest.mock('react-native', () => ({ StyleSheet: { create: (styles: unknown) => styles }, View: 'View' }));
 jest.mock('expo-router', () => ({
   Redirect: () => null, Tabs: Object.assign(() => null, { Screen: () => null }), useLocalSearchParams: jest.fn(),
 }));
-jest.mock('../src/components/FieldIcon', () => ({ FieldIcon: () => null }));
-jest.mock('../src/components/theme', () => ({ atlasTabBar: {}, dimensions: { touch: 48 }, palette: {} }));
-jest.mock('../src/components/useReducedMotion', () => ({ useReducedMotion: () => false }));
+jest.mock('../src/components/v2/Primitives', () => ({ Icon: () => null, Type: () => null }));
+jest.mock('../src/design/tokens', () => ({ iconSizesV2: {}, layoutV2: {}, radiusV2: {}, spaceV2: {}, strokeV2: {}, motionV2: { duration: { instant: 0, fast: 160 } } }));
+jest.mock('../src/design/ThemeContext', () => ({ useDesignTheme: jest.fn(() => ({ colors: {}, reducedMotion: false })) }));
 jest.mock('../src/services/ExplorationProvider', () => ({ useAtlasSession: jest.fn() }));
 jest.mock('../src/screens/JournalScreen', () => ({ JournalEntryScreen: () => null }));
 
 type Tab = ReactElement<{ name: string; options: { title: string; tabBarAccessibilityLabel: string } }>;
-type Bar = ReactElement<{ children: Tab[]; backBehavior: string; screenOptions: { tabBarShowLabel: boolean } }>;
+type Bar = ReactElement<{ children: Tab[]; backBehavior: string; detachInactiveScreens: boolean; screenOptions: { freezeOnBlur: boolean; animation: string } }>;
 
-function readBar(lang: 'es' | 'en', width: number, fontScale: number) {
+function readBar(lang: 'es' | 'en') {
   jest.mocked(useAtlasSession).mockReturnValue({ lang } as ReturnType<typeof useAtlasSession>);
-  jest.mocked(useWindowDimensions).mockReturnValue({ width, height: 800, fontScale, scale: 1 });
   return FieldLayout() as Bar;
 }
 
@@ -40,8 +40,8 @@ function routeFiles(directory: string, prefix = './'): string[] {
 }
 
 test('renders exactly five translated tabs in the same order as the product', () => {
-  const es = readBar('es', 360, 1);
-  const en = readBar('en', 360, 1);
+  const es = readBar('es');
+  const en = readBar('en');
   expect(es.props.children.map(({ props }) => props.name))
     .toEqual(['explore', 'discover', 'memories', 'passport', 'profile']);
   expect(es.props.children.map(({ props }) => props.options.title))
@@ -50,14 +50,15 @@ test('renders exactly five translated tabs in the same order as the product', ()
     .toEqual(['Map', 'Explore', 'Memories', 'Passport', 'Profile']);
   expect(unstable_settings.initialRouteName).toBe('explore');
   expect(es.props.backBehavior).toBe('history');
+  expect(es.props.detachInactiveScreens).toBe(false);
+  expect(es.props.screenOptions.freezeOnBlur).toBe(true);
 });
 
-test('keeps the accessible names at compact widths and large text sizes', () => {
-  const wide = readBar('es', 390, 1);
-  const compact = readBar('es', 320, 2);
-  expect(wide.props.screenOptions.tabBarShowLabel).toBe(true);
-  expect(compact.props.screenOptions.tabBarShowLabel).toBe(false);
-  for (const { props } of compact.props.children) expect(props.options.tabBarAccessibilityLabel).toBe(props.options.title);
+test('uses two rows instead of hiding names with enlarged text or narrow safe areas', () => {
+  expect(fieldTabRows(320, 1).map((row) => row.length)).toEqual([5]);
+  expect(fieldTabRows(390, 2).map((row) => row.length)).toEqual([3, 2]);
+  expect(fieldTabRows(306, 1).flat().map(({ route }) => route)).toEqual(readBar('en').props.children.map(({ props }) => props.name));
+  for (const { props } of readBar('es').props.children) expect(props.options.tabBarAccessibilityLabel).toBe(props.options.title);
 });
 
 test('matches the five tab entries to the actual route tree and retains secondary paths', () => {
@@ -70,7 +71,7 @@ test('matches the five tab entries to the actual route tree and retains secondar
   });
   const primary = root?.children.find(({ route }) => route === '(field)');
   expect(primary?.children.map(({ route }) => route).sort())
-    .toEqual(readBar('en', 390, 1).props.children.map(({ props }) => props.name).sort());
+    .toEqual(readBar('en').props.children.map(({ props }) => props.name).sort());
   expect(root?.children.map(({ route }) => route)).toEqual(expect.arrayContaining([
     'index', 'journal', 'history', 'places', 'territories', 'summary/[id]', 'settings', 'achievements', 'progress', 'stats',
   ]));
@@ -89,4 +90,17 @@ test('keeps the expedition identifier and distinguishes opening a record from ed
   expect(JournalRoute()).toMatchObject({ type: JournalEntryScreen, props: { openTrip: '73', edit: undefined } });
   jest.mocked(useLocalSearchParams).mockReturnValue({ openTrip: '73', edit: '0' });
   expect(JournalRoute()).toMatchObject({ type: JournalEntryScreen, props: { openTrip: '73', edit: '0' } });
+});
+
+test('returns from a focused map to the real place, territory or read-only journal entry', () => {
+  expect(mapRouteRecord('place', 'cork-market', 'IRL'))
+    .toEqual({ pathname: '/places', params: { placeId: 'cork-market', country: 'IRL' } });
+  expect(mapRouteRecord('territory', 'country:IRL', undefined))
+    .toEqual({ pathname: '/territories', params: { id: 'country:IRL' } });
+  expect(mapRouteRecord('journey', '73', undefined))
+    .toEqual({ pathname: '/journal', params: { openTrip: '73', edit: '0' } });
+  for (const invalid of ['', ['73'], '0', '-1', '9007199254740993']) {
+    expect(mapRouteRecord('journey', invalid, undefined)).toBeUndefined();
+  }
+  expect(mapRouteRecord('/settings', '73', undefined)).toBeUndefined();
 });

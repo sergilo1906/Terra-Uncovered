@@ -51,7 +51,7 @@ function TerritoryDetails({ id }: { id?: string }) {
   const parent = detail?.parent;
   const country = detail?.country;
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/discover'); };
-  return <Page standalone profile={false} back={back}>
+  return <Page title={words.title} standalone profile={false} back={back}>
     {!detail ? detail === null ? <EmptyState title={words.title} message={words.missing} />
       : <ReadState loading={words.loading} failed={query.failed ? words.error : undefined}
         retry={{ label: t.retry, onPress: query.refresh }} /> : <>

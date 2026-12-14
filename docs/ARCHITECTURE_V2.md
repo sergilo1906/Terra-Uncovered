@@ -23,10 +23,11 @@ Terra Uncovered 2.0 conserva Expo SDK 58, React Native 0.88, TypeScript, MapLibr
 
 ## Navegación principal
 
-Expo Router monta cinco pestañas en `app/(field)/_layout.tsx`, en orden `/explore` (Mapa), `/discover` (Explorar), `/memories`, `/passport` y `/profile`. Mapa conserva la entrada tras la bienvenida y los parámetros de foco. La navegación por pestañas conserva los filtros de la sesión y utiliza el historial para Atrás. Las etiquetas visuales se adaptan al espacio conservando su nombre accesible.
+Expo Router monta cinco pestañas en `app/(field)/_layout.tsx`, en orden `/explore` (Mapa), `/discover` (Explorar), `/memories`, `/passport` y `/profile`. Mapa conserva la entrada tras la bienvenida y los parámetros de foco. La barra usa los eventos y `navigateToTab` de Expo Router. El historial conserva Atrás, los filtros y la cámara. Las pantallas anteriores quedan montadas y sus vistas nativas siguen adjuntas. Las consultas y lecturas visuales que dependen del foco usan sus condiciones existentes. El proveedor de exploración sigue situado por encima de las rutas.
 
 - `/memories` presenta el diario y enlaza al mapa histórico (`/history`). La ficha y sus notas y fotos se abren en la pila existente con `/journal?openTrip=<id>`. Ese enlace conserva el modo de edición anterior. Una selección en la lista abre la ficha en lectura. `/journal` sin identificador abre Recuerdos.
-- `/profile` reutiliza las estadísticas y abre `/settings` y `/achievements`. `/progress` y `/stats` redirigen al Perfil. Los enlaces a lugares, territorios, ajustes con parámetros e informe de expedición mantienen sus rutas.
+- `/profile` reutiliza las estadísticas y abre `/settings` y `/achievements`. El detalle de un logro admite su identificador de catálogo desde una novedad. `/progress` y `/stats` redirigen al Perfil.
+- `/places` y `/territories` conservan sus identificadores y coordenadas de encuadre. Una expedición con puntos guardados puede centrar el mapa en su inicio. El retorno usa la ficha correspondiente y abre las expediciones en lectura. El mapa consume el retorno una vez.
 - Explorar monta el editor de metas existente al abrirlo. Las consultas de metas y de la lista del diario se activan con la pantalla visible. El esquema y la configuración nativa permanecen en la base anterior.
 
 ## 2. Captura GPS y exploración automática

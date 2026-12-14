@@ -1,11 +1,11 @@
 # Estado operativo
 
-## PROMPT 05/50 · Sistema de diseño definitivo
+## PROMPT 06/50 · Navegación premium y estructura global
 
-- [Contrato de la biblioteca](DESIGN_SYSTEM_V2.md#contrato-de-la-biblioteca). React Native y el estudio consumen los mismos tokens. El catálogo existente incorpora controles, métricas, fotos, progreso y estados. Las cinco pantallas del prototipo usan el CSS generado.
-- Validación en Chromium con ES/EN, claro y oscuro, tres tamaños verticales y uno horizontal, texto al 200 %, teclado y áreas seguras emuladas. Capturas de navegador y del catálogo ejecutado en un emulador Android. Bundles Metro para Android e iOS, comprobación de tokens, `check-release`, TypeScript, ESLint y Jest correctos (339 pruebas superadas y 2 omitidas).
-- La validación en teléfonos y con lectores nativos sigue pendiente. La migración de las pantallas anteriores se mantiene en el prompt 07. ISS-025 conserva su seguimiento en el hito 08.
+- Barra V2 de cinco pestañas, cabeceras contextuales y retorno desde mapa a fichas. Se conservan las rutas anteriores, la jerarquía del proveedor y los destinos secundarios. [Contrato de navegación](ARCHITECTURE_V2.md#navegación-principal)
+- TypeScript, ESLint, `check-release` y Jest correctos (340 pruebas superadas y 2 omitidas). El emulador Android ejecutó el bundle de producción con progreso simulado recuperado. Las 16 capturas y los límites están en [navegación de producción](DESIGN_SYSTEM_V2.md#navegación-de-producción).
+- Quedan pendientes el retorno gestual en iPhone, la prueba física con lectores de pantalla y la verificación de ISS-025. Los cuerpos heredados siguen en el alcance del próximo prompt.
 
 ## Siguiente prompt
 
-**PROMPT 06/50 — Navegación premium, cabeceras, rutas y transiciones.**
+**PROMPT 07/50 — Integración visual global y sustitución de componentes heredados.**

@@ -1,12 +1,15 @@
 // Defineix el marc de cuir, els fulls de paper i els controls comuns del quadern.
-import { useRouter } from 'expo-router';
-import type { PropsWithChildren } from 'react';
-import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, StyleSheet,
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, type PropsWithChildren, type ReactNode } from 'react';
+import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, StatusBar, StyleSheet,
   type StyleProp, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAtlasMessages, useAtlasSession } from '../services/ExplorationProvider';
 import { FieldIcon, type FieldIconName } from './FieldIcon';
 import { dimensions, foundation, palette, radius, serif, space, typography } from './theme';
+import { useDesignTheme } from '../design/ThemeContext';
+import { spaceV2 } from '../design/tokens';
+import { IconButton as NavigationButton, Type } from './v2/Primitives';
 
 interface ActionProps {
   label: string;
@@ -95,27 +98,52 @@ export function FieldHeader({ back, backLabel, map = false, profile = true, titl
   );
 }
 
-export function Page({ title, subtitle, children, back, profile = true, scroll = true, standalone = false }: PropsWithChildren<{
+export function Page({ title, subtitle, children, back, profile = true, scroll = true, standalone = false,
+  navigationHeader = false, headingAction, context }: PropsWithChildren<{
   title?: string; subtitle?: string; back?: () => void; profile?: boolean; scroll?: boolean; standalone?: boolean;
+  navigationHeader?: boolean; headingAction?: ReactNode; context?: ReactNode;
 }>) {
-  // El navegador ja dibuixa la transició. El quadern es manté quiet quan hi tornem.
+  const { t } = useAtlasSession();
+  const { colors, isDark } = useDesignTheme();
+  const { height, fontScale } = useWindowDimensions();
+  const integrated = navigationHeader || !!back;
+  const scrollContext = scroll && (height < 525 || fontScale >= 1.7);
+  useFocusEffect(useCallback(() => {
+    if (!integrated) return;
+    const entry = StatusBar.pushStackEntry({ barStyle: isDark ? 'light-content' : 'dark-content' });
+    return () => StatusBar.popStackEntry(entry);
+  }, [integrated, isDark]));
   const heading = <>
-    {title && <Text accessibilityRole="header" style={typography.heading}>{title}</Text>}
-    {subtitle && <Text style={typography.bodyLight}>{subtitle}</Text>}
+    {!integrated && title && <Text accessibilityRole="header" style={typography.heading}>{title}</Text>}
+    {!integrated && subtitle && <Text style={typography.bodyLight}>{subtitle}</Text>}
     <ErrorBanner />
   </>;
+  // El contingut antic continua amb la seva paleta. La capçalera usa els tokens del tema actiu.
   return (
-    <SafeAreaView style={styles.page} edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}>
-      {(back || profile) && <View style={[foundation.column, styles.headerWrap]}><FieldHeader back={back} profile={profile} /></View>}
+    <SafeAreaView style={[styles.page, integrated && { backgroundColor: colors.bgPrimary }]}
+      edges={standalone ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}>
+      {integrated ? <View style={[styles.navigationSurface, { borderColor: colors.divider }]}>
+        <View style={[foundation.column, styles.navigationContent]}>
+          <View style={styles.navigationRow}>
+            {back && <NavigationButton icon="back" label={t.goBack} onPress={back} />}
+            <View style={styles.navigationCopy}>
+              {title && <Type header variant={back ? 'heading' : 'titlePrimary'}>{title}</Type>}
+              {subtitle && <Type variant="bodySecondary" tone="textSecondary">{subtitle}</Type>}
+            </View>
+            {headingAction}
+          </View>
+          {!scrollContext && context}
+        </View>
+      </View> : profile && <View style={[foundation.column, styles.headerWrap]}><FieldHeader profile /></View>}
       <View style={styles.page}>
         {scroll ? (
           <ScrollView contentContainerStyle={[foundation.column, foundation.pageContent, styles.content]} keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
-            {heading}{children}
+            {scrollContext && context}{heading}{children}
           </ScrollView>
         ) : <>
-          <View style={[foundation.column, styles.staticHeading]}>{heading}</View>
+          {!integrated ? <View style={[foundation.column, styles.staticHeading]}>{heading}</View> : <ErrorBanner />}
           {children}
         </>}
       </View>
@@ -182,6 +210,10 @@ export function Startup() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: palette.coal },
   headerWrap: { paddingHorizontal: space.gutter },
+  navigationSurface: { borderBottomWidth: StyleSheet.hairlineWidth },
+  navigationContent: { paddingHorizontal: spaceV2.gutter, paddingVertical: spaceV2.sm, gap: spaceV2.sm },
+  navigationRow: { minHeight: dimensions.touch, flexDirection: 'row', alignItems: 'center', gap: spaceV2.sm },
+  navigationCopy: { flex: 1, minWidth: 0 },
   header: { minHeight: dimensions.header, flexDirection: 'row', alignItems: 'center', gap: space.md },
   mapHeader: { paddingLeft: space.md, paddingRight: space.xs, backgroundColor: palette.coal, borderRadius: radius.panel,
     borderWidth: 1, borderColor: palette.darkBorder },
